@@ -93,7 +93,7 @@ describe('App · protección contra conciliaciones asíncronas obsoletas', () =>
 
     await usuario.click(screen.getByTestId('boton-conciliar'));
     const panel = screen.getByTestId('panel-tipo-liquidacion-patagonia');
-    await usuario.selectOptions(within(panel).getByLabelText('Concepto bancario'), '001');
+    await usuario.selectOptions(within(panel).getByLabelText('Tipo de liquidación (R2)'), '001');
 
     await act(() => {
       pendiente.resolver({ ok: false, error: 'FINNEGANS_AUSENTE' });
@@ -114,12 +114,12 @@ describe('App · protección contra conciliaciones asíncronas obsoletas', () =>
     await cargarCorrida(usuario, 'JULIO Agrario');
 
     const panel = screen.getByTestId('panel-tipo-liquidacion-patagonia');
-    await usuario.selectOptions(within(panel).getByLabelText('Concepto bancario'), '001');
+    await usuario.selectOptions(within(panel).getByLabelText('Tipo de liquidación (R2)'), '001');
     await usuario.click(
       within(panel).getByRole('button', { name: 'Aplicar tipos de liquidación Patagonia' }),
     );
     await usuario.click(screen.getByTestId('boton-conciliar'));
-    await usuario.selectOptions(within(panel).getByLabelText('Concepto bancario'), codigo);
+    await usuario.selectOptions(within(panel).getByLabelText('Tipo de liquidación (R2)'), codigo);
 
     await act(() => {
       pendiente.resolver({ ok: false, error: 'FINNEGANS_AUSENTE' });

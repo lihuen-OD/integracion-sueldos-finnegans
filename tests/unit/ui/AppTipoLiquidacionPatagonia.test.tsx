@@ -58,7 +58,7 @@ describe('App · tipo de liquidación Banco Patagonia C3', () => {
     expect(grupos[1]).toHaveTextContent('AGOSTO Comercio · 1 fila Patagonia');
     expect(within(panel).getAllByText('Pendiente de selección.')).toHaveLength(2);
 
-    const selectores = within(panel).getAllByLabelText('Concepto bancario');
+    const selectores = within(panel).getAllByLabelText('Tipo de liquidación (R2)');
     const [agrario, comercio] = selectores;
     if (agrario === undefined || comercio === undefined) throw new Error('selectores esperados');
     expect(agrario).toHaveValue('');
@@ -110,7 +110,7 @@ describe('App · tipo de liquidación Banco Patagonia C3', () => {
     await subirFinnegans(usuario, mismasFilas);
 
     let panel = screen.getByTestId('panel-tipo-liquidacion-patagonia');
-    await usuario.selectOptions(within(panel).getByLabelText('Concepto bancario'), '003');
+    await usuario.selectOptions(within(panel).getByLabelText('Tipo de liquidación (R2)'), '003');
     await usuario.click(
       within(panel).getByRole('button', { name: 'Aplicar tipos de liquidación Patagonia' }),
     );
@@ -119,13 +119,13 @@ describe('App · tipo de liquidación Banco Patagonia C3', () => {
     await subirFinnegans(usuario, mismasFilas);
     await waitFor(() => {
       panel = screen.getByTestId('panel-tipo-liquidacion-patagonia');
-      expect(within(panel).getByLabelText('Concepto bancario')).toHaveValue('');
+      expect(within(panel).getByLabelText('Tipo de liquidación (R2)')).toHaveValue('');
       expect(
         within(panel).queryByTestId('resultado-tipo-liquidacion-patagonia'),
       ).not.toBeInTheDocument();
     });
 
-    await usuario.selectOptions(within(panel).getByLabelText('Concepto bancario'), '004');
+    await usuario.selectOptions(within(panel).getByLabelText('Tipo de liquidación (R2)'), '004');
     await subirFinnegans(usuario, [
       filaFinnegans(dos, { Banco: BANCO_PATAGONIA, Descripcion: 'AGOSTO Liq Final' }),
     ]);
@@ -133,7 +133,7 @@ describe('App · tipo de liquidación Banco Patagonia C3', () => {
       panel = screen.getByTestId('panel-tipo-liquidacion-patagonia');
       expect(within(panel).queryByText('JULIO Directivos')).not.toBeInTheDocument();
       expect(within(panel).getByText('AGOSTO Liq Final')).toBeInTheDocument();
-      expect(within(panel).getByLabelText('Concepto bancario')).toHaveValue('');
+      expect(within(panel).getByLabelText('Tipo de liquidación (R2)')).toHaveValue('');
     });
   });
 });

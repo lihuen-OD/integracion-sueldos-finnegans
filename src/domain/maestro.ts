@@ -246,12 +246,26 @@ function cbu(texto: string): CampoMaestro<Cbu> {
 
 /**
  * Solo longitud (máx. 15 caracteres, contados como code points, §B.1): PAT-2 confirmó
- * tipo `A` y relleno `SPACE_RIGHT` (PC-02); el serializador aplica el relleno.
+ * tipo `A` y relleno `SPACE_RIGHT` (PC-02); el serializador aplica el relleno. El parser
+ * conserva el texto tal cual y mantiene la regla histórica de importación (no normaliza).
  */
 function dependencia(texto: string): CampoMaestro<string> {
   return Array.from(texto).length > 15
     ? invalido(texto, 'LONGITUD_INVALIDA')
     : { estado: 'VALIDO', texto, valor: texto };
+}
+
+/**
+ * Validación del editor UPDATE-only para `PAT_CODIGO_DEPENDENCIA` (F14-A): además de la
+ * longitud, exige la hipótesis PAT-2 confirmada `ALFANUMERICA` (A–Z, a–z, 0–9), sin
+ * espacios ni signos. No se aplica en el parser para no reinterpretar maestros ya
+ * importados; el motor de conciliación sigue usando la validación F2 existente.
+ */
+function dependenciaEditada(texto: string): CampoMaestro<string> {
+  if (!/^[A-Za-z0-9]+$/.test(texto)) {
+    return invalido(texto, 'CARACTER_NO_PERMITIDO');
+  }
+  return dependencia(texto);
 }
 
 /**
@@ -274,13 +288,17 @@ const VALIDADORES_TEXTO: Readonly<Record<CampoBancario, (texto: string) => Campo
   };
 
 /** Un texto vacío es una celda vacía (hallazgo 1 del spike F1); el resto pasa por el
- *  validador F2 del campo. No aplica el cruce provincia/tipoDocumento: eso lo hace
+ *  validador F2 del campo. `PAT_CODIGO_DEPENDENCIA` usa además la regla alfanumérica del
+ *  editor (F14-A). No aplica el cruce provincia/tipoDocumento: eso lo hace
  *  `cruzarProvinciaConTipoDocumento` por encima, igual que en el parser. */
 export function validarCampoBancarioEditado(
   campo: CampoBancario,
   texto: string,
 ): CampoMaestro<unknown> {
-  return texto === '' ? { estado: 'VACIO' } : VALIDADORES_TEXTO[campo](texto);
+  if (texto === '') return { estado: 'VACIO' };
+  return campo === 'PAT_CODIGO_DEPENDENCIA'
+    ? dependenciaEditada(texto)
+    : VALIDADORES_TEXTO[campo](texto);
 }
 
 /**
@@ -368,8 +386,8 @@ export function validarCamposBancarios(
 }
 
 /** Claves bancarias editables por el editor UPDATE-only (D-066). NO incluye identidad
- *  (`ref`, `cuilTexto`, `cuil`, `legajo`, `apellidoNombreRef`) ni
- *  `PAT_CODIGO_DEPENDENCIA` (PAT-2 pendiente). */
+ *  (`ref`, `cuilTexto`, `cuil`, `legajo`, `apellidoNombreRef`). `PAT_CODIGO_DEPENDENCIA`
+ *  es editable desde F14-A con la hipótesis PAT-2 ALFANUMERICA confirmada (PC-02). */
 export const CAMPOS_EDITABLES_MAESTRO = [
   'CBU',
   'PAT_TIPO_CUENTA',
@@ -379,6 +397,7 @@ export const CAMPOS_EDITABLES_MAESTRO = [
   'PAT_TIPO_DOCUMENTO',
   'PAT_NUMERO_DOCUMENTO',
   'PAT_PROVINCIA_DOCUMENTO',
+  'PAT_CODIGO_DEPENDENCIA',
 ] as const;
 export type CampoEditableMaestro = (typeof CAMPOS_EDITABLES_MAESTRO)[number];
 
@@ -397,6 +416,7 @@ const CLAVE_PATAGONIA: Readonly<
   PAT_TIPO_DOCUMENTO: 'tipoDocumento',
   PAT_NUMERO_DOCUMENTO: 'numeroDocumento',
   PAT_PROVINCIA_DOCUMENTO: 'provinciaDocumento',
+  PAT_CODIGO_DEPENDENCIA: 'codigoDependencia',
 };
 
 /**
@@ -411,8 +431,7 @@ const CLAVE_PATAGONIA: Readonly<
  * un segundo campo silenciosamente: el operador primero vacía o corrige la provincia (ese
  * UPDATE sí es válido) y luego edita el tipo. Un maestro IMPORTADO con la incompatibilidad
  * ya cargada sigue representándose igual que lo leído (F2 no normaliza estados viejos).
- * Los demás campos del registro no se tocan; identidad y PAT_CODIGO_DEPENDENCIA no
- * editables por tipo.
+ * Los demás campos del registro no se tocan; identidad no editable por tipo.
  */
 export function actualizarCampoBancario(
   registro: MasterRecord,

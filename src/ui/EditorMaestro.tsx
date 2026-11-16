@@ -25,7 +25,7 @@ interface Props {
   readonly estado: EstadoEdicion | null;
 }
 
-/* Referencia legible, nunca controles editables (D-066): identidad y dependencia. */
+/* Referencia legible, nunca controles editables (D-066): solo identidad. */
 function Referencia({
   etiqueta,
   valor,
@@ -122,7 +122,7 @@ function CampoEditable({
             event.preventDefault();
             const entrada = event.currentTarget.elements.namedItem(idInput);
             if (entrada instanceof HTMLInputElement) {
-              guardar(campo as CampoEditableMaestro, entrada.value);
+              guardar(campo, entrada.value);
               setEditando(false);
             }
           }}

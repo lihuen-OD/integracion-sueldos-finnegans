@@ -1,8 +1,8 @@
 // CP-F3-C · e2e del editor UPDATE-only del maestro (T3-11/T3-12): editar un dato de banco
 // invalida la conciliación, la revisión N crece sin revisar N-1, los errores F2 se muestran en
-// palabras, identidad/dependencia no son editables y la versión editada se descarga
-// (round-trip por la misma ruta de reimportación). Datos sintéticos (D-042). Sin cambio de
-// contratos: es la UI operativa sobre el motor F2 aprobado.
+// palabras, identidad no es editable (la dependencia sí, desde F14-A) y la versión editada se
+// descarga (round-trip por la misma ruta de reimportación). Datos sintéticos (D-042). Sin
+// cambio de contratos: es la UI operativa sobre el motor F2 aprobado.
 import { expect, test, type Page } from '@playwright/test';
 import {
   filaFinnegans,
@@ -136,18 +136,18 @@ test.describe('CP-F3-C · editor UPDATE-only del maestro', () => {
     await expect(page.getByTestId('revision-maestro')).toHaveText('Versión del maestro: 0');
   });
 
-  test('identidad (CUIL) y PAT_CODIGO_DEPENDENCIA no tienen botón de edición (solo referencia)', async ({
+  test('identidad (CUIL) no tiene botón de edición; PAT_CODIGO_DEPENDENCIA sí es editable', async ({
     page,
   }) => {
     const corrida = corridaBase();
     await subirCorrida(page, corrida);
     await abrirDetalle(page);
     await expect(page.getByTestId('referencia-cuil')).toContainText('(solo referencia)');
-    await expect(page.getByTestId('campo-maestro-PAT_CODIGO_DEPENDENCIA')).toContainText(
-      'solo referencia',
-    );
     await expect(page.getByTestId('boton-editar-CUIL')).toHaveCount(0);
-    await expect(page.getByTestId('boton-editar-PAT_CODIGO_DEPENDENCIA')).toHaveCount(0);
+    await expect(page.getByTestId('campo-maestro-PAT_CODIGO_DEPENDENCIA')).toContainText(
+      'editable',
+    );
+    await expect(page.getByTestId('boton-editar-PAT_CODIGO_DEPENDENCIA')).toHaveCount(1);
   });
 
   test('segunda edición de otro campo: revisión 2, sin perder la primera', async ({ page }) => {

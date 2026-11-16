@@ -53,6 +53,8 @@ import { mensajeErrorEdicion } from './orquestacion';
 import { PanelTipoLiquidacionPatagonia } from './PanelTipoLiquidacionPatagonia';
 import { PanelIdentificadorHaberesBna } from './PanelIdentificadorHaberesBna';
 import { PanelDescargaHomologacionSintetica } from './PanelDescargaHomologacionSintetica';
+import { PanelVistaPreviaPatagonia } from './PanelVistaPreviaPatagonia';
+import { vistaPreviaPatagonia } from '../run/vistaPreviaPatagonia';
 import {
   Boton,
   EncabezadoSeccion,
@@ -320,6 +322,18 @@ export function App() {
         });
   const preparacionSeleccionPatagonia = seleccionarLiquidacionesPatagoniaCorrida(estado, []);
   const preparacionSeleccionBna = seleccionarIdentificadoresHaberesBnaCorrida(estado, []);
+  // F14-A: la vista previa se deriva SIEMPRE del resultado vigente. Si un cambio invalida
+  // la conciliación, `resultado` vuelve a null y el panel desaparece: nunca se muestran
+  // métricas calculadas con insumos anteriores.
+  const vistaPatagonia =
+    resultado === null
+      ? null
+      : vistaPreviaPatagonia({
+          perfil: estado.perfil,
+          conciliacion: resultado,
+          seleccionLiquidacionPatagonia: estado.seleccionLiquidacionPatagonia,
+          huellaFinnegans: estado.huellaFinnegans ?? '',
+        });
 
   const descripcionesBna = preparacionSeleccionBna.ok
     ? preparacionSeleccionBna.value.pendientes
@@ -373,7 +387,7 @@ export function App() {
       id: 'paso-selecciones',
       numero: '2',
       titulo: 'Configurar tipos de haberes',
-      detalle: 'Identificador Banco Nación y concepto Banco Patagonia.',
+      detalle: 'Identificador Banco Nación y tipo de liquidación Banco Patagonia (R2).',
       estado: estadoSelecciones,
     },
     {
@@ -533,7 +547,7 @@ export function App() {
             id="selecciones-titulo"
             numero="2"
             titulo="Configurar tipos de haberes"
-            descripcion="Definí, por descripción exacta de Finnegans, el identificador de haberes de Banco Nación y el concepto de pago de Banco Patagonia. Nunca se elige por vos."
+            descripcion="Definí, por descripción exacta de Finnegans, el identificador de haberes de Banco Nación y el tipo de liquidación (R2) de Banco Patagonia. Nunca se elige por vos."
             acciones={<Insignia tono="atencion">Sin preselección</Insignia>}
           />
 
@@ -607,12 +621,12 @@ export function App() {
                 />
               ) : (
                 <Tarjeta
-                  titulo="Banco Patagonia · concepto de pago"
+                  titulo="Banco Patagonia · tipo de liquidación (R2)"
                   descripcion="No hay descripciones de Banco Patagonia en esta liquidación."
                 >
                   <p className="text-sm text-slate-600">
                     Si cargás otra liquidación con filas de Banco Patagonia, acá vas a poder asignar
-                    el concepto de pago.
+                    el tipo de liquidación (R2).
                   </p>
                 </Tarjeta>
               )}
@@ -878,6 +892,7 @@ export function App() {
               {readiness !== null && (
                 <PanelReadiness bna={readiness.bna} patagonia={readiness.patagonia} />
               )}
+              {vistaPatagonia !== null && <PanelVistaPreviaPatagonia vista={vistaPatagonia} />}
 
               <div>
                 <h3 className="text-lg font-semibold text-marca-950">

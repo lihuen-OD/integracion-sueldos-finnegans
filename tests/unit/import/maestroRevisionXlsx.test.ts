@@ -63,8 +63,8 @@ describe('nombreMaestroEditado', () => {
   });
 });
 
-describe('CAMPOS_EDITABLES_MAESTRO declara la superficie editable (D-066)', () => {
-  it('son exactamente los 8 campos por banco, sin identidad ni dependencia', () => {
-    expect(CAMPOS_EDITABLES_MAESTRO).toHaveLength(8);
+describe('CAMPOS_EDITABLES_MAESTRO declara la superficie editable (D-066, F14-A)', () => {
+  it('son exactamente los 9 campos por banco, sin identidad', () => {
+    expect(CAMPOS_EDITABLES_MAESTRO).toHaveLength(9);
   });
 });

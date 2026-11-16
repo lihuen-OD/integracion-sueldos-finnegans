@@ -1,0 +1,332 @@
+// F14-A: panel de solo lectura de la vista previa técnica Patagonia B.2.
+// No calcula reglas: recibe la vista ya derivada por `vistaPreviaPatagonia` y pinta
+// métricas agregadas, incidencias por SourceRef, campos a corregir y la separación entre
+// datos, decisiones de empresa, requisitos de homologación y parámetros no evaluados.
+// Nunca ofrece descarga ni muestra valores de cuentas, documentos o importes individuales.
+import type { SourceRef } from '../domain/incidencias';
+import type {
+  CampoACorregirPatagonia,
+  DecisionPendientePatagonia,
+  EstadoVistaPreviaPatagonia,
+  ParametroEnvioNoEvaluadoPatagonia,
+  ProblemaDatoPatagonia,
+  RequisitoHomologacionPatagonia,
+  VistaPreviaPatagonia,
+} from '../run/vistaPreviaPatagonia';
+import { ETIQUETA_CAMPO_MAESTRO, etiquetaImporte } from './etiquetas';
+import { Insignia, Mensaje, Metrica, Tarjeta, type Tono } from './componentes';
+
+const ESTADO: Readonly<Record<EstadoVistaPreviaPatagonia, { texto: string; tono: Tono }>> = {
+  SIN_CONCILIACION: { texto: 'Sin validación vigente', tono: 'neutral' },
+  CONCILIACION_NO_CERRADA: { texto: 'Conciliación no cerrada', tono: 'atencion' },
+  SIN_PAGOS_PATAGONIA: { texto: 'Sin filas Patagonia', tono: 'neutral' },
+  REQUIERE_CORRECCIONES: { texto: 'Requiere correcciones', tono: 'peligro' },
+  REQUIERE_DECISIONES: { texto: 'Requiere decisiones', tono: 'atencion' },
+  CONFIGURACION_EMPRESA_PENDIENTE: { texto: 'Falta configuración de empresa', tono: 'atencion' },
+  DATOS_COMPLETOS: { texto: 'Datos completos · no apto para enviar', tono: 'info' },
+};
+
+const RESUMEN: Readonly<Record<EstadoVistaPreviaPatagonia, string>> = {
+  SIN_CONCILIACION:
+    'Todavía no hay una validación vigente. Ejecutá el paso 3 para calcular la vista previa.',
+  CONCILIACION_NO_CERRADA:
+    'La conciliación global no está cerrada. Resolvé los pendientes del paso 3 antes de mirar Patagonia.',
+  SIN_PAGOS_PATAGONIA:
+    'La conciliación vigente no tiene filas asignadas a Banco Patagonia; no hay nada que representar.',
+  REQUIERE_CORRECCIONES:
+    'Hay datos faltantes o inválidos en las filas asignadas. Se listan por fila y por campo, sin exponer valores.',
+  REQUIERE_DECISIONES:
+    'Los datos están completos, pero faltan decisiones de empresa (tipo de liquidación del R2).',
+  CONFIGURACION_EMPRESA_PENDIENTE:
+    'Los datos están completos, pero falta la configuración de empresa v3 que aporta el número de EMPRESA.',
+  DATOS_COMPLETOS:
+    'Todas las filas asignadas se convierten en pagos representables. Esto no es una aptitud técnica: los parámetros de envío y la homologación siguen pendientes.',
+};
+
+const MOTIVO: Readonly<Record<string, string>> = {
+  NETO_AUSENTE: 'Neto ausente o no interpretable',
+  NETO_NEGATIVO: 'Neto negativo',
+  NETO_CERO: 'Neto cero',
+  SIN_MAESTRO: 'Sin registro en el maestro',
+  INCIDENCIA_PATAGONIA_BLOQUEANTE: 'Incidencia bloqueante de Patagonia',
+  INCIDENCIA_PATAGONIA_EN_REVISION: 'Revisión pendiente de Patagonia',
+  INCIDENCIA_GLOBAL_BLOQUEANTE: 'Incidencia global bloqueante',
+  INCIDENCIA_GLOBAL_EN_REVISION: 'Revisión global pendiente',
+  CAMPO_PATAGONIA_FALTANTE: 'Dato de cuenta Patagonia faltante',
+  CAMPO_PATAGONIA_INVALIDO: 'Dato de cuenta Patagonia inválido',
+  PROVINCIA_INCOMPATIBLE: 'Provincia incompatible con el tipo de documento',
+};
+
+function refTexto(ref: SourceRef): string {
+  const archivo = ref.archivo === 'FINNEGANS' ? 'Finnegans' : 'Maestro';
+  const partes = [archivo];
+  if (ref.fila !== undefined) partes.push(`fila ${String(ref.fila)}`);
+  if (ref.columna !== undefined) partes.push(`columna ${ref.columna}`);
+  return partes.join(' · ');
+}
+
+function Refs({ refs }: { readonly refs: readonly SourceRef[] }) {
+  if (refs.length === 0) return null;
+  return (
+    <span className="text-xs text-slate-500">
+      {' '}
+      ({refs.slice(0, 4).map(refTexto).join('; ')}
+      {refs.length > 4 ? `; +${String(refs.length - 4)} más` : ''})
+    </span>
+  );
+}
+
+function ListaProblemas({
+  titulo,
+  problemas,
+  vacio,
+  testid,
+}: {
+  readonly titulo: string;
+  readonly problemas: readonly ProblemaDatoPatagonia[];
+  readonly vacio: string;
+  readonly testid: string;
+}) {
+  return (
+    <div className="rounded-lg border border-slate-200 bg-white p-3" data-testid={testid}>
+      <h4 className="text-sm font-semibold text-marca-950">{titulo}</h4>
+      {problemas.length === 0 ? (
+        <p className="mt-1 text-sm text-emerald-800">{vacio}</p>
+      ) : (
+        <ul className="mt-1 list-disc space-y-1 pl-5 text-sm text-slate-700">
+          {problemas.map((problema, indice) => (
+            <li key={`${problema.codigo}-${String(indice)}`}>
+              {problema.detalle}
+              {problema.campo === undefined ? null : (
+                <span className="text-slate-500"> · {ETIQUETA_CAMPO_MAESTRO[problema.campo]}</span>
+              )}
+              <Refs refs={problema.refs} />
+            </li>
+          ))}
+        </ul>
+      )}
+    </div>
+  );
+}
+
+function ListaDecisiones({
+  decisiones,
+}: {
+  readonly decisiones: readonly DecisionPendientePatagonia[];
+}) {
+  return (
+    <div className="rounded-lg border border-slate-200 bg-white p-3" data-testid="vista-decisiones">
+      <h4 className="text-sm font-semibold text-marca-950">Decisiones de empresa</h4>
+      {decisiones.length === 0 ? (
+        <p className="mt-1 text-sm text-emerald-800">Sin decisiones pendientes.</p>
+      ) : (
+        <ul className="mt-1 list-disc space-y-1 pl-5 text-sm text-slate-700">
+          {decisiones.map((decision, indice) => (
+            <li key={`${decision.codigo}-${String(indice)}`}>
+              {decision.detalle}
+              <Refs refs={decision.refs} />
+            </li>
+          ))}
+        </ul>
+      )}
+    </div>
+  );
+}
+
+function ListaRequisitos({
+  requisitos,
+}: {
+  readonly requisitos: readonly RequisitoHomologacionPatagonia[];
+}) {
+  return (
+    <div
+      className="rounded-lg border border-slate-200 bg-white p-3"
+      data-testid="vista-homologacion"
+    >
+      <h4 className="text-sm font-semibold text-marca-950">
+        Requisitos de homologación y pendientes bancarios
+      </h4>
+      <ul className="mt-1 list-disc space-y-1 pl-5 text-sm text-slate-700">
+        {requisitos.map((requisito) => (
+          <li key={requisito.codigo}>
+            <code className="rounded bg-slate-100 px-1 py-0.5 text-xs">{requisito.codigo}</code>{' '}
+            {requisito.detalle}
+          </li>
+        ))}
+      </ul>
+    </div>
+  );
+}
+
+function ListaParametros({
+  parametros,
+}: {
+  readonly parametros: readonly ParametroEnvioNoEvaluadoPatagonia[];
+}) {
+  return (
+    <div className="rounded-lg border border-slate-200 bg-white p-3" data-testid="vista-parametros">
+      <h4 className="text-sm font-semibold text-marca-950">Parámetros de envío no evaluados</h4>
+      <ul className="mt-1 list-disc space-y-1 pl-5 text-sm text-slate-700">
+        {parametros.map((parametro) => (
+          <li key={parametro.codigo}>
+            <code className="rounded bg-slate-100 px-1 py-0.5 text-xs">{parametro.codigo}</code>{' '}
+            {parametro.detalle}
+          </li>
+        ))}
+      </ul>
+    </div>
+  );
+}
+
+function ListaCampos({ campos }: { readonly campos: readonly CampoACorregirPatagonia[] }) {
+  return (
+    <div className="rounded-lg border border-slate-200 bg-white p-3" data-testid="vista-campos">
+      <h4 className="text-sm font-semibold text-marca-950">Campos a corregir</h4>
+      {campos.length === 0 ? (
+        <p className="mt-1 text-sm text-emerald-800">Sin campos a corregir.</p>
+      ) : (
+        <ul className="mt-1 list-disc space-y-1 pl-5 text-sm text-slate-700">
+          {campos.map((campo) => (
+            <li key={campo.campo}>
+              {ETIQUETA_CAMPO_MAESTRO[campo.campo]} ·{' '}
+              {campo.motivo === 'FALTANTE' ? 'faltante' : 'inválido'}
+              <Refs refs={campo.refs} />
+            </li>
+          ))}
+        </ul>
+      )}
+    </div>
+  );
+}
+
+export function PanelVistaPreviaPatagonia({
+  vista,
+}: {
+  readonly vista: VistaPreviaPatagonia | null;
+}) {
+  if (vista === null) {
+    return (
+      <Tarjeta
+        titulo="Banco Patagonia · vista previa técnica (B.2)"
+        acciones={<Insignia tono="neutral">Sin validación vigente</Insignia>}
+        testid="vista-previa-patagonia"
+      >
+        <p className="text-sm text-slate-600">
+          La vista previa se calcula sobre la validación vigente. Todavía no hay resultados para
+          mostrar.
+        </p>
+      </Tarjeta>
+    );
+  }
+
+  const estado = ESTADO[vista.estado];
+  return (
+    <Tarjeta
+      titulo="Banco Patagonia · vista previa técnica (B.2)"
+      descripcion="Adaptador de solo lectura sobre la conciliación vigente. No genera bytes, no calcula nombre de archivo y no permite descargar."
+      acciones={
+        <Insignia tono={estado.tono} className="">
+          <span data-testid="estado-vista-previa-patagonia">{estado.texto}</span>
+        </Insignia>
+      }
+      testid="vista-previa-patagonia"
+    >
+      <p className="text-sm text-slate-700">{RESUMEN[vista.estado]}</p>
+
+      <Mensaje tono="atencion" rol="note" className="mt-3" testid="vista-previa-sin-descarga">
+        <p>
+          Esta vista no declara aptitud técnica: la fecha de presentación, la fecha de acreditación,
+          el número de envío, el concepto del R1 y los separadores de PAT-14 no se evalúan acá. La
+          homologación bancaria sigue pendiente.
+        </p>
+      </Mensaje>
+
+      <div className="mt-4 grid gap-2 sm:grid-cols-2 lg:grid-cols-4">
+        <Metrica
+          etiqueta="Asignados"
+          valor={String(vista.metricas.asignados)}
+          detalle="Filas de Patagonia en la conciliación"
+        />
+        <Metrica
+          etiqueta="Completos"
+          valor={String(vista.metricas.completos)}
+          detalle="Filas convertidas en pagos"
+          tono={vista.metricas.completos === vista.metricas.asignados ? 'exito' : 'atencion'}
+        />
+        <Metrica
+          etiqueta="Pendientes"
+          valor={String(vista.metricas.pendientes)}
+          detalle="Filas con problemas o decisiones"
+          tono={vista.metricas.pendientes === 0 ? 'exito' : 'peligro'}
+        />
+        <Metrica
+          etiqueta="Importe total"
+          valor={etiquetaImporte(vista.metricas.importeTotal)}
+          detalle="Total asignado a Patagonia"
+        />
+        <Metrica
+          etiqueta="Importe asignado"
+          valor={etiquetaImporte(vista.metricas.importeAsignado)}
+          detalle="Según la cobertura"
+        />
+        <Metrica
+          etiqueta="Importe representado"
+          valor={etiquetaImporte(vista.metricas.importeRepresentado)}
+          detalle="Pagos convertibles"
+        />
+        <Metrica
+          etiqueta="Importe pendiente"
+          valor={etiquetaImporte(vista.metricas.importePendiente)}
+          detalle="Diferencia a resolver"
+          tono={vista.metricas.importePendiente === 0n ? 'exito' : 'atencion'}
+        />
+      </div>
+
+      <div className="mt-4 grid gap-3 lg:grid-cols-2">
+        <ListaProblemas
+          titulo="Datos faltantes"
+          problemas={vista.problemas.datosFaltantes}
+          vacio="Sin datos faltantes."
+          testid="vista-datos-faltantes"
+        />
+        <ListaProblemas
+          titulo="Datos inválidos"
+          problemas={vista.problemas.datosInvalidos}
+          vacio="Sin datos inválidos."
+          testid="vista-datos-invalidos"
+        />
+        <ListaDecisiones decisiones={vista.problemas.decisionesDeEmpresa} />
+        <ListaCampos campos={vista.camposACorregir} />
+      </div>
+
+      <div className="mt-3 grid gap-3 lg:grid-cols-2">
+        <ListaRequisitos requisitos={vista.pendientesBancarios} />
+        <ListaParametros parametros={vista.problemas.parametrosEnvioNoEvaluados} />
+      </div>
+
+      <div
+        className="mt-3 rounded-lg border border-slate-200 bg-white p-3"
+        data-testid="vista-incidencias"
+      >
+        <h4 className="text-sm font-semibold text-marca-950">Incidencias por fila</h4>
+        {vista.incidencias.length === 0 ? (
+          <p className="mt-1 text-sm text-emerald-800">Sin incidencias en filas asignadas.</p>
+        ) : (
+          <ul className="mt-1 list-disc space-y-1 pl-5 text-sm text-slate-700">
+            {vista.incidencias.map((incidencia, indice) => (
+              <li key={`${refTexto(incidencia.ref)}-${String(indice)}`}>
+                {refTexto(incidencia.ref)} · {MOTIVO[incidencia.motivo] ?? incidencia.motivo}
+                {incidencia.campo === undefined ? null : (
+                  <span className="text-slate-500">
+                    {' '}
+                    · {ETIQUETA_CAMPO_MAESTRO[incidencia.campo]}
+                  </span>
+                )}
+              </li>
+            ))}
+          </ul>
+        )}
+      </div>
+    </Tarjeta>
+  );
+}

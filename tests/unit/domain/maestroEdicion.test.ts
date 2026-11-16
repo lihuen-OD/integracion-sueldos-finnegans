@@ -77,7 +77,7 @@ describe('actualizarCampoBancario (UPDATE-only, validación F2 intacta)', () => 
     }
   });
 
-  it('identidad NUNCA editable por tipo (lista cerrada, sin PAT_CODIGO_DEPENDENCIA)', () => {
+  it('identidad NUNCA editable por tipo (lista cerrada; dependencia editable desde F14-A)', () => {
     expect(CAMPOS_EDITABLES_MAESTRO).toEqual([
       'CBU',
       'PAT_TIPO_CUENTA',
@@ -87,7 +87,41 @@ describe('actualizarCampoBancario (UPDATE-only, validación F2 intacta)', () => 
       'PAT_TIPO_DOCUMENTO',
       'PAT_NUMERO_DOCUMENTO',
       'PAT_PROVINCIA_DOCUMENTO',
+      'PAT_CODIGO_DEPENDENCIA',
     ]);
+  });
+});
+
+describe('F14-A · PAT_CODIGO_DEPENDENCIA editable con PAT-2 ALFANUMERICA', () => {
+  it('acepta alfanumérico de 1 a 15 y conserva el texto tal cual', () => {
+    const r = actualizarCampoBancario(REGISTRO, 'PAT_CODIGO_DEPENDENCIA', 'Dep01A');
+    expect(r.ok).toBe(true);
+    if (r.ok) {
+      expect(r.registro.patagonia.codigoDependencia).toEqual({
+        estado: 'VALIDO',
+        texto: 'Dep01A',
+        valor: 'Dep01A',
+      });
+    }
+  });
+
+  it.each([
+    ['guion', 'DEP-01', 'CARACTER_NO_PERMITIDO'],
+    ['espacio interno', 'DEP 01', 'CARACTER_NO_PERMITIDO'],
+    ['ñ', 'DEPÑ01', 'CARACTER_NO_PERMITIDO'],
+    ['acento', 'DEPÓ01', 'CARACTER_NO_PERMITIDO'],
+    ['16 caracteres', 'A'.repeat(16), 'LONGITUD_INVALIDA'],
+  ])('rechaza %s sin crear una representación nueva', (_caso, texto, motivo) => {
+    const r = actualizarCampoBancario(REGISTRO, 'PAT_CODIGO_DEPENDENCIA', texto);
+    expect(r.ok).toBe(false);
+    if (!r.ok && r.campo.estado === 'INVALIDO') {
+      expect(r.campo.motivo).toBe(motivo);
+    }
+    expect(REGISTRO.patagonia.codigoDependencia).toEqual({
+      estado: 'VALIDO',
+      texto: '100',
+      valor: '100',
+    });
   });
 });
 

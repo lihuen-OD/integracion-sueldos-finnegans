@@ -137,8 +137,9 @@ describe('editarMaestro: UPDATE en la revisión vigente', () => {
   });
 
   it('identidad NUNCA llega como campo editable: el tipo de API no la admite (contrato)', () => {
-    // El tipado de `editarMaestro` excluye identidad y PAT_CODIGO_DEPENDENCIA (tsc);
-    // este despiece deja asentado el límite D-066.
+    // El tipado de `editarMaestro` excluye identidad; PAT_CODIGO_DEPENDENCIA es editable
+    // desde F14-A con la validación alfanumérica del editor. Este despiece deja asentado
+    // el límite D-066.
     expect(true).toBe(true);
   });
 

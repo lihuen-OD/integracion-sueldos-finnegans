@@ -1,0 +1,925 @@
+# F14 — Preparación de pruebas reales controladas de Banco Patagonia B.2
+
+**Fecha:** 13-11-2026 (informe original); **actualizado 16-11-2026 con F14-A**.
+**Rama:** `f14-pruebas-controladas-patagonia`.
+**Base:** `main` @ `221f8d476725177e26bbbd5bd87764819954d827`.
+**Alcance:** análisis, verificación de código y documentación (13-11-2026) más la
+implementación de la vista previa técnica de solo lectura F14-A (16-11-2026). **No** se
+generó ningún TXT, **no** se usaron datos reales, **no** se abrió la compuerta productiva,
+**no** se hizo commit, push, PR ni merge.
+
+> Este informe **no homologa** Banco Patagonia, **no autoriza producción** y **no**
+> convierte una decisión técnica interna en una confirmación bancaria. La compuerta
+> `produccionPatagoniaHabilitada()` sigue devolviendo `false` por construcción. Ningún
+> dato de empleados, importes, CUIL, cuentas ni nombres reales se incluye en este
+> documento.
+
+---
+
+## Resumen ejecutivo: las siete respuestas
+
+1. **Qué se puede probar hoy con empleados reales.** Se puede probar la importación de
+   Finnegans y del maestro, la conciliación por CUIL/legajo, la detección de datos
+   `PAT_*` faltantes o inválidos, la readiness por banco, las decisiones del operador
+   —incluidas las reasignaciones de filas con banco vacío—, la selección explícita del
+   tipo de liquidación por descripción exacta, la cobertura por `SourceRef`, los totales
+   y el conteo de registros que *debería* tener un archivo. **No** se puede generar,
+   serializar ni descargar un TXT real.
+2. **Qué impide descargar un TXT real.** La compuerta productiva cerrada, la ausencia de
+   una descarga real en la UI, la falta de parámetros de envío, PAT-7/P-09/P-10 sin
+   resolución, los pendientes PAT-10/PAT-12/PAT-14/PAT-17, PAT-8 limitado a `001`, los
+   datos `PAT_*` dependientes del alta y la homologación/canal todavía inexistentes.
+3. **Qué datos debe aportar RRHH.** Los ocho campos `PAT_*` por empleado con destino
+   Patagonia, el número de EMPRESA del perfil v3, el convenio real para PAT-10 y, si se
+   quisiera avanzar más, los parámetros operativos del envío. El detalle está en la
+   sección 3.
+4. **Qué decisiones respaldan la documentación.** La producción cerrada por diseño, la
+   separación contrato/homologación, la política de datos reales solo local, el catálogo
+   provisional del Anexo III con selección explícita, PAT-1 `ESPACIOS`, PAT-2
+   `ALFANUMERICA`, PAT-4, PAT-9/P-14, PAT-16, P-20 y la congelación de PAT-17. Ninguna de
+   ellas equivale a homologación.
+5. **Qué problemas técnicos había que corregir y qué se corrigió en F14-A.**
+   Faltaba un adaptador de vista previa de solo lectura: **implementado** en F14-A
+   (`src/run/vistaPreviaPatagonia.ts` + `PanelVistaPreviaPatagonia`), sin recibir
+   parámetros de envío ni abrir la compuerta. `evaluarAptitudTecnicaPatagonia()` sigue
+   exigiendo parámetros y no valida sus valores: la vista previa no lo usa para declarar
+   aptitud. La etiqueta “concepto de pago” designaba el tipo de liquidación del R2:
+   **renombrada** a «Tipo de liquidación (R2)». `PAT_CODIGO_DEPENDENCIA` **pasó a ser
+   editable** con validación alfanumérica 1–15 y su documentación quedó actualizada
+   (D-096). Siguen pendientes las diferencias de validación entre maestro y capa bancaria
+   y el tratamiento explícito de PAT-8/PAT-4 y PAT-17/PAT-10: la vista previa los clasifica
+   como requisitos de homologación, no como correcciones de datos.
+6. **Qué deben resolver los bancos antes de una prueba de ingesta.** PAT-7 (catálogo
+   vigente), PAT-10 (nombre/extensión/convenio), PAT-12 (alfabeto y texto libre vs
+   catálogo), PAT-14 (encoding y fin de línea), PAT-17 (código del R2 y corresponsal),
+   PAT-8 (`004` y documento extranjero), PAT-6 (equivalencia número de EMPRESA/convenio)
+   y, fuera de la matriz, el canal, el acuse, el entorno de prueba y la aceptación de
+   datos reales.
+7. **Propuesta mínima.** Una **vista previa técnica de solo lectura**, sin bytes, sin
+   hash de archivo real, sin nombre de archivo y sin descarga, que reutilice conciliación,
+   readiness, cobertura, loteo y selección, y que muestre aptitud, cantidades, importes,
+   incidencias y pendientes. Requiere un adaptador nuevo porque la función de aptitud
+   actual no puede invocarse con datos reales sin parámetros de envío. **Implementada en
+   F14-A** (§10): `src/run/vistaPreviaPatagonia.ts` y `PanelVistaPreviaPatagonia`.
+
+---
+
+## 1. Qué podemos probar hoy con empleados reales
+
+### 1.1 Condiciones de la prueba
+
+La prueba debe ser local, en memoria y sin salida a red. El repositorio no tiene backend
+ni persistencia de nóminas: el estado de la corrida vive en `EstadoCorrida`
+(`src/run/corrida.ts`). Los archivos reales se cargan desde la máquina del operador y no
+se versionan. D-092 y `docs/06` ya fijan la regla: si el banco exige datos reales, pueden
+usarse **solo localmente** para la prueba; nunca en fixtures, tests, logs, informes ni
+documentación pública.
+
+La revisión de F14 se hizo sin ejecutar una nómina real. Las conclusiones surgen de leer
+el circuito y sus guardrails, no de una corrida con datos de empleados.
+
+### 1.2 Lo que sí se puede verificar hoy
+
+| Capacidad | Dónde vive | Qué se obtiene | Límite |
+|---|---|---|---|
+| Importar la liquidación de Finnegans | `parseFinnegans`, UI paso 1 | Filas, descripciones, períodos, importes y `SourceRef` | No interpreta códigos bancarios |
+| Importar el maestro bancario | `parseMaestro`, UI paso 1 | Registros por CUIL, legajo, CBU y campos `PAT_*` | No normaliza; conserva estados |
+| Cruzar liquidación y maestro | `conciliar`, reglas F2 | Filas incluidas, excluidas, sin maestro, duplicadas y con incidencias | No genera pagos |
+| Detectar datos `PAT_*` faltantes o inválidos | `reglaDatosDestino`, `readiness` | Incidencia `DATO_PATAGONIA_FALTANTE` / `DATO_PATAGONIA_INVALIDO` con campo | Solo bloquea si el destino consume el campo (D-048) |
+| Comparar el código de banco con la entidad | `reglaBancoCompatible` | Bloqueo Patagonia si `PAT_CODIGO_BANCO` no es `034` | La regla `034` está congelada por D-086 |
+| Ver la readiness por banco | `evaluarReadiness`, `PanelReadiness` | Estado y motivos separados para BNA y Patagonia | No es una evaluación contractual ni de generación |
+| Aplicar decisiones del operador | `decisiones`, UI de incidencias | Resolver bloqueos, excluir, reasignar destino | No crea códigos bancarios |
+| Reasignar filas con banco vacío | `lineasBancariasEfectivas` | La fila cuenta para Patagonia solo si la decisión `ASIGNAR_DESTINO` está vigente | Una decisión vencida o en conflicto no amplía cobertura |
+| Seleccionar el tipo de liquidación Patagonia | `PanelTipoLiquidacionPatagonia`, C2/C5-A | Código provisional por descripción exacta de Finnegans | No es confirmación bancaria; PAT-7 sigue abierto |
+| Verificar cobertura por `SourceRef` | `coberturaPagosPatagonia`, `analizarCoberturaPagosPatagonia` | Asignadas, convertidas, no convertibles, excluidas, totales e invariantes | Desde F14-A el panel de vista previa muestra el resumen agregado; no expone importes individuales |
+| Ver la vista previa técnica Patagonia | `vistaPreviaPatagonia`, `PanelVistaPreviaPatagonia` (F14-A) | Estado, métricas agregadas, incidencias por `SourceRef`, campos a corregir y pendientes separados por tipo | No evalúa parámetros de envío ni declara `APTO_TECNICAMENTE`; no descarga |
+| Ver totales por banco | `ResultadoConciliacion.global` | Cantidad e importe de BNA y Patagonia | No valida el layout |
+| Calcular registros esperados | `crearSpecPatagoniaB2`, `estrategiaLotesPatagonia` | `1 R0 + cantidadLotes R1 + cantidadPagos R2` | No produce bytes ni tamaño definitivo |
+| Verificar el loteo | `estrategiaLotesPatagonia`, `validarLotesPatagonia` | Lotes consecutivos de hasta 999 pagos | No decide nada por sí solo |
+| Evaluar la aptitud contractual | `evaluarAptitudTecnicaPatagonia` | Bloqueos, interpretaciones y cobertura | No está en la UI y exige `parametros` no nulos; F14-A no lo usa para declarar aptitud |
+| Descargar archivos sintéticos | `PanelDescargaHomologacionSintetica` | Variantes cerradas BNA/Patagonia | Son sintéticas, no usan la corrida real y no son productivas |
+
+### 1.3 Lo que no se puede verificar hoy
+
+- **No se puede generar un TXT real.** `evaluarGeneracionPatagonia()` devuelve
+  `HOMOLOGACION_PATAGONIA_PENDIENTE` antes de mapear y serializar;
+  `generarPatagonia()` llama a esa evaluación y, por lo tanto, nunca llega a
+  `serializarPatagonia()` con la compuerta cerrada.
+- **No se puede descargar un archivo real desde la UI.** La única descarga bancaria es el
+  panel sintético de CP-F8-C. No hay botón productivo ni una función que materialice un
+  nombre real de Patagonia.
+- **No se puede validar el envío.** La UI no captura fecha de presentación, fecha de
+  acreditación, número de envío, concepto del R1 ni los separadores de PAT-14
+  (D-065). Sin esos datos, la fachada devuelve `CONFIGURACION_INCOMPLETA` con
+  `PARAMETROS_AUSENTES`.
+- **No se puede resolver PAT-7 por defecto.** La política productiva devuelve
+  `SIN_RESOLUCION('PAT-7/P-09/P-10')`. Solo una selección explícita por corrida, con
+  snapshot y huella coherentes, resuelve técnicamente el tipo de liquidación.
+- **No se puede usar el formato como si estuviera homologado.** PAT-10, PAT-12, PAT-14 y
+  PAT-17 siguen abiertos; PAT-8 solo confirmó `001`.
+- **No se puede afirmar que el banco aceptará el archivo.** No hay archivo enviado,
+  acuse, canal confirmado ni aceptación.
+
+### 1.4 Conclusión de la sección
+
+Con datos reales, hoy se puede responder una pregunta valiosa: **¿los datos alcanzan para
+que la conciliación cierre y para que el generador pueda construir el formato?** La
+primera mitad —datos, conciliación, readiness y cobertura— se puede probar, y desde
+F14-A se ve en el paso 5 mediante la vista previa de solo lectura, que además responde
+“¿qué falta?” sin producir bytes. La segunda mitad —construcción y descarga— todavía no,
+porque la compuerta y los pendientes contractuales lo impiden por diseño.
+
+---
+
+## 2. Qué impide actualmente descargar un TXT real
+
+### 2.1 Las siete capas que bloquean la descarga
+
+| # | Capa | Evidencia | Efecto concreto | Qué la desbloquearía |
+|---|---|---|---|---|
+| 1 | Compuerta productiva | `src/banks/patagonia-b2/autorizacion.ts`: `produccionPatagoniaHabilitada()` devuelve siempre `false` | `evaluarGeneracionPatagonia()` devuelve `HOMOLOGACION_PATAGONIA_PENDIENTE`; `generarPatagonia()` no serializa | Un mecanismo de autorización no falsificable y un checkpoint propio, fuera del alcance de F14 |
+| 2 | Sin descarga real | `src/ui/App.tsx` y `PanelDescargaHomologacionSintetica.tsx`: solo hay descargas sintéticas | No existe botón, nombre real ni `downloadBytes` para la corrida RRHH | Una fase posterior, con homologación y autorización |
+| 3 | Parámetros de envío ausentes | `ParametrosEnvioPatagonia` exige `fechaPresentacion`, `fechaAcreditacion`, `numeroEnvio`, `concepto`; D-065 difiere su captura | `CONFIGURACION_INCOMPLETA` / `PARAMETROS_AUSENTES` antes de la compuerta | Captura explícita y validada en una fase bancaria, no en F14 |
+| 4 | PAT-7/P-09/P-10 sin resolver | `POLITICA_PATAGONIA_PRODUCTIVA.tipoLiquidacion()` devuelve `SIN_RESOLUCION('PAT-7/P-09/P-10')` | `MAPEO_NO_RESUELTO` con `POLITICA_SIN_RESOLUCION` | Confirmación del catálogo y decisión de empresa; la selección explícita solo resuelve técnicamente por corrida |
+| 5 | Contrato abierto | PAT-10, PAT-12, PAT-14 y PAT-17 en `docs/04`; PAT-8 solo `001` | El archivo no puede considerarse conforme; PAT-8 bloquea tipos distintos de `001` | Respuestas bancarias o prueba de ingesta |
+| 6 | Datos dependientes del alta | `docs/03` §B.1; `PAT_NUMERO_CUENTA` no se deriva del CBU | Faltantes o inválidos bloquean la fila; la UI solo corrige los campos editables del maestro (los `PAT_*` bancarios, dependencia incluida desde F14-A) | Alta bancaria completa y tabla de dependencias de RRHH |
+| 7 | Homologación y canal | `docs/04`, `docs/06`, `F7_CONSULTAS_BANCARIAS.md` | No hay archivo aceptado, acuse, canal ni entorno de prueba confirmado | Consulta, envío controlado y aceptación del banco |
+
+### 2.2 La compuerta no es el único bloqueo
+
+Es importante no atribuir todo a `produccionPatagoniaHabilitada()`. Aun si la compuerta
+se abriera hipotéticamente, la corrida real seguiría sin poder generar un archivo
+correcto por cuatro motivos independientes:
+
+1. La UI no tiene los parámetros de envío.
+2. La política productiva no resuelve PAT-7.
+3. PAT-8 bloquea cualquier documento distinto de `001`.
+4. PAT-10, PAT-12, PAT-14 y PAT-17 no están confirmados.
+
+Por eso F14 **no** propone abrir la compuerta ni simular su apertura. Propone una vista
+previa que no necesita bytes.
+
+### 2.3 Por qué no alcanza con “probar el serializador”
+
+El serializador y el inspector están implementados y cubiertos por pruebas sintéticas.
+Eso demuestra que el motor puede representar R0/R1/R2, pero no demuestra:
+
+- que los datos reales del maestro alcancen;
+- que la selección de tipo de liquidación cubra todas las descripciones;
+- que el nombre real del archivo sea el que el banco espera;
+- que el encoding y el fin de línea sean los correctos;
+- que el banco acepte el archivo.
+
+La prueba sintética es una garantía de regresión técnica, no una homologación.
+
+---
+
+## 3. Qué datos específicos necesita aportar RRHH
+
+### 3.1 Campos `PAT_*` por empleado
+
+La obligatoriedad es **por destino**: un campo `PAT_*` solo bloquea si la fila tiene
+destino Patagonia. Para una fila BNA, un `PAT_*` inválido se informa pero no bloquea
+(D-048). Para una fila Patagonia, los ocho campos son necesarios; la provincia es
+condicional al tipo de documento `004`.
+
+| Campo | Obligatorio en Patagonia | Validación | Origen | Depende del alta | Editable en la UI | Qué debe confirmar RRHH |
+|---|---|---|---|---|---|---|
+| `PAT_TIPO_CUENTA` | Sí | Catálogo `1` cuenta corriente / `2` caja de ahorro | Alta Patagonia | Sí | Sí | Tipo de cuenta informado por el banco |
+| `PAT_NUMERO_CUENTA` | Sí | 1 a 10 dígitos | Alta Patagonia (A.2 campo 20B) | Sí | Sí | Número de cuenta exacto; **no** se deriva del CBU |
+| `PAT_CODIGO_BANCO` | Sí | Exactamente 3 dígitos | Alta Patagonia (A.2 campo 35) | Sí | Sí | Código de la entidad donde está radicada la cuenta; hoy la regla congelada exige `034` |
+| `PAT_CODIGO_SUCURSAL` | Sí | 1 a 5 dígitos | Alta Patagonia (A.2 campo 36) | Sí | Sí | Sucursal exacta del alta |
+| `PAT_TIPO_DOCUMENTO` | Sí | Anexo I: `001`, `002`, `003`, `004`, `006` | Alta Patagonia | Sí | Sí | Tipo de documento; solo `001` está confirmado para este flujo |
+| `PAT_NUMERO_DOCUMENTO` | Sí | 1 a 17 dígitos | Alta Patagonia | Sí | Sí | Número de documento; **no** se deriva del CUIL |
+| `PAT_PROVINCIA_DOCUMENTO` | Solo con tipo `004` | Anexo II; vacía en los demás casos | Alta Patagonia | Sí | Sí | Provincia solo si el tipo es `004`; si no, debe quedar vacía |
+| `PAT_CODIGO_DEPENDENCIA` | Sí | Hasta 15 caracteres; alfanumérico en el editor (1–15 A–Z/a–z/0–9); el parser conserva el texto tal cual | Tabla de dependencias | Sí, debe coincidir con el alta | **Sí** (desde F14-A) | Código de dependencia de la tabla oficial, sin espacios ni signos |
+
+Notas:
+
+- El `CBU` **no** se consume para Patagonia (D-056). Si una fila Patagonia trae CBU, no se
+  usa para habilitar ni para validar el pago; un CBU de otra entidad solo se informa.
+- La cuenta Patagonia no se calcula desde el CBU: el CBU tiene sucursal de 4 dígitos y
+  bloque 2 con otra composición; B.2 pide sucursal de 5 y cuenta de 10.
+- `PAT_CODIGO_DEPENDENCIA` **sí** está en `CAMPOS_EDITABLES_MAESTRO` desde F14-A: se
+  corrige en el editor UPDATE-only con validación alfanumérica 1–15. El parser F2 no se
+  reinterpretó; un maestro ya importado conserva su texto tal cual hasta que se edita.
+- Un campo vacío no es lo mismo que un campo inválido: la incidencia y el motivo cambian,
+  y la vista previa debe distinguirlos.
+
+### 3.2 Datos de empresa
+
+| Dato | Dónde se usa | Formato | Estado |
+|---|---|---|---|
+| `patagonia.numeroEmpresa` | R0 campo 4 y R1/R2 posiciones 197–200 | 1 a 4 dígitos | Perfil v3; PAT-6 abierto sobre si equivale al convenio |
+| Convenio real | Nombre de archivo PAT-10 (`ACREXXXX`) | `XXXX` = convenio | `2416` vs `2614` sin cerrar |
+| Fecha de presentación | R0 campo 5 | `AAAAMMDD`, sin calendario | No capturada; D-065 |
+| Fecha de acreditación | R1 campo 9 | `AAAAMMDD`, sin calendario | No capturada; D-065 |
+| Número de envío | R0 campo 6 y R1 | Dos dígitos `01`–`97` | No capturado; PAT-5 |
+| Concepto del R1 | R1 campo 4 | Hasta 10 caracteres ASCII | No capturado; PAT-12 abierto |
+| Separadores PAT-14 | Unión de registros | LF o CRLF y salto final | No capturados; PAT-14 abierto |
+
+### 3.3 Checklist para RRHH
+
+1. Completar los campos `PAT_*` **solo** en las filas con destino Patagonia; dejar vacías
+   las filas BNA.
+2. Verificar los ocho campos por empleado, incluida la dependencia.
+3. Confirmar si la cuenta es de Banco Patagonia (`034`) o de un corresponsal. Con la regla
+   actual, un código distinto de `034` bloquea la fila.
+4. Revisar el tipo de documento: `001` es el único confirmado para el flujo; `004` además
+   exige provincia.
+5. Confirmar la provincia solo para `004`; en los demás casos debe estar vacía.
+6. Aportar el código de dependencia desde la tabla oficial, alfanumérico y de hasta 15
+   caracteres.
+7. No completar la cuenta Patagonia con el CBU ni derivar el documento del CUIL.
+8. Aportar el número de EMPRESA del perfil v3 y el convenio real.
+9. Definir, si se van a probar los parámetros operativos, fecha de presentación, fecha de
+   acreditación, número de envío y concepto del R1. Si no, la vista previa debe declararlos
+   como pendientes y no inventarlos.
+10. Confirmar por escrito que los datos reales se usan solo en la máquina local, sin
+    subirlos al repositorio, sin pegarlos en logs y sin incluirlos en informes.
+
+---
+
+## 4. Qué decisiones están respaldadas por la documentación
+
+### 4.1 Decisiones vigentes y su alcance
+
+| Decisión | Estado | Fuente | Qué permite | Qué no permite |
+|---|---|---|---|---|
+| Producción Patagonia cerrada por construcción | Aprobada / implementada | D-090; `autorizacion.ts` | Evaluar técnicamente sin generar | Generar, descargar o enviar |
+| PAT-1 `ESPACIOS` y PAT-2 `ALFANUMERICA` | Confirmadas solo para esas hipótesis | PC-01/PC-02; `spec.ts` | Construir la spec con esas hipótesis | Convertir `CEROS` o `NUMERICA` en válidas; homologar |
+| PAT-8 limitado a `001` | Confirmada la restricción del flujo | `generacionPatagonia.ts` | Aceptar `001` | Aceptar `002`, `003`, `004` o `006` sin nueva confirmación |
+| PAT-4 provincia `00` cuando no aplica | Decisión interna | `politica.ts` | Completar R2 sin inventar provincia | Afirmar que el banco lo confirmó |
+| PAT-9/P-14 nombre `APELLIDO NOMBRE` | Decisión interna | `politica.ts` | Construir nombres normalizados sin truncar | Homologar la composición |
+| PAT-16 comprobante `0000000` solo si falta legajo | Decisión interna | `politica.ts` | Resolver el caso ausente | Aceptar un legajo presente inválido |
+| P-20 lotes consecutivos de hasta 999 | Decisión interna | `loteo.ts` | Loteo determinista y validable | Elegir otra estrategia sin decisión |
+| Cero captura de parámetros en F3 | Aprobada | D-065 | Declarar `CONFIGURACION_INCOMPLETA` con honestidad | Capturarlos por inferencia o default |
+| Separación contrato / homologación | Aprobada | D-090 | Distinguir regla documental de archivo aceptado | Declarar homologado por tener tests |
+| Datos reales solo local, nunca en repo | Aprobada | D-092; `docs/06` | Probar localmente con datos reales | Versionar nómina, TXT, CUIL, CBU o nombres |
+| Harness sintético cerrado | Aprobada | D-093 | Descargar variantes sintéticas | Usar la corrida RRHH para producir bytes |
+| Catálogo provisional del Anexo III y selección explícita | Aprobada como decisión documental | D-095 | Resolver técnicamente el tipo por corrida | Cerrar PAT-7 o implementar P-09 automático |
+| PAT-17 congelada; R2 usa `PAT_CODIGO_BANCO`; R0 conserva `034` | Aprobada / congelada | D-086 | Mantener el criterio actual sin tocar conciliación | Aplicar `034` fijo en R2 o habilitar otras entidades |
+| D-048: solo bloquea el campo que el destino consume | Aprobada | `docs/03` §B.3; `cruce.ts` | Informar campos del otro banco sin bloquear | Ignorar un campo requerido por Patagonia |
+| D-056: CBU solo BNA | Aprobada | `docs/03`, `docs/04` | Usar Patagonia sin CBU | Derivar la cuenta Patagonia del CBU |
+| Precedencia de readiness | Aprobada | `readiness.ts` | Estado por banco con motivos ordenados | Generar con pendientes globales |
+
+### 4.2 Lo que sigue sin decisión
+
+- El catálogo vigente de PAT-7 para B.2 y la validez de `005`, `006` y `007`.
+- El mapeo P-09 de clasificaciones internas a códigos Patagonia.
+- El nombre exacto del archivo, la extensión, el relleno y el convenio real (PAT-10).
+- Si el concepto del R1 es texto libre o catálogo y cómo se resuelve `HAB.05/00`
+  (PAT-12).
+- El encoding, el separador de línea y el salto final (PAT-14).
+- Si el R2 debe llevar `034` siempre o el código de la entidad donde está la cuenta, y el
+  tratamiento del corresponsal con fecha diferida (PAT-17/P-30).
+- Si `004` sigue admitido para B.2 y cuál es el código de documento extranjero (PAT-8).
+- Si el número de EMPRESA es el número de convenio (PAT-6).
+- El canal, el acuse, el entorno de prueba y la aceptación de datos reales.
+
+---
+
+## 5. Qué problemas técnicos habría que corregir
+
+Esta sección separa **problemas técnicos internos** de **pendientes bancarios**. Ninguno
+se corrigió en F14: son hallazgos para un checkpoint posterior.
+
+### 5.1 Falta un adaptador de vista previa de solo lectura (F14-T1)
+
+**Evidencia.** `evaluarAptitudTecnicaPatagonia()` recibe
+`EntradaGeneracionPatagonia`, cuyo campo `parametros` es
+`ParametrosEnvioPatagonia | null`. Si es `null`, la función devuelve
+`CONFIGURACION_INCOMPLETA` con `PARAMETROS_AUSENTES` antes de evaluar readiness,
+cobertura o política. Si no es `null`, exige fecha de presentación, fecha de
+acreditación, número de envío y concepto, que la UI no captura (D-065).
+
+**Impacto.** Con una nómina real cargada desde la UI no existe hoy una función que
+responda “¿los datos alcanzan?” sin inventar parámetros operativos. Pasar fechas o
+conceptos ficticios sería una simulación deshonesta y podría confundirse con una
+validación.
+
+**Corrección recomendada.** Extraer la preparación técnica para que acepte solo
+`ConfiguracionTecnicaPatagonia` (PAT-1, PAT-2, PAT-14) y no
+`ParametrosEnvioPatagonia`, o crear una fachada nueva
+`vistaPreviaPatagonia.ts` que reutilice los mismos controles y declare los parámetros
+operativos como “no evaluados”. No debe serializar ni descargar.
+
+**Estado F14-A (16-11-2026).** Implementado `src/run/vistaPreviaPatagonia.ts` con
+`CONFIGURACION_TECNICA_VISTA_PREVIA_PATAGONIA` (PAT-1 `ESPACIOS`, PAT-2
+`ALFANUMERICA`, separadores explícitos) y el panel `PanelVistaPreviaPatagonia` en el
+paso 5. La entrada no recibe `ParametrosEnvioPatagonia`; el resultado declara
+`parametrosEnvioEvaluados: false` y `permiteDescarga: false`.
+
+### 5.2 La aptitud técnica no valida los valores operativos (F14-T2)
+
+**Evidencia.** `crearSpecPatagoniaB2()` solo usa las hipótesis PAT-1/PAT-2 y los
+separadores PAT-14. `puntosSinResolver()` no llama a `validarFechaPatagonia()`,
+`validarNumeroEnvioPatagonia()` ni `validarConceptoPatagonia()`; esas validaciones viven
+en `mapeo.ts`, que la aptitud no ejecuta.
+
+**Impacto.** `APTO_TECNICAMENTE` puede convivir con una fecha vacía, un número de envío
+fuera de `01`–`97` o un concepto inválido, porque esos valores se validan recién al
+mapear. Una vista previa que reuse la aptitud sin aclararlo podría mostrar “apto” antes
+de tiempo.
+
+**Corrección recomendada.** La vista previa debe mostrar dos niveles: “aptitud de datos
+y contrato” y “parámetros operativos: no evaluados / pendientes”. Si se decide
+prevalidarlos, usar exactamente los validadores bancarios y etiquetarlos como control
+técnico, nunca como aceptación del banco.
+
+**Estado F14-A.** La vista previa nunca devuelve `APTO_TECNICAMENTE`: su estado máximo
+es `DATOS_COMPLETOS` y siempre lista fecha de presentación, fecha de acreditación,
+número de envío, concepto R1 y PAT-14 como parámetros no evaluados.
+
+### 5.3 “Concepto de pago” designa el tipo de liquidación del R2 (F14-T3)
+
+**Evidencia.** `PanelTipoLiquidacionPatagonia` muestra `codigo` y `concepto` del
+`CATALOGO_TIPOS_LIQUIDACION_PATAGONIA`. Ese código se mapea a `r2_tipoLiquidacion`
+(posiciones 101–103). El campo `concepto` del R1 (posiciones 7–16) es otro dato:
+`ParametrosEnvioPatagonia.concepto`, que la UI no captura.
+
+**Impacto.** RRHH puede creer que está eligiendo el concepto de 10 caracteres del R1
+cuando en realidad elige el código de 3 dígitos del R2. Es una ambigüedad de etiqueta con
+riesgo operativo.
+
+**Corrección recomendada.** Renombrar la etiqueta a “Tipo de liquidación (R2)” y reservar
+“Concepto (R1)” para el campo de envío cuando PAT-12 se cierre. No cambiar el catálogo ni
+el mapeo.
+
+**Estado F14-A.** Etiqueta renombrada a «Tipo de liquidación (R2)» en el panel del paso
+2 y en sus ayudas. Los parámetros no evaluados siguen llamando «concepto del R1» al
+campo de PAT-12, para no mezclar ambos datos.
+
+### 5.4 `PAT_CODIGO_DEPENDENCIA` ya es editable y su documentación quedó actualizada (F14-T4)
+
+**Evidencia.** Antes de F14-A, `CAMPOS_EDITABLES_MAESTRO` excluía
+`PAT_CODIGO_DEPENDENCIA`; el comentario de `maestro.ts` decía “PAT-2 pendiente” y
+`docs/03` §B.1 la marcaba “BLOQUEADA por PAT-2 (A vs N)”, aunque PAT-2 ya estaba
+confirmada para `ALFANUMERICA` (PC-02).
+
+**Impacto original.** El operador no podía corregir desde la UI un campo requerido y la
+documentación sugería un bloqueo que ya no correspondía a la hipótesis confirmada.
+
+**Estado F14-A.** `PAT_CODIGO_DEPENDENCIA` es editable en el editor UPDATE-only. La
+validación del editor exige 1–15 caracteres alfanuméricos (A–Z, a–z, 0–9), sin espacios
+ni signos, y mantiene la revisión lógica y la trazabilidad existentes. El parser F2 no se
+reinterpretó: conserva su regla histórica para los maestros ya importados. `docs/03` §B.1
+y D-066 quedaron actualizados; la decisión se registra en D-096.
+
+### 5.5 Validación de dependencia distinta entre maestro y capa bancaria (F14-T5)
+
+**Evidencia.** El validador del maestro (`dependencia()`) solo controla longitud máxima
+de 15 caracteres. El validador bancario (`validarDependenciaPatagonia()`) exige
+`^[A-Za-z0-9]+$`, sin espacios ni signos. La conciliación puede aceptar un valor que el
+mapper rechazará después.
+
+**Impacto.** Una fila puede aparecer lista en readiness y fallar recién en el mapeo. La
+vista previa debe detectarlo antes y explicar el campo.
+
+**Corrección recomendada.** Que la vista previa aplique el validador bancario y muestre
+“valor no representable en el layout”. Alinear el validador del maestro requiere una
+decisión aparte; no hacerlo por inferencia.
+
+**Estado F14-A.** El editor del maestro aplica la regla alfanumérica al guardar
+`PAT_CODIGO_DEPENDENCIA`; la vista previa informa por `SourceRef` los campos faltantes o
+inválidos que readiness detecta (`CAMPO_PATAGONIA_FALTANTE` / `CAMPO_PATAGONIA_INVALIDO`).
+El parser de importación y el motor de conciliación conservan sus reglas para no
+reinterpretar maestros ya cargados.
+
+### 5.6 El concepto del R1 acepta todo ASCII imprimible (F14-T6)
+
+**Evidencia.** `validarConceptoPatagonia()` delega en `validarTextoAsciiPatagonia()`, que
+acepta `0x20`–`0x7E`, incluidos `.` y `/`. PAT-12 afirma un alfabeto qwerty sin Ñ, acentos
+ni signos, pero el ejemplo `HAB.05/00` contradice esa afirmación.
+
+**Impacto.** El código no rechaza valores que el alfabeto confirmado podría rechazar. No
+es un bug demostrado: PAT-12 sigue abierto. Sí es un riesgo de que la vista previa
+transmita una conformidad que no existe.
+
+**Corrección recomendada.** Mostrar “validación técnica ASCII; PAT-12 abierto” y no
+endurecer el alfabeto hasta que el banco responda.
+
+**Estado F14-A.** La vista previa lista `CONCEPTO_R1` como parámetro no evaluado y
+`PAT-12` como requisito de homologación. No muestra conformidad sobre el alfabeto.
+
+### 5.7 PAT-8 y PAT-4/`004`: camino inalcanzable (F14-T7)
+
+**Evidencia.** PAT-8 solo confirmó `001`; cualquier otro tipo produce
+`TIPO_DOCUMENTO_NO_CONFIRMADO`. PAT-4 exige provincia solo con `004`. En el flujo actual,
+un empleado con `004` bloquea por PAT-8 antes de que la provincia importe.
+
+**Impacto.** Si la nómina real contiene `004`, la prueba se detiene por contrato, no por
+datos. RRHH no debe “cambiar” el tipo para destrabar la prueba.
+
+**Corrección recomendada.** La vista previa debe distinguir “bloqueo contractual PAT-8” de
+“dato faltante”; no pedir corrección de datos cuando el problema es de homologación.
+
+**Estado F14-A.** Cuando hay pagos con un tipo de documento distinto de `001`, la vista
+agrega `TIPO_DOCUMENTO_PAT_8` a los requisitos de homologación y no lo presenta como un
+dato faltante ni como una corrección de cuenta.
+
+### 5.8 PAT-17, el R2 y el corresponsal (F14-T8)
+
+**Evidencia.** El R2 toma `PAT_CODIGO_BANCO` del maestro; `reglaBancoCompatible` espera
+`034` y bloquea otra entidad. La respuesta 10 del banco sostiene `034` siempre y, para
+corresponsal, fecha diferida con acreditación ≥24 horas hábiles. D-086 mantiene la regla
+congelada y la modalidad diferida no está modelada.
+
+**Impacto.** Una cuenta de corresponsal puede bloquear en conciliación por código distinto
+de `034`, o podría llegar a un R2 con un código que la respuesta del banco no respalda.
+La fecha diferida no se valida en ningún punto.
+
+**Corrección recomendada.** Para la prueba local, usar cuentas Plan Sueldos con `034` y
+mostrar la tensión en la vista previa. No cambiar la regla ni la conciliación.
+
+**Estado F14-A.** `PAT-17` se muestra como requisito de homologación pendiente en la
+vista previa. No se modificó `reglaBancoCompatible` ni la conciliación.
+
+### 5.9 PAT-10 no tiene nombre real materializado (F14-T9)
+
+**Evidencia.** La descarga sintética usa `ACREXXXX.TXT`; no existe una función productiva
+que componga el nombre real. El convenio `2416` vs `2614` sigue abierto.
+
+**Impacto.** No se puede previsualizar un nombre de archivo real ni afirmar que el banco
+lo aceptará. Inventar el convenio sería peor que no mostrarlo.
+
+**Corrección recomendada.** La vista previa debe omitir el nombre o mostrar “pendiente
+PAT-10”. No incluir descarga.
+
+**Estado F14-A.** La vista previa no calcula ni muestra nombre de archivo y no ofrece
+descarga. `PAT-10` aparece como requisito de homologación pendiente.
+
+### 5.10 La UI no muestra cobertura ni registros esperados (F14-T10)
+
+**Evidencia.** `App.tsx` muestra readiness y resultados, pero no llama a
+`coberturaPagosPatagonia()` ni a `estrategiaLotesPatagonia()` para la corrida real. El
+panel sintético muestra registros, pero de otro archivo.
+
+**Impacto.** El operador no puede ver si todas las filas asignadas a Patagonia se
+convirtieron ni cuántos registros tendría el archivo. Una fila podría desaparecer sin que
+lo note.
+
+**Corrección recomendada.** Agregar el panel de vista previa con cobertura, loteo y
+conteo, sin bytes.
+
+**Estado F14-A.** Implementado el panel en el paso 5 con asignados, completos,
+pendientes, importe total/asignado/representado/pendiente, incidencias por `SourceRef`,
+campos a corregir y pendientes bancarios. La cobertura expone además `completa`,
+`refsUnicas`, `totalesCoinciden` y `globalCoincide`. El loteo se evalúa para detectar
+falta de resolución de la política, pero no se muestran cantidad de lotes ni registros
+esperados: esa vista no produce bytes ni nombre de archivo.
+
+### 5.11 La selección depende de snapshot, huella y revisión (F14-T11)
+
+**Evidencia.** `resolverSeleccionLiquidacionPatagonia()` devuelve `null` si falta el
+snapshot, si la huella no coincide o si la revisión no coincide. La fachada cae entonces
+en la política productiva y PAT-7 queda sin resolver. Cambiar una selección invalida la
+conciliación y obliga a volver a validar.
+
+**Impacto.** Una vista previa que calcule su propia selección, cachee un estado viejo o no
+use la misma revisión que la conciliación mostrará un pendiente falso o una cobertura
+incompleta.
+
+**Corrección recomendada.** La vista previa debe consumir el `EstadoCorrida` y el
+`ResultadoConciliacion` vigentes, con la misma revisión C5-A; no debe construir una
+política paralela.
+
+**Estado F14-A.** La vista recibe `perfil`, `conciliacion`, el snapshot de selección y la
+huella vigentes; reutiliza `resolverSeleccionLiquidacionPatagonia()` y compara la
+revisión con la estampada al conciliar. En la UI se deriva de `resultado`: al invalidarse
+la conciliación, el panel desaparece y exige volver a validar.
+
+### 5.12 “Apto técnico” no significa “listo para pagar” (F14-T12)
+
+**Evidencia.** `evaluarAptitudTecnicaPatagonia()` devuelve `APTO_TECNICAMENTE` con
+`autorizadoParaGenerar: false` y `motivoAutorizacion:
+'HOMOLOGACION_PATAGONIA_PENDIENTE'`. La compuerta es independiente del contrato.
+
+**Impacto.** Una etiqueta “APTO” en la UI podría interpretarse como autorización. Hay que
+evitar ese mensaje ambiguo.
+
+**Corrección recomendada.** Mostrar “Apto técnicamente para revisión” y, siempre,
+“Producción cerrada / homologación pendiente”. No usar verde de “listo” ni iconografía de
+pago.
+
+**Estado F14-A.** La vista evita por completo la etiqueta `APTO_TECNICAMENTE`. Su estado
+máximo es “Datos completos · no apto para enviar”, con una nota fija de que la
+homologación y los parámetros de envío siguen pendientes.
+
+### 5.13 Privacidad y guardrails de la vista previa (F14-T13)
+
+**Evidencia.** `docs/06` prohíbe logs de datos personales, importes y PII; el harness
+sintético está separado de la corrida RRHH. La app no tiene backend ni persistencia.
+
+**Impacto.** Una vista previa que registre valores, exporte un resumen con PII o genere un
+archivo podría violar la política de datos.
+
+**Corrección recomendada.** Sin logs de valores; sin `Blob`, sin `downloadBytes`, sin
+serialización; tests con datos sintéticos; `check:sensitive` en el pipeline.
+
+**Estado F14-A.** La vista es una función pura que no escribe logs, no persiste, no
+serializa bytes y no expone cuentas, documentos, CUIL ni importes individuales. Las
+pruebas unitarias, de integración y E2E usan solo datos sintéticos y verifican la
+ausencia de descarga y de valores sensibles.
+
+---
+
+## 6. Qué cuestiones deben resolver los bancos antes de una prueba de ingesta
+
+### 6.1 Preguntas bancarias abiertas
+
+| Pregunta | Qué falta confirmar | Por qué bloquea | Quién responde | Evidencia necesaria |
+|---|---|---|---|---|
+| PAT-7 | Catálogo vigente del Anexo III para B.2; validez de `005`, `006` y `007`; si el banco valida el código | Sin catálogo confirmado no se puede afirmar que el R2 101–103 sea correcto | Banco Patagonia + Empresa | Respuesta escrita o tabla oficial |
+| PAT-8 | Si `004` sigue admitido para B.2 y qué código corresponde a documento extranjero | Hoy solo `001` está confirmado; `004` bloquea el flujo | Banco Patagonia | Respuesta escrita o instructivo |
+| PAT-10 | Nombre exacto, significado de `XXXX`, extensión, relleno y si el banco valida el nombre | Sin nombre real no hay archivo entregable; `2416` vs `2614` abierto | Banco Patagonia + Empresa | Respuesta escrita o instructivo |
+| PAT-12 | Alfabeto exacto de las 10 posiciones; texto libre vs catálogo; contradicción `HAB.05/00` | El concepto del R1 no puede validarse contra una regla cerrada | Banco Patagonia | Respuesta escrita, tabla o ejemplo oficial |
+| PAT-14 | Encoding, CRLF/LF/otro, salto final | Define los bytes de unión; sin esto no hay tamaño ni archivo definitivo | Banco Patagonia | Respuesta escrita o prueba de ingesta |
+| PAT-17 / P-30 | `034` siempre en R2 o código de la entidad; alcance corresponsal y fecha diferida ≥24 h hábiles | La regla actual usa `PAT_CODIGO_BANCO` y congela `034`; la modalidad diferida no está modelada | Banco Patagonia + Empresa | Respuesta escrita o instructivo actualizado |
+| PAT-6 | Si el número de EMPRESA es el número de convenio | Afecta el perfil y el nombre PAT-10 | Banco Patagonia + Empresa | Respuesta escrita |
+| Canal y acuse | Quién recibe, por qué vía, qué comprobante devuelve, si hay entorno de prueba | Sin canal no hay prueba de ingesta; el envío web sin encriptar no alcanza como proceso | Banco Patagonia | Instructivo, contacto y acuse |
+| Datos reales | Si el banco acepta una nómina real para la prueba y bajo qué condiciones | D-092 permite datos reales solo localmente; falta la autorización del banco | Banco Patagonia + Empresa | Respuesta escrita y acuerdo de tratamiento |
+| Validación del archivo | Si el banco devuelve errores por registro o solo acepta/rechaza | Sin feedback no se puede cerrar PAT-12/PAT-14/PAT-17 | Banco Patagonia | Instructivo o respuesta |
+
+### 6.2 Preguntas de empresa
+
+| Pregunta | Quién decide | Estado |
+|---|---|---|
+| Mapeo P-09 de clasificaciones internas a códigos Patagonia | Empresa / RRHH | Abierto; el banco no interpreta Finnegans |
+| Concepto real por descripción exacta | Empresa / RRHH | Selección explícita disponible; no hay default |
+| Convenio real (`2416` vs `2614`) | Empresa | Abierto |
+| Cuentas `034` o corresponsal | Empresa / RRHH | Abierto; la regla actual bloquea códigos distintos de `034` |
+| Alcance de la prueba: ¿una liquidación completa o un subconjunto? | Empresa | A definir |
+| Autorización para usar datos reales en la máquina local | Empresa / RRHH | Necesaria antes de la prueba |
+
+### 6.3 Lo que el banco no debe responder
+
+No se le debe pedir al banco que interprete clasificaciones de Finnegans ni que defina el
+mapeo P-09. Esa es una decisión de empresa. Al banco se le pregunta por el catálogo, el
+formato, el nombre, el encoding, el código de banco y el canal.
+
+---
+
+## 7. Propuesta mínima para permitir una prueba local segura
+
+> **Estado F14-A (16-11-2026).** Esta sección conserva la propuesta original. La vista
+> previa de solo lectura se implementó en F14-A con un contrato más acotado que el
+> propuesto (sin loteo visible ni fila por empleado): ver §10. La prueba con datos reales
+> sigue sin ejecutarse.
+
+### 7.1 Principios
+
+1. **Sin bytes.** La vista previa no serializa, no calcula SHA-256 y no produce ningún
+   archivo.
+2. **Sin descarga.** No hay `Blob`, `URL.createObjectURL`, `downloadBytes` ni nombre de
+   archivo real.
+3. **Sin bypass.** No se toca `produccionPatagoniaHabilitada()`, no se agregan flags,
+   variables de entorno ni parámetros que abran la compuerta.
+4. **Sin datos inventados.** No se completan fechas, número de envío, concepto ni
+   convenio. Se muestran como pendientes.
+5. **Reutilización.** Se usan las mismas reglas de conciliación, readiness, cobertura,
+   loteo y selección; no se duplican.
+6. **Datos reales solo en memoria.** Nada se persiste, se registra ni se versiona.
+
+### 7.2 Alcance funcional de la vista previa
+
+| Bloque | Qué muestra | Fuente |
+|---|---|---|
+| A. Configuración y contrato | Perfil v3, número de EMPRESA, PAT-1/PAT-2, bloqueos contractuales, interpretaciones pendientes | `perfil`, `crearSpecPatagoniaB2`, `aptitudPatagonia` |
+| B. Readiness | Estado Patagonia y motivos ordenados: global, sin registros, bloqueantes, revisiones, configuración, generador | `evaluarReadiness` |
+| C. Cobertura | Asignadas, convertidas, no convertibles, excluidas, totales, invariantes y refs únicas | `analizarCoberturaPagosPatagonia` |
+| D. Selección | Descripción exacta, código provisional, cantidad de filas, revisión y huella; o “sin selección” | `resolverSeleccionLiquidacionPatagonia` |
+| E. Loteo y registros | Cantidad de lotes, tamaño de cada lote, números de lote, pagos y registros esperados | `estrategiaLotesPatagonia`, `crearSpecPatagoniaB2` |
+| F. Filas | Por empleado: referencia, legajo, estado, motivo, campo afectado, tipo de liquidación e importe; datos `PAT_*` como válido/vacío/inválido y valor enmascarado | `ResultadoConciliacion`, `cobertura` |
+| G. Pendientes operativos | Fecha de presentación, fecha de acreditación, número de envío, concepto R1, PAT-14, PAT-10, PAT-12, PAT-17 | Constantes de la fachada y documentación |
+| H. Advertencia | “NO PRODUCTIVO / NO HOMOLOGADO / SIN ARCHIVO” | Texto fijo |
+
+### 7.3 Contrato técnico propuesto
+
+Módulo puro y browser-safe, por ejemplo `src/run/vistaPreviaPatagonia.ts`:
+
+```ts
+interface EntradaVistaPreviaPatagonia {
+  readonly estado: EstadoCorrida;
+  readonly conciliacion: ResultadoConciliacion;
+  readonly configuracion: ConfiguracionTecnicaPatagonia;
+}
+
+type ResultadoVistaPreviaPatagonia =
+  | {
+      readonly estado: 'VISTA_PREVIA_NO_DISPONIBLE';
+      readonly motivos: readonly MotivoVistaPreviaPatagonia[];
+      readonly pendienteHomologacion: true;
+    }
+  | {
+      readonly estado: 'VISTA_PREVIA_LISTA';
+      readonly readiness: PatagoniaReadiness;
+      readonly contrato: AptitudPatagonia;
+      readonly cobertura: CoberturaPagosPatagonia;
+      readonly seleccion: ResumenSeleccionVistaPrevia | null;
+      readonly loteo: ResumenLoteoVistaPrevia;
+      readonly registrosEsperados: number;
+      readonly filas: readonly FilaVistaPreviaPatagonia[];
+      readonly pendientesOperativos: readonly PendienteOperativoPatagonia[];
+      readonly aptoParaRevision: boolean;
+      readonly autorizadoParaGenerar: false;
+      readonly pendienteHomologacion: true;
+    };
+```
+
+Reglas del contrato:
+
+- No recibe `ParametrosEnvioPatagonia`; recibe solo `ConfiguracionTecnicaPatagonia`.
+- No devuelve `Uint8Array`, `Blob`, hash ni nombre de archivo.
+- No importa `serializarPatagonia`, `generarPatagonia`, `export/download` ni nada de
+  `src/export/**`.
+- Puede llamar a `produccionPatagoniaHabilitada()` solo para mostrar `false`; no lo usa
+  para decidir bytes porque no hay bytes.
+- No escribe en `localStorage`, `sessionStorage`, IndexedDB ni red.
+- No registra valores de celdas, CUIL, cuentas ni importes en consola.
+
+Reutilización sugerida:
+
+- `perfilPatagoniaDesdePerfil()`
+- `evaluarReadiness()`
+- `crearSpecPatagoniaB2()` y `aptitudPatagonia()`
+- `analizarCoberturaPagosPatagonia()` (hoy privada; exponerla por la fachada o extraerla
+  sin cambiar reglas)
+- `resolverSeleccionLiquidacionPatagonia()` y
+  `politicaPatagoniaDesdeResolucionPatagonia()`
+- `estrategiaLotesPatagonia()` y `validarLotesPatagonia()`
+- `validarDependenciaPatagonia()` y `validarConceptoPatagonia()` para advertencias
+  tempranas, claramente etiquetadas como control técnico
+
+### 7.4 Integración en la UI
+
+- Agregar un panel “Vista previa técnica Patagonia (sin archivo)” en el paso 5,
+  después de los resultados y antes de las descargas sintéticas.
+- Encabezado con insignia **“NO PRODUCTIVO / NO HOMOLOGADO”**.
+- Sin botón de descarga, sin nombre de archivo, sin “generar”.
+- Mostrar los bloques A–H en tarjetas compactas.
+- En la tabla por empleado, mostrar referencia/legajo y estado de cada campo `PAT_*`;
+  enmascarar números de cuenta y documento. No mostrar CUIL.
+- Permitir filtrar por “no convertibles”, “sin selección”, “bloqueo contractual” y
+  “dato faltante”.
+- Si la configuración está incompleta, mostrar exactamente qué falta y no un estado
+  vacío.
+
+### 7.5 Guardrails y pruebas
+
+Pruebas unitarias:
+
+- `produccionPatagoniaHabilitada()` sigue en `false`.
+- La vista previa no devuelve bytes, no importa el serializador y no llama a descarga.
+- Cobertura: asignadas = convertidas + no convertibles; sin filas perdidas.
+- Filas reasignadas por `ASIGNAR_DESTINO` incluidas solo si la decisión está vigente.
+- Snapshot/huella/revisión incompatibles → política productiva → PAT-7 pendiente, sin
+  falsos “apto”.
+- Frontera de loteo: 999 y 1000 pagos; 9999 lotes; exceso → inválido.
+- Campo `PAT_*` faltante, inválido y provincia incompatible.
+- Dependencia no alfanumérica detectada antes del mapeo.
+- Tipo de documento `004` reportado como bloqueo contractual PAT-8, no como dato.
+- `PAT_CODIGO_BANCO` distinto de `034` reportado como bloqueo de entidad.
+- Sin PII en el resultado agregado ni en logs.
+
+Guardrail estático:
+
+- El módulo de vista previa no puede importar `serializarPatagonia`,
+  `generarPatagonia`, `src/export/**`, `Blob` ni `URL.createObjectURL`.
+- El módulo no puede estar en el grafo de la composición sintética.
+
+Pruebas e2e:
+
+- Solo con datos sintéticos; la corrida real no participa.
+- Verificar que el panel no tiene botón de descarga y que el texto “NO PRODUCTIVO”
+  está visible.
+
+### 7.6 Qué no incluye la propuesta
+
+- No genera TXT.
+- No calcula hash de un archivo real.
+- No compone el nombre `ACREXXXX.TXT`.
+- No valida fechas, número de envío ni concepto como si fueran definitivos.
+- No envía nada al banco.
+- No abre la compuerta.
+- No reemplaza la homologación.
+
+### 7.7 Criterio de aceptación de la vista previa
+
+La vista previa se considera aceptable si, con una nómina real local:
+
+1. Muestra todas las filas asignadas a Patagonia, sin omitir ninguna.
+2. Distingue convertidas, no convertibles, excluidas por neto cero y sin selección.
+3. Muestra el campo y el motivo de cada bloqueo.
+4. Informa la cantidad de lotes y los registros esperados.
+5. Informa la cobertura de la selección por descripción y por `SourceRef`.
+6. Declara los parámetros operativos y los pendientes bancarios como no evaluados.
+7. Nunca muestra “listo para pagar” ni habilita una descarga.
+8. No registra ni persiste datos personales.
+
+---
+
+## 8. Plan de prueba local propuesto (sin ejecutar)
+
+Este plan queda documentado para cuando se apruebe la vista previa. **No se ejecutó en
+F14.** La vista previa ya existe (F14-A), pero la prueba con datos reales sigue pendiente
+de los acuerdos bancarios y de empresa de §6.
+
+| Paso | Acción | Resultado esperado | Qué no hacer |
+|---|---|---|---|
+| 0 | Crear/verificar rama y respaldo local | Rama `f14-pruebas-controladas-patagonia`, `main` intacto | No tocar `main` |
+| 1 | Cargar Finnegans | Filas y descripciones importadas | No subir el XLSX al repo |
+| 2 | Cargar el maestro | Registros y estados `PAT_*` | No pegar CUIL/cuentas en notas |
+| 3 | Configurar perfil v3 | `numeroEmpresa` válido | No inventar convenio |
+| 4 | Seleccionar descripciones Patagonia | Todas las descripciones con un código | No dejar borradores silenciosos |
+| 5 | Conciliar | Estado global y por banco | No forzar decisiones para “pasar” |
+| 6 | Revisar readiness | Motivos y campos afectados | No confundir bloqueo contractual con dato |
+| 7 | Abrir vista previa (disponible desde F14-A) | Cobertura, incidencias y pendientes | No generar ni descargar |
+| 8 | Registrar evidencia | Fecha, commit, conteos agregados, códigos | No incluir PII ni importes reales |
+| 9 | Decidir siguiente paso | Datos → RRHH; contrato → banco | No habilitar producción |
+
+Checklist de cierre de la prueba:
+
+- [ ] `main` sigue en el commit de base.
+- [ ] No se agregó ningún archivo con datos reales.
+- [ ] No se generó ni descargó ningún TXT.
+- [ ] La cobertura no perdió filas.
+- [ ] Los bloqueos están clasificados como datos, contrato u homologación.
+- [ ] La evidencia local no contiene PII.
+- [ ] La compuerta sigue cerrada.
+
+---
+
+## 9. Conclusión
+
+F14 confirma que **la prueba de datos y conciliación es viable hoy**, pero **la prueba de
+formato y descarga no lo es**. El circuito Patagonia está técnicamente implementado de
+punta a punta, con reglas, spec, mapper, serializador, inspector y fachada; sin embargo,
+la producción está cerrada por diseño y los pendientes bancarios impiden afirmar que un
+archivo real sea correcto.
+
+La vista previa de solo lectura es la forma más segura de avanzar: permite que RRHH y el
+equipo técnico vean si los datos alcanzan, si la cobertura cierra y qué falta, sin
+producir bytes ni habilitar pagos. **F14-A la implementó** como adaptador puro
+(`src/run/vistaPreviaPatagonia.ts`) y panel de solo lectura en el paso 5, con pruebas
+unitarias, de integración y E2E. No toca la compuerta, el serializador ni la conciliación.
+
+**Recomendación:** usar la vista previa de F14-A para la revisión local de datos y
+selecciones. La prueba de formato y descarga sigue bloqueada por PAT-7, PAT-8, PAT-10,
+PAT-12, PAT-14, PAT-17, la homologación bancaria y el canal de envío. No se debe generar
+ni descargar un TXT real hasta cerrar esos pendientes.
+
+---
+
+## 10. Implementación F14-A (16-11-2026)
+
+### 10.1 Alcance implementado
+
+-   Adaptador puro `src/run/vistaPreviaPatagonia.ts`: recibe `perfil`, `conciliacion`,
+    snapshot de selección y huella; no recibe `ParametrosEnvioPatagonia`, no importa el
+    serializador, no calcula hash, no arma nombre de archivo y no consulta
+    `produccionPatagoniaHabilitada()`.
+-   Panel `src/ui/PanelVistaPreviaPatagonia.tsx` integrado en el paso 5, visible solo con
+    una conciliación vigente. No tiene botón, enlace ni texto de descarga.
+-   Estados: `SIN_CONCILIACION`, `CONCILIACION_NO_CERRADA`, `SIN_PAGOS_PATAGONIA`,
+    `REQUIERE_CORRECCIONES`, `REQUIERE_DECISIONES`,
+    `CONFIGURACION_EMPRESA_PENDIENTE` y `DATOS_COMPLETOS`. Ninguno es
+    `APTO_TECNICAMENTE`.
+-   Métricas agregadas: asignados, completos, pendientes, importe total, asignado,
+    representado y pendiente.
+-   Clasificación separada: datos faltantes, datos inválidos, decisiones de empresa
+    (tipo de liquidación R2), requisitos de homologación y parámetros de envío no
+    evaluados.
+-   Incidencias por `SourceRef` y campos a corregir (`FALTANTE` / `INVALIDO`), sin
+    valores de cuenta, documento, CUIL ni importes individuales.
+-   Reutilización de `evaluarReadiness`, `crearSpecPatagoniaB2`, `aptitudPatagonia`,
+    `coberturaPagosPatagonia`, `pagosPatagoniaDesdeConciliacion`,
+    `resolverSeleccionLiquidacionPatagonia`,
+    `politicaPatagoniaDesdeResolucionPatagonia`,
+    `revisionSeleccionLiquidacionPatagonia`, `lineasBancariasEfectivasDeConciliacion` y
+    `validarTipoDocumentoFlujoConfirmadoPatagonia`.
+-   `PAT_CODIGO_DEPENDENCIA` editable con validación alfanumérica 1–15 en el editor
+    UPDATE-only; el parser F2 y la conciliación no se modificaron.
+-   Etiqueta «Concepto de pago» reemplazada por «Tipo de liquidación (R2)» donde
+    corresponde al registro 2.
+
+### 10.2 Invalidación
+
+La UI calcula la vista como derivada de `resultado`. Cambiar Finnegans, el maestro, el
+perfil, una asignación bancaria, una corrección de datos o una selección invalida la
+conciliación; `resultado` vuelve a `null`, el panel desaparece y el paso 3 exige volver a
+conciliar. No se conservan métricas, coberturas ni decisiones de una corrida anterior.
+
+### 10.3 Pruebas
+
+| Tipo | Archivo | Qué cubre |
+|---|---|---|
+| Unitaria | `tests/unit/run/vistaPreviaPatagonia.test.ts` | Sin conciliación, datos completos, decisión R2 pendiente, faltantes, inválidos, privacidad y ausencia de bytes/descarga |
+| Unitaria | `tests/unit/domain/maestroEdicion.test.ts` | Dependencia editable, límites 1–15 y rechazo de guion, espacio, Ñ, acento y 16 caracteres |
+| Integración | `tests/integration/vistaPreviaPatagonia.integracion.test.ts` | Parser → selección → `conciliarCorrida` → vista; invalidación de selección y campo faltante |
+| E2E | `tests/e2e/f14-vista-previa-patagonia.spec.ts` | Panel en el paso 5, estados, separación de pendientes, sin descarga, edición de dependencia e invalidación |
+
+También se actualizó `tests/e2e/cp-f3-c.spec.ts` para reflejar que la dependencia es
+editable. Los E2E usan XLSX y perfiles sintéticos y no generan ni descargan TXT.
+
+### 10.4 Qué puede comprobar RRHH con esta vista
+
+-   Cuántas filas de Patagonia hay y cuántas se convierten en pagos representables.
+-   Si el importe asignado coincide con el representado o cuánto queda pendiente.
+-   Qué fila y qué campo impiden avanzar, sin ver valores sensibles.
+-   Si falta elegir el tipo de liquidación (R2) por descripción exacta.
+-   Qué requisitos siguen pendientes de homologación (PAT-4, PAT-5, PAT-6, PAT-7,
+    PAT-8, PAT-9, PAT-10, PAT-11, PAT-12, PAT-13, PAT-14, PAT-15, PAT-16, PAT-17).
+-   Que fecha de presentación, fecha de acreditación, número de envío, concepto R1 y
+    PAT-14 **no** se evaluaron en esta capa.
+
+### 10.5 Qué sigue bloqueando la prueba de ingesta
+
+La vista previa no habilita la generación ni la descarga. Para materializar y enviar un
+archivo siguen abiertos, como mínimo: PAT-7 (catálogo del R2), PAT-10 (nombre de archivo),
+PAT-12 (concepto del R1), PAT-14 (encoding y separadores), PAT-17 (código de banco y
+corresponsal), PAT-8 (tipos de documento), PAT-6 (número de EMPRESA), la homologación
+bancaria y el canal/acuse. La compuerta `produccionPatagoniaHabilitada()` sigue en
+`false`.
+
+---
+
+## Anexo A — Conteo de registros esperados
+
+La estructura de la spec es `0 (1 2+)+`:
+
+- 1 registro R0.
+- 1 registro R1 por lote.
+- 1 registro R2 por pago.
+
+Fórmulas:
+
+```text
+lotes     = ceil(pagos / 999)
+registros = 1 + lotes + pagos
+```
+
+Límites:
+
+- Hasta 999 pagos por lote.
+- Hasta 9999 lotes.
+- Hasta 9.989.001 pagos en total.
+- Cada registro mide 200 posiciones.
+
+Ejemplo genérico, sin datos reales: 1.500 pagos → 2 lotes → 1.503 registros. No se
+calcula el tamaño final en bytes porque PAT-14 sigue abierto: el encoding, el separador y
+el salto final no están confirmados.
+
+---
+
+## Anexo B — Mapa de evidencia revisado
+
+| Archivo | Qué prueba |
+|---|---|
+| `src/run/generacionPatagonia.ts` | Fachada, configuración, readiness, cobertura, política, aptitud y generación |
+| `src/banks/patagonia-b2/autorizacion.ts` | Compuerta siempre `false` |
+| `src/banks/patagonia-b2/aptitud.ts` | Aptitud solo contractual |
+| `src/banks/patagonia-b2/modelo.ts` | `PagoPatagonia` y `ParametrosEnvioPatagonia` |
+| `src/banks/patagonia-b2/spec.ts` | Geometría R0/R1/R2, PAT-1/PAT-2/PAT-14 |
+| `src/banks/patagonia-b2/politica.ts` | PAT-7 sin resolución; decisiones internas |
+| `src/banks/patagonia-b2/seleccionLiquidacion.ts` | Catálogo provisional y selección explícita |
+| `src/run/seleccionLiquidacionPatagonia.ts` | Snapshot, huella, revisión y resolución por `SourceRef` |
+| `src/run/lineasBancariasEfectivas.ts` | Cobertura de filas reasignadas |
+| `src/domain/maestro.ts` | Campos `PAT_*`, validadores y editabilidad |
+| `src/reconciliation/reglas/cruce.ts` | D-048, código de banco y campos por destino |
+| `src/reconciliation/readiness.ts` | Estados y motivos por banco |
+| `src/ui/App.tsx` | Flujo real, resultados, readiness, vista previa y descargas sintéticas |
+| `src/ui/PanelTipoLiquidacionPatagonia.tsx` | Selección por descripción y etiqueta «Tipo de liquidación (R2)» |
+| `src/run/vistaPreviaPatagonia.ts` | Vista previa F14-A: estados, métricas, incidencias y clasificación de pendientes, sin bytes |
+| `src/ui/PanelVistaPreviaPatagonia.tsx` | Panel de solo lectura de la vista previa en el paso 5 |
+| `tests/unit/run/vistaPreviaPatagonia.test.ts` | Pruebas unitarias de la vista previa |
+| `tests/integration/vistaPreviaPatagonia.integracion.test.ts` | Integración con `conciliarCorrida` y validación vigente |
+| `tests/e2e/f14-vista-previa-patagonia.spec.ts` | Recorrido E2E sintético de la vista previa y de la dependencia editable |
+| `src/run/preparacionDescargaHomologacionSintetica.ts` | Descarga exclusivamente sintética |
+| `docs/informes/F11_VERIFICACION_GENERADOR_PATAGONIA.md` | Evidencia de PAT-1/3/7/9/10/12/14/17 |
+| `docs/03_DATOS_Y_MAESTRO.md` | Contrato del maestro y campos `PAT_*` |
+| `docs/04_CONTRATOS_BANCARIOS.md` | Matriz PAT y estados contractuales |
+| `docs/07_DECISIONES_Y_PENDIENTES.md` | D-065, D-066, D-086, D-090, D-092, D-093, D-095, D-096 |
+| `docs/06_PRUEBAS_Y_SEGURIDAD.md` | Política de datos reales y guardrails |
+
+---
+
+## Anexo C — Qué se modificó
+
+- **Código:** se agregó `src/run/vistaPreviaPatagonia.ts` y
+  `src/ui/PanelVistaPreviaPatagonia.tsx`; se integró el panel en `src/ui/App.tsx`.
+- **Editor del maestro:** `PAT_CODIGO_DEPENDENCIA` pasó a `CAMPOS_EDITABLES_MAESTRO`
+  con validación alfanumérica 1–15 en `src/domain/maestro.ts`.
+- **Etiquetas:** «Concepto de pago» se reemplazó por «Tipo de liquidación (R2)» en
+  Patagonia.
+- **Contratos, specs y goldens:** sin cambios. `produccionPatagoniaHabilitada()`, la
+  spec, el serializador y la conciliación no se tocaron.
+- **Banco Nación:** sin cambios.
+- **Datos reales:** ninguno. Todas las pruebas usan fixtures sintéticos.
+- **TXT:** ninguno; no se generó ni se descargó ningún archivo real.
+- **Git:** no se hizo commit, push, PR ni merge. `main` no se modificó.
+- **Documentación:** este informe, `docs/03` §B.1 y `docs/07` (D-066 y D-096).
+
+La compuerta `produccionPatagoniaHabilitada()` sigue devolviendo `false` y la aplicación
+sigue **NO apta para pagos reales**.
+

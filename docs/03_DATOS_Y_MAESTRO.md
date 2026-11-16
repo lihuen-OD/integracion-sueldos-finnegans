@@ -133,7 +133,7 @@ CUIL.
 | `PAT_TIPO_DOCUMENTO` | Ídem | Anexo I: `001`, `002`, `003`, `004`, `006` | Alta Patagonia | APROBADA |
 | `PAT_NUMERO_DOCUMENTO` | Ídem | Hasta 17 dígitos; **no se deriva del CUIL** | Alta Patagonia | APROBADA |
 | `PAT_PROVINCIA_DOCUMENTO` | Solo con tipo `004` | Anexo II; vacía en los demás casos | Alta Patagonia | APROBADA (valor en TXT cuando no aplica: PAT-4 **I**) |
-| `PAT_CODIGO_DEPENDENCIA` | Ídem | Hasta 15 caracteres; **se conserva el texto tal cual**; no se decide relleno ni tipo | Tabla de dependencias | **BLOQUEADA** por PAT-2 (A vs N) |
+| `PAT_CODIGO_DEPENDENCIA` | Ídem | Hasta 15 caracteres alfanuméricos (A–Z, a–z, 0–9) en el editor; el parser conserva el texto tal cual y mantiene la regla histórica de longitud | Tabla de dependencias | APROBADA (PAT-2 confirmada como alfanumérica, PC-02) |
 
 Notas:
 
@@ -147,6 +147,11 @@ Notas:
     trae `CBU`, no se consume: si es inválido o de otra entidad, solo se
     informa (§E.2 regla 12; esta nota citaba antes, por error, la regla
     11).
+-   `PAT_CODIGO_DEPENDENCIA` es editable desde F14-A (D-096). El parser
+    sigue aceptando el texto tal cual para no reinterpretar maestros ya
+    importados; el editor UPDATE-only aplica además la hipótesis PAT-2
+    confirmada: alfanumérico de 1 a 15 caracteres, sin espacios ni signos.
+    El relleno a la derecha lo aplica el serializador, no el maestro.
 
 ### B.2 Otras hojas
 
@@ -607,7 +612,7 @@ interface MasterRecord {
   legajo: string | null;                       // texto exacto
   apellidoNombreRef: string;                   // solo lectura humana
   cbu: CampoMaestro<Cbu>;
-  patagonia: {                                 // cada campo con su estado; dependencia tal cual (PAT-2)
+  patagonia: {                                 // cada campo con su estado; dependencia tal cual (el editor F14-A valida PAT-2 alfanumérica)
     tipoCuenta; numeroCuenta; codigoBanco; codigoSucursal;
     tipoDocumento; numeroDocumento; provinciaDocumento; codigoDependencia;
   };

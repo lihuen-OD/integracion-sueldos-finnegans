@@ -165,7 +165,7 @@ export const ETIQUETA_CAMPO_MAESTRO: Readonly<Record<CampoBancario, string>> = {
 
 /** Motivos de Dato invalidado en palabras (nunca contienen valores; docs/03 §B.3). */
 export const ETIQUETA_MOTIVO_CAMPO_BANCARIO: Readonly<Record<MotivoCampoInvalido, string>> = {
-  CARACTER_NO_PERMITIDO: 'solo se admiten dígitos',
+  CARACTER_NO_PERMITIDO: 'el valor tiene caracteres no permitidos',
   LONGITUD_INVALIDA: 'la longitud no es la esperada',
   FUERA_DE_CATALOGO: 'el código no está en la lista aprobada',
   DV_BLOQUE_1_INVALIDO: 'el dígito verificador del primer bloque no cuadra',

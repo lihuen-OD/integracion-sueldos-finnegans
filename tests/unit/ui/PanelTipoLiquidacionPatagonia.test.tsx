@@ -34,12 +34,12 @@ describe('PanelTipoLiquidacionPatagonia', () => {
       />,
     );
 
-    expect(screen.getByLabelText('Concepto bancario')).toHaveValue('');
+    expect(screen.getByLabelText('Tipo de liquidación (R2)')).toHaveValue('');
     expect(screen.getByTestId('panel-tipo-liquidacion-patagonia')).toHaveTextContent(
       'Pendiente de selección.',
     );
 
-    await usuario.selectOptions(screen.getByLabelText('Concepto bancario'), '001');
+    await usuario.selectOptions(screen.getByLabelText('Tipo de liquidación (R2)'), '001');
     expect(invalidar).toHaveBeenCalledTimes(1);
     expect(screen.getByTestId('panel-tipo-liquidacion-patagonia')).toHaveTextContent(
       'Catálogo PAT-DR documentado provisionalmente, todavía no confirmado ni homologado.',

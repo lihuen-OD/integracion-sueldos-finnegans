@@ -114,11 +114,11 @@ export function PanelTipoLiquidacionPatagonia({
             id="tipo-liquidacion-patagonia-titulo"
             className="text-lg font-semibold text-marca-950"
           >
-            Banco Patagonia · concepto de pago
+            Banco Patagonia · tipo de liquidación (R2)
           </h3>
           <p className="mt-0.5 text-sm text-slate-600">
-            Elegí el concepto que corresponde a cada descripción exacta de Finnegans. No se infiere
-            desde Agrario, Comercio, Directivos ni ningún otro texto.
+            Elegí el tipo de liquidación (R2) que corresponde a cada descripción exacta de
+            Finnegans. No se infiere desde Agrario, Comercio, Directivos ni ningún otro texto.
           </p>
         </div>
         <Insignia tono="atencion">Provisional</Insignia>
@@ -176,7 +176,7 @@ export function PanelTipoLiquidacionPatagonia({
               </legend>
               <div className="mt-1 flex flex-wrap items-end gap-3">
                 <label className="min-w-64 flex-1 text-sm font-medium text-slate-700" htmlFor={id}>
-                  Concepto bancario
+                  Tipo de liquidación (R2)
                   <select
                     id={id}
                     value={codigo}
