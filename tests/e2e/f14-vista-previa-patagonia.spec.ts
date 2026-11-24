@@ -55,6 +55,19 @@ function corridaPatagonia(cambios: readonly (Partial<RegistroMaestro> | undefine
   return { filas, registros } satisfies CorridaPatagonia;
 }
 
+function corridaConNombreLargo() {
+  const random = createRandom(20261116);
+  const base = personas(2, 20261116);
+  const filas = base.map((persona, indice) =>
+    filaFinnegans(persona, {
+      Banco: BANCO_PATAGONIA,
+      ...(indice === 0 ? { Apellido: 'Fernández Gómez', Nombre: 'María de los Ángeles' } : {}),
+    }),
+  );
+  const registros = base.map((persona) => registroPatagonia(persona, random));
+  return { filas, registros } satisfies CorridaPatagonia;
+}
+
 async function importarConfiguracion(page: Page) {
   await page.getByLabel('¿Ya tenés una configuración guardada?', { exact: true }).setInputFiles({
     name: 'configuracion_v3_sintetica.json',
@@ -130,6 +143,29 @@ test.describe('F14-A · vista previa técnica Patagonia B.2', () => {
 
     expect(problems).toEqual([]);
     expect(external(requests)).toEqual([]);
+  });
+
+  test('nombre de más de 20: se informa como decisión pendiente sin truncar', async ({ page }) => {
+    const corrida = corridaConNombreLargo();
+    await subirCorrida(page, corrida);
+    await aplicarTipoLiquidacion(page);
+    await page.getByTestId('boton-conciliar').click();
+
+    await expect(page.getByTestId('estado-vista-previa-patagonia')).toHaveText(
+      'Requiere decisiones',
+    );
+    await expect(page.getByTestId('vista-datos-invalidos')).toContainText('Sin datos inválidos');
+    await expect(page.getByTestId('vista-decisiones')).toContainText('20 posiciones');
+    await expect(page.getByTestId('vista-decisiones')).toContainText('No se trunca');
+    await expect(page.getByTestId('vista-incidencias')).toContainText(
+      'Apellido y nombre supera las 20 posiciones de Patagonia',
+    );
+    // La incidencia no expone el nombre original y no habilita descarga.
+    await expect(page.getByTestId('vista-incidencias')).not.toContainText('Fernández');
+    await expect(page.getByTestId('vista-incidencias')).not.toContainText('María');
+    await expect(
+      page.getByTestId('vista-previa-patagonia').getByRole('button', { name: /descargar/i }),
+    ).toHaveCount(0);
   });
 
   test('dependencia faltante: se informa como corrección y no se convierte en pago', async ({

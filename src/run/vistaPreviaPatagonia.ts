@@ -14,8 +14,9 @@
 // (`produccionPatagoniaHabilitada`) no se consulta ni se modifica.
 import type { CampoBancario } from '../domain/maestro';
 import type { CodigoIncidencia, SourceRef } from '../domain/incidencias';
-import { DESCRIPCION_CODIGO } from '../domain/incidencias';
+import { DESCRIPCION_CODIGO, claveRef } from '../domain/incidencias';
 import type { Centavos } from '../domain/money';
+import { sumarTodos } from '../domain/money';
 import type { CompanyProfileImportado } from '../profile/contrato';
 import type {
   IncidenciaConciliada,
@@ -24,12 +25,16 @@ import type {
 } from '../reconciliation';
 import { evaluarReadiness } from '../reconciliation';
 import {
+  DECISION_NOMBRE_PATAGONIA_PRODUCTIVA,
   ISSUES_PATAGONIA,
+  MAX_LONGITUD_NOMBRE_PATAGONIA,
   aptitudPatagonia,
+  construirNombrePatagonia,
   crearSpecPatagoniaB2,
   validarTipoDocumentoFlujoConfirmadoPatagonia,
   type AptitudPatagonia,
   type ConfiguracionTecnicaPatagonia,
+  type ErrorConstruccionNombrePatagonia,
   type PatagoniaIssueId,
   type PagoPatagonia,
 } from '../banks/patagonia-b2';
@@ -94,13 +99,23 @@ export interface MetricasVistaPreviaPatagonia {
   readonly importePendiente: Centavos | null;
 }
 
+/**
+ * Motivo visible de una fila. `NOMBRE_PATAGONIA_NO_REPRESENTABLE` no es un motivo de
+ * cobertura: la fila sí se convirtió en pago, pero su apellido y nombre no puede
+ * representarse con PAT-9/P-14. Se mantiene separado para no confundirlo con un dato
+ * bancario faltante o inválido del maestro.
+ */
+export type MotivoIncidenciaVistaPreviaPatagonia =
+  MotivoNoConvertiblePatagonia | 'NOMBRE_PATAGONIA_NO_REPRESENTABLE';
+
 /** Incidencia de una fila asignada, sin valores observados ni datos personales. */
 export interface IncidenciaVistaPreviaPatagonia {
   readonly ref: SourceRef;
-  readonly motivo: MotivoNoConvertiblePatagonia;
+  readonly motivo: MotivoIncidenciaVistaPreviaPatagonia;
   readonly campo?: CampoBancario;
   readonly incidenciaId?: string;
-  readonly codigo: CodigoIncidencia | MotivoNoConvertiblePatagonia;
+  readonly codigo:
+    CodigoIncidencia | MotivoNoConvertiblePatagonia | ErrorConstruccionNombrePatagonia;
 }
 
 export interface CampoACorregirPatagonia {
@@ -123,7 +138,10 @@ export interface ProblemaDatoPatagonia {
 }
 
 export interface DecisionPendientePatagonia {
-  readonly codigo: 'TIPO_LIQUIDACION_SIN_SELECCION' | 'INCIDENCIA_RESOLUBLE';
+  readonly codigo:
+    | 'TIPO_LIQUIDACION_SIN_SELECCION'
+    | 'INCIDENCIA_RESOLUBLE'
+    | 'NOMBRE_PATAGONIA_SIN_REPRESENTACION';
   readonly detalle: string;
   readonly refs: readonly SourceRef[];
 }
@@ -214,20 +232,26 @@ function metricasVacias(importeTotal: Centavos | null = null): MetricasVistaPrev
 function metricasDe(
   resultado: ResultadoConciliacion,
   cobertura: CoberturaPagosPatagonia,
+  pagos: readonly PagoPatagonia[],
+  refsNombreNoRepresentable: ReadonlySet<string>,
 ): MetricasVistaPreviaPatagonia {
+  // Un pago convertido no es representable si su nombre no satisface PAT-9/P-14. La
+  // cobertura sigue midiendo la conversión de conciliación; estas métricas miden, además,
+  // cuánto de esa cobertura llegaría al campo 35–54 sin una decisión o corrección.
+  const pagosRepresentables = pagos.filter(
+    (pago) => !refsNombreNoRepresentable.has(claveRef(pago.ref)),
+  );
   const importeAsignado = cobertura.asignadas.importe;
-  const importeRepresentado = cobertura.convertidas.importe;
+  const importeRepresentado = sumarTodos(pagosRepresentables.map((pago) => pago.neto));
   return {
     asignados: cobertura.asignadas.cantidad,
-    completos: cobertura.convertidas.cantidad,
-    pendientes: cobertura.noConvertibles.length,
+    completos: pagosRepresentables.length,
+    pendientes: cobertura.asignadas.cantidad - pagosRepresentables.length,
     importeTotal: resultado.global.patagonia.importe,
     importeAsignado,
     importeRepresentado,
     importePendiente:
-      importeAsignado === null || importeRepresentado === null
-        ? null
-        : ((importeAsignado - importeRepresentado) as Centavos),
+      importeAsignado === null ? null : ((importeAsignado - importeRepresentado) as Centavos),
   };
 }
 
@@ -237,6 +261,63 @@ function detalleDeCodigo(codigo: CodigoIncidencia): string {
 
 function etiquetaCampo(campo: CampoBancario | undefined): string {
   return campo ?? 'dato bancario';
+}
+
+interface DiagnosticoNombrePatagonia {
+  readonly codigo: ErrorConstruccionNombrePatagonia;
+  readonly destino: 'datosInvalidos' | 'decisionesDeEmpresa';
+  readonly detalle: string;
+}
+
+/**
+ * Explica por qué un apellido y nombre no satisface PAT-9/P-14 usando exactamente el mismo
+ * constructor y la misma decisión productiva que la política. No devuelve ni registra el
+ * valor original: solo el código tipado y un mensaje accionable. La longitud excedida es una
+ * decisión de representación pendiente; los caracteres no admitidos y el vacío son
+ * correcciones del dato de origen.
+ */
+function diagnosticarNombrePatagonia(
+  apellido: string,
+  nombre: string,
+): DiagnosticoNombrePatagonia | null {
+  const resultado = construirNombrePatagonia(
+    apellido,
+    nombre,
+    DECISION_NOMBRE_PATAGONIA_PRODUCTIVA,
+  );
+  if (resultado.ok) {
+    return null;
+  }
+  switch (resultado.error) {
+    case 'NOMBRE_LONGITUD_EXCEDIDA':
+      return {
+        codigo: resultado.error,
+        destino: 'decisionesDeEmpresa',
+        detalle: `El apellido y nombre normalizado supera las ${String(MAX_LONGITUD_NOMBRE_PATAGONIA)} posiciones del campo R2 (35–54). No se trunca ni abrevia automáticamente: requiere una regla de representación aprobada y homologación bancaria.`,
+      };
+    case 'NOMBRE_CARACTER_NO_RESPALDADO':
+      return {
+        codigo: resultado.error,
+        destino: 'datosInvalidos',
+        detalle:
+          'El apellido y nombre contiene caracteres fuera del alfabeto admitido (solo A–Z y espacio después de quitar tildes/diéresis y convertir Ñ→N). Corregir el dato de origen en Finnegans; no se reemplaza ni se elimina.',
+      };
+    case 'NOMBRE_VACIO':
+      return {
+        codigo: resultado.error,
+        destino: 'datosInvalidos',
+        detalle:
+          'El apellido y nombre quedó vacío después de recortar espacios. Corregir el dato de origen en Finnegans.',
+      };
+    case 'DECISION_REQUERIDA':
+    case 'DECISION_INVALIDA':
+      return {
+        codigo: resultado.error,
+        destino: 'decisionesDeEmpresa',
+        detalle:
+          'La decisión técnica PAT-9/P-14 no está disponible o es inválida; no se puede evaluar la representación del nombre.',
+      };
+  }
 }
 
 /**
@@ -268,6 +349,8 @@ interface Acumuladores {
   };
   readonly incidencias: IncidenciaVistaPreviaPatagonia[];
   readonly campos: Map<CampoBancario, { motivo: 'FALTANTE' | 'INVALIDO'; refs: SourceRef[] }>;
+  /** Refs convertibles en pago cuyo nombre no puede representarse con PAT-9/P-14. */
+  readonly refsNombreNoRepresentable: Set<string>;
 }
 
 function agregarProblema(
@@ -484,17 +567,53 @@ function clasificarPolitica(
   acumuladores: Acumuladores,
 ): void {
   const sinSeleccion: SourceRef[] = [];
+  const nombresPorCausa = new Map<
+    ErrorConstruccionNombrePatagonia,
+    {
+      readonly destino: 'datosInvalidos' | 'decisionesDeEmpresa';
+      readonly detalle: string;
+      readonly refs: SourceRef[];
+    }
+  >();
   for (const pago of pagos) {
     if (politica.tipoLiquidacion(pago).estado === 'SIN_RESOLUCION') {
       sinSeleccion.push(pago.ref);
     }
-    if (politica.nombre(pago).estado === 'SIN_RESOLUCION') {
+    const diagnostico = diagnosticarNombrePatagonia(pago.apellido, pago.nombre);
+    if (diagnostico === null) {
+      continue;
+    }
+    acumuladores.refsNombreNoRepresentable.add(claveRef(pago.ref));
+    acumuladores.incidencias.push({
+      ref: pago.ref,
+      motivo: 'NOMBRE_PATAGONIA_NO_REPRESENTABLE',
+      codigo: diagnostico.codigo,
+    });
+    const causa = nombresPorCausa.get(diagnostico.codigo);
+    if (causa === undefined) {
+      nombresPorCausa.set(diagnostico.codigo, {
+        destino: diagnostico.destino,
+        detalle: diagnostico.detalle,
+        refs: [pago.ref],
+      });
+    } else {
+      causa.refs.push(pago.ref);
+    }
+  }
+  for (const causa of nombresPorCausa.values()) {
+    if (causa.destino === 'decisionesDeEmpresa') {
+      acumuladores.problemas.decisionesDeEmpresa.push({
+        codigo: 'NOMBRE_PATAGONIA_SIN_REPRESENTACION',
+        detalle: causa.detalle,
+        refs: causa.refs,
+      });
+    } else {
       agregarProblema(
         acumuladores,
         'datosInvalidos',
         'NOMBRE_PATAGONIA_INVALIDO',
-        'El apellido y nombre no se pueden representar con la decisión técnica vigente.',
-        [pago.ref],
+        causa.detalle,
+        causa.refs,
       );
     }
   }
@@ -650,6 +769,7 @@ export function vistaPreviaPatagonia(entrada: EntradaVistaPreviaPatagonia): Vist
     problemas: { datosFaltantes: [], datosInvalidos: [], decisionesDeEmpresa: [] },
     incidencias: [],
     campos: new Map(),
+    refsNombreNoRepresentable: new Set(),
   };
 
   clasificarNoConvertibles(entrada.conciliacion, cobertura, acumuladores);
@@ -672,7 +792,12 @@ export function vistaPreviaPatagonia(entrada: EntradaVistaPreviaPatagonia): Vist
     estado,
     motivos: motivosDe(entrada, estado, problemas),
     perfilVersion: entrada.perfil === null ? null : entrada.perfil.schemaVersion,
-    metricas: metricasDe(entrada.conciliacion, cobertura),
+    metricas: metricasDe(
+      entrada.conciliacion,
+      cobertura,
+      pagos,
+      acumuladores.refsNombreNoRepresentable,
+    ),
     incidencias: acumuladores.incidencias,
     camposACorregir,
     problemas,

@@ -91,6 +91,30 @@ function vistaDe(armado: Armado) {
   });
 }
 
+function corrridaConNombres(
+  nombres: readonly { readonly apellido: string; readonly nombre: string }[],
+): Armado {
+  const random = createRandom(2026);
+  const lista = personas(nombres.length, 2026);
+  const filas = lista.map((persona, indice) => {
+    const elegido = nombres[indice];
+    if (elegido === undefined) throw new Error('falta el nombre sintético');
+    return filaFinnegans(persona, {
+      Banco: BANCO_PATAGONIA,
+      Apellido: elegido.apellido,
+      Nombre: elegido.nombre,
+    });
+  });
+  const registros = lista.map((persona) => registroPatagonia(persona, random));
+  return armar(filas, registros, true);
+}
+
+function serializar(vista: ReturnType<typeof vistaDe>): string {
+  return JSON.stringify(vista, (_clave, valor: unknown) =>
+    typeof valor === 'bigint' ? valor.toString() : valor,
+  );
+}
+
 describe('vistaPreviaPatagonia · sin conciliación', () => {
   it('no inventa métricas y declara los parámetros de envío no evaluados', () => {
     const vista = vistaPreviaPatagonia({
@@ -198,6 +222,110 @@ describe('vistaPreviaPatagonia · datos faltantes e inválidos', () => {
     expect(vista.problemas.datosInvalidos[0]?.campo).toBe('PAT_NUMERO_CUENTA');
     expect(vista.camposACorregir[0]?.motivo).toBe('INVALIDO');
     expect(vista.incidencias[0]?.motivo).toBe('CAMPO_PATAGONIA_INVALIDO');
+  });
+});
+
+describe('vistaPreviaPatagonia · nombres PAT-9/P-14', () => {
+  it('acepta un nombre menor a 20, con acentos, Ñ y espacios adicionales', () => {
+    const vista = vistaDe(corrridaConNombres([{ apellido: '  Muñoz  ', nombre: '  Íñigo  ' }]));
+
+    expect(vista.estado).toBe('DATOS_COMPLETOS');
+    expect(vista.metricas).toMatchObject({ asignados: 1, completos: 1, pendientes: 0 });
+    expect(vista.problemas.datosInvalidos).toEqual([]);
+    expect(vista.problemas.decisionesDeEmpresa).toEqual([]);
+    expect(vista.incidencias).toEqual([]);
+  });
+
+  it('acepta exactamente 20 caracteres sin truncar', () => {
+    const vista = vistaDe(
+      corrridaConNombres([{ apellido: 'A'.repeat(10), nombre: 'B'.repeat(9) }]),
+    );
+
+    expect(vista.estado).toBe('DATOS_COMPLETOS');
+    expect(vista.metricas).toMatchObject({ asignados: 1, completos: 1, pendientes: 0 });
+    expect(vista.incidencias).toEqual([]);
+  });
+
+  it('acepta un apellido compuesto que cabe en 20', () => {
+    const vista = vistaDe(corrridaConNombres([{ apellido: 'Fernández Gómez', nombre: 'Ana' }]));
+
+    expect(vista.estado).toBe('DATOS_COMPLETOS');
+    expect(vista.metricas).toMatchObject({ asignados: 1, completos: 1, pendientes: 0 });
+  });
+
+  it('más de 20: requiere una decisión, no se trunca y no expone el nombre', () => {
+    const vista = vistaDe(
+      corrridaConNombres([{ apellido: 'Fernández Gómez', nombre: 'María de los Ángeles' }]),
+    );
+
+    expect(vista.estado).toBe('REQUIERE_DECISIONES');
+    expect(vista.problemas.datosInvalidos).toEqual([]);
+    expect(vista.problemas.decisionesDeEmpresa).toHaveLength(1);
+    expect(vista.problemas.decisionesDeEmpresa[0]).toMatchObject({
+      codigo: 'NOMBRE_PATAGONIA_SIN_REPRESENTACION',
+    });
+    expect(vista.problemas.decisionesDeEmpresa[0]?.detalle).toContain('20 posiciones');
+    expect(vista.problemas.decisionesDeEmpresa[0]?.detalle).toContain('No se trunca');
+    expect(vista.incidencias).toEqual([
+      expect.objectContaining({
+        motivo: 'NOMBRE_PATAGONIA_NO_REPRESENTABLE',
+        codigo: 'NOMBRE_LONGITUD_EXCEDIDA',
+      }),
+    ]);
+    expect(vista.metricas).toMatchObject({ asignados: 1, completos: 0, pendientes: 1 });
+    expect(vista.metricas.importePendiente).toBe(vista.metricas.importeAsignado);
+
+    const salida = serializar(vista);
+    expect(salida).not.toContain('Fernández');
+    expect(salida).not.toContain('María');
+  });
+
+  it('caracteres no admitidos: corrección del dato de origen, no decisión', () => {
+    const vista = vistaDe(corrridaConNombres([{ apellido: "O'Connor", nombre: 'Ana' }]));
+
+    expect(vista.estado).toBe('REQUIERE_CORRECCIONES');
+    expect(vista.problemas.decisionesDeEmpresa).toEqual([]);
+    expect(vista.problemas.datosInvalidos).toHaveLength(1);
+    expect(vista.problemas.datosInvalidos[0]).toMatchObject({
+      codigo: 'NOMBRE_PATAGONIA_INVALIDO',
+    });
+    expect(vista.problemas.datosInvalidos[0]?.detalle).toContain('caracteres fuera del alfabeto');
+    expect(vista.incidencias).toEqual([
+      expect.objectContaining({
+        motivo: 'NOMBRE_PATAGONIA_NO_REPRESENTABLE',
+        codigo: 'NOMBRE_CARACTER_NO_RESPALDADO',
+      }),
+    ]);
+  });
+
+  it('nombre vacío: corrección del dato de origen, no decisión', () => {
+    const vista = vistaDe(corrridaConNombres([{ apellido: '   ', nombre: '   ' }]));
+
+    expect(vista.estado).toBe('REQUIERE_CORRECCIONES');
+    expect(vista.problemas.decisionesDeEmpresa).toEqual([]);
+    expect(vista.problemas.datosInvalidos[0]).toMatchObject({
+      codigo: 'NOMBRE_PATAGONIA_INVALIDO',
+    });
+    expect(vista.problemas.datosInvalidos[0]?.detalle).toContain('quedó vacío');
+    expect(vista.incidencias).toEqual([
+      expect.objectContaining({
+        motivo: 'NOMBRE_PATAGONIA_NO_REPRESENTABLE',
+        codigo: 'NOMBRE_VACIO',
+      }),
+    ]);
+  });
+
+  it('no deduplica dos empleados distintos que normalizan al mismo nombre', () => {
+    const vista = vistaDe(
+      corrridaConNombres([
+        { apellido: 'Pérez', nombre: 'Ana' },
+        { apellido: 'Perez', nombre: 'Ana' },
+      ]),
+    );
+
+    expect(vista.estado).toBe('DATOS_COMPLETOS');
+    expect(vista.metricas).toMatchObject({ asignados: 2, completos: 2, pendientes: 0 });
+    expect(vista.incidencias).toEqual([]);
   });
 });
 

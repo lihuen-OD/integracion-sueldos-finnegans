@@ -36,7 +36,7 @@ const RESUMEN: Readonly<Record<EstadoVistaPreviaPatagonia, string>> = {
   REQUIERE_CORRECCIONES:
     'Hay datos faltantes o inválidos en las filas asignadas. Se listan por fila y por campo, sin exponer valores.',
   REQUIERE_DECISIONES:
-    'Los datos están completos, pero faltan decisiones de empresa (tipo de liquidación del R2).',
+    'Los datos están completos, pero faltan decisiones de empresa: tipo de liquidación del R2 o representación de apellidos y nombres que superan las 20 posiciones.',
   CONFIGURACION_EMPRESA_PENDIENTE:
     'Los datos están completos, pero falta la configuración de empresa v3 que aporta el número de EMPRESA.',
   DATOS_COMPLETOS:
@@ -55,6 +55,12 @@ const MOTIVO: Readonly<Record<string, string>> = {
   CAMPO_PATAGONIA_FALTANTE: 'Dato de cuenta Patagonia faltante',
   CAMPO_PATAGONIA_INVALIDO: 'Dato de cuenta Patagonia inválido',
   PROVINCIA_INCOMPATIBLE: 'Provincia incompatible con el tipo de documento',
+  NOMBRE_PATAGONIA_NO_REPRESENTABLE: 'Apellido y nombre no representable',
+  NOMBRE_LONGITUD_EXCEDIDA: 'Apellido y nombre supera las 20 posiciones de Patagonia',
+  NOMBRE_CARACTER_NO_RESPALDADO: 'Apellido y nombre con caracteres no admitidos',
+  NOMBRE_VACIO: 'Apellido y nombre vacío',
+  DECISION_REQUERIDA: 'Decisión técnica PAT-9/P-14 ausente',
+  DECISION_INVALIDA: 'Decisión técnica PAT-9/P-14 inválida',
 };
 
 function refTexto(ref: SourceRef): string {
@@ -250,7 +256,7 @@ export function PanelVistaPreviaPatagonia({
         <Metrica
           etiqueta="Completos"
           valor={String(vista.metricas.completos)}
-          detalle="Filas convertidas en pagos"
+          detalle="Filas con nombre representable"
           tono={vista.metricas.completos === vista.metricas.asignados ? 'exito' : 'atencion'}
         />
         <Metrica
@@ -272,7 +278,7 @@ export function PanelVistaPreviaPatagonia({
         <Metrica
           etiqueta="Importe representado"
           valor={etiquetaImporte(vista.metricas.importeRepresentado)}
-          detalle="Pagos convertibles"
+          detalle="Pagos con nombre representable"
         />
         <Metrica
           etiqueta="Importe pendiente"
@@ -315,7 +321,8 @@ export function PanelVistaPreviaPatagonia({
           <ul className="mt-1 list-disc space-y-1 pl-5 text-sm text-slate-700">
             {vista.incidencias.map((incidencia, indice) => (
               <li key={`${refTexto(incidencia.ref)}-${String(indice)}`}>
-                {refTexto(incidencia.ref)} · {MOTIVO[incidencia.motivo] ?? incidencia.motivo}
+                {refTexto(incidencia.ref)} ·{' '}
+                {MOTIVO[incidencia.codigo] ?? MOTIVO[incidencia.motivo] ?? incidencia.motivo}
                 {incidencia.campo === undefined ? null : (
                   <span className="text-slate-500">
                     {' '}

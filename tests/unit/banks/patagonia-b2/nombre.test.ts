@@ -148,3 +148,79 @@ describe('nombre Patagonia · composición y truncamiento explícitos', () => {
     expect(resultado).toEqual({ ok: false, error: 'NOMBRE_VACIO' });
   });
 });
+
+describe('nombre Patagonia · casos sintéticos de representación', () => {
+  it('acepta un nombre menor a 20 caracteres', () => {
+    const resultado = construirNombrePatagonia('Pérez', 'Ana', decision());
+    expect(resultado.ok).toBe(true);
+    if (resultado.ok) {
+      expect(resultado.value.generado).toBe('PEREZ ANA');
+      expect(resultado.value.generado.length).toBeLessThan(20);
+    }
+  });
+
+  it('acepta apellidos compuestos y conserva el espacio interno', () => {
+    const resultado = construirNombrePatagonia('Fernández Gómez', 'Ana', decision());
+    expect(resultado).toEqual({
+      ok: true,
+      value: {
+        original: 'Fernández Gómez Ana',
+        generado: 'FERNANDEZ GOMEZ ANA',
+        transformado: true,
+        truncado: false,
+      },
+    });
+  });
+
+  it('colapsa espacios adicionales antes de medir la longitud', () => {
+    const resultado = construirNombrePatagonia('  De la   Cruz  ', '  Ana  ', decision());
+    expect(resultado.ok).toBe(true);
+    if (resultado.ok) {
+      expect(resultado.value.generado).toBe('DE LA CRUZ ANA');
+      expect(resultado.value.generado.length).toBeLessThanOrEqual(20);
+    }
+  });
+
+  it('normaliza acentos y Ñ sin cambiar la longitud del nombre original', () => {
+    const resultado = construirNombrePatagonia('Muñoz', 'Íñigo', decision());
+    expect(resultado.ok).toBe(true);
+    if (resultado.ok) {
+      expect(resultado.value.generado).toBe('MUNOZ INIGO');
+      expect(resultado.value.original).toBe('Muñoz Íñigo');
+      expect(resultado.value.transformado).toBe(true);
+    }
+  });
+
+  it('rechaza un apellido compuesto que supera 20 al componerse', () => {
+    const resultado = construirNombrePatagonia(
+      'Fernández Gómez',
+      'María de los Ángeles',
+      decision(),
+    );
+    expect(resultado).toEqual({ ok: false, error: 'NOMBRE_LONGITUD_EXCEDIDA' });
+  });
+
+  it('conserva el original aunque dos grafías normalicen al mismo valor', () => {
+    const conAcento = construirNombrePatagonia('Pérez', 'Ana', decision());
+    const sinAcento = construirNombrePatagonia('Perez', 'Ana', decision());
+    expect(conAcento.ok).toBe(true);
+    expect(sinAcento.ok).toBe(true);
+    if (!conAcento.ok || !sinAcento.ok) {
+      return;
+    }
+    expect(conAcento.value.generado).toBe(sinAcento.value.generado);
+    expect(conAcento.value.original).not.toBe(sinAcento.value.original);
+  });
+
+  it('conserva el original cuando dos grafías producen el mismo valor bancario', () => {
+    const primero = construirNombrePatagonia('De la Cruz', 'Ana', decision());
+    const segundo = construirNombrePatagonia('De La Cruz', 'Ana', decision());
+    expect(primero.ok).toBe(true);
+    expect(segundo.ok).toBe(true);
+    if (!primero.ok || !segundo.ok) {
+      return;
+    }
+    expect(primero.value.generado).toBe(segundo.value.generado);
+    expect(primero.value.original).not.toBe(segundo.value.original);
+  });
+});

@@ -842,6 +842,54 @@ corresponsal), PAT-8 (tipos de documento), PAT-6 (número de EMPRESA), la homolo
 bancaria y el canal/acuse. La compuerta `produccionPatagoniaHabilitada()` sigue en
 `false`.
 
+### 10.6 Diagnóstico de nombres PAT-9/P-14 (24-11-2026)
+
+La vista previa agrupaba cualquier fallo de apellido y nombre en un único
+`NOMBRE_PATAGONIA_INVALIDO` («no se pueden representar con la decisión técnica vigente»),
+sin distinguir la causa. Eso impedía saber si el problema era corregible en el origen o si
+requería una decisión. Se agregó un diagnóstico que reutiliza el **mismo**
+`construirNombrePatagonia()` y la **misma** `DECISION_NOMBRE_PATAGONIA_PRODUCTIVA` que la
+política productiva; no se relajó ninguna regla ni se agregó truncamiento.
+
+**Causas posibles y clasificación:**
+
+| Código exacto | Causa | Clasificación |
+|---|---|---|
+| `NOMBRE_VACIO` | apellido y nombre vacíos tras recortar espacios | corrección del dato de origen |
+| `NOMBRE_CARACTER_NO_RESPALDADO` | caracteres fuera de `A–Z` y espacio luego de quitar tildes/diéresis y convertir `Ñ→N` | corrección del dato de origen |
+| `NOMBRE_LONGITUD_EXCEDIDA` | `APELLIDO NOMBRE` normalizado supera 20 posiciones | decisión de representación pendiente |
+| `DECISION_REQUERIDA` / `DECISION_INVALIDA` | la decisión técnica no está disponible | decisión de empresa |
+
+**Qué resuelven las reglas vigentes:** los espacios de más, las tildes, la diéresis, la
+`Ñ`, las mayúsculas y los extremos recortados se normalizan solos. Un nombre que entra en
+20 posiciones después de esa normalización es representable sin intervención.
+
+**Qué no resuelven:** la decisión PAT-9/P-14 **no permite truncar ni abreviar**. Por lo
+tanto, todo nombre que excede 20 posiciones queda como decisión pendiente
+(`NOMBRE_PATAGONIA_SIN_REPRESENTACION`) y no como error de datos. Tampoco se amplía el
+alfabeto ni se reemplazan caracteres no admitidos: requieren corrección en Finnegans.
+
+**Métricas:** «Completos» e «Importe representado» ahora cuentan solo los pagos cuyo
+nombre es representable; un pago convertido con nombre no representable pasa a
+«Pendientes»/«Importe pendiente». La cobertura de conciliación no cambia.
+
+**Privacidad:** el diagnóstico devuelve solo el código y un mensaje accionable; nunca el
+apellido, el nombre ni el valor normalizado. Las pruebas verifican que la salida
+serializada no contiene los nombres sintéticos.
+
+**Pruebas agregadas:** unitarias de `construirNombrePatagonia()` (menos de 20, exactamente
+20, más de 20, acentos/Ñ, apellido compuesto, espacios de más, dos grafías que normalizan
+igual) y de la vista previa (aceptación, decisión por longitud, corrección por carácter y
+por vacío, ausencia de datos personales, no deduplicación de empleados distintos). E2E con
+un nombre sintético largo que confirma «Requiere decisiones», la causa visible y la
+ausencia de descarga.
+
+**Propuesta mínima para resolver los nombres pendientes:** incorporar en el maestro un
+campo opcional «apellido y nombre para el banco» provisto por RRHH, con la misma
+normalización y el mismo límite de 20, validado y auditado, sin modificar el nombre
+original de Finnegans. Ese campo solo se usaría cuando el nombre original exceda 20 y
+requiere una decisión explícita de la empresa; no se habilita en esta entrega.
+
 ---
 
 ## Anexo A — Conteo de registros esperados
@@ -908,6 +956,11 @@ el salto final no están confirmados.
 
 - **Código:** se agregó `src/run/vistaPreviaPatagonia.ts` y
   `src/ui/PanelVistaPreviaPatagonia.tsx`; se integró el panel en `src/ui/App.tsx`.
+- **Diagnóstico F14-B (24-11-2026):** `src/run/vistaPreviaPatagonia.ts` clasifica la causa
+  exacta del fallo de nombre con `construirNombrePatagonia()`; el panel muestra el código y
+  distingue corrección de decisión. Métricas de nombre representable. Sin cambios en
+  `nombre.ts`, `validacion.ts`, `politica.ts`, la spec, el serializador, la conciliación ni
+  Banco Nación.
 - **Editor del maestro:** `PAT_CODIGO_DEPENDENCIA` pasó a `CAMPOS_EDITABLES_MAESTRO`
   con validación alfanumérica 1–15 en `src/domain/maestro.ts`.
 - **Etiquetas:** «Concepto de pago» se reemplazó por «Tipo de liquidación (R2)» en
