@@ -29,6 +29,7 @@ const COLUMNAS_MAESTRO_ACTUAL = [
   ...COLUMNAS_MAESTRO_V1.slice(0, 3),
   'BANCO_REFERENCIA',
   ...COLUMNAS_MAESTRO_V1.slice(3),
+  'PAT_NOMBRE_BANCARIO',
 ] as const;
 
 async function libro(bytes: Uint8Array): Promise<Workbook> {
@@ -62,7 +63,7 @@ describe('definición de la plantilla (docs/03 §B)', () => {
     ]);
   });
 
-  it('Empleados: agrega BANCO_REFERENCIA sin alterar las columnas v1, todo en Texto', () => {
+  it('Empleados: agrega BANCO_REFERENCIA y PAT_NOMBRE_BANCARIO sin alterar las columnas v1, todo en Texto', () => {
     const [empleados] = definicion.sheets;
     expect(empleados?.columns.map((columna) => columna.header)).toEqual([
       ...COLUMNAS_MAESTRO_ACTUAL,

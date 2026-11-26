@@ -82,7 +82,9 @@ export type MotivoCampoInvalido =
   | 'FORMULA'
   | 'TIPO_DE_CELDA'
   /** Provincia informada con un tipo de documento distinto de `004` (§B.1). */
-  | 'NO_CORRESPONDE_AL_TIPO_DOCUMENTO';
+  | 'NO_CORRESPONDE_AL_TIPO_DOCUMENTO'
+  /** El nombre bancario alternativo quedó vacío después de recortar espacios. */
+  | 'NOMBRE_VACIO';
 
 export type CampoMaestro<T> =
   | { readonly estado: 'VACIO' }
@@ -111,6 +113,14 @@ export interface MasterRecord {
   readonly legajo: string | null;
   /** Solo referencia humana: nunca se usa para cruzar, validar ni generar. */
   readonly apellidoNombreRef: string;
+  /**
+   * Representación bancaria alternativa del apellido y nombre para Patagonia R2 (35–54),
+   * provista por el operador. Texto tal cual del maestro; `''` = no provista. Es opcional y
+   * NO es un campo de cuenta ni de identidad: no se usa para conciliar, cruzar, validar el
+   * nombre original ni generar. La evalúa únicamente la vista previa Patagonia como una
+   * representación provisional, con PAT-9 todavía pendiente de homologación.
+   */
+  readonly patNombreBancario: string;
   /** Referencia informativa de la columna Banco de Finnegans. Nunca decide el destino. */
   readonly bancoReferencia?: string;
   readonly cbu: CampoMaestro<Cbu>;

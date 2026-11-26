@@ -19,7 +19,8 @@ import { huellasConciliacionDelEstado } from '../run/puente';
 import { decisionAsignarDestino, decisionConfirmarRevision } from '../reconciliation';
 import type { Result } from '../shared/result';
 import { editarMaestro, type ErrorEdicionMaestro } from '../run/edicionMaestro';
-import type { CampoEditableMaestro, MasterRecord } from '../domain/maestro';
+import type { CampoEditableMaestroAmpliado } from '../run/edicionMaestro';
+import type { MasterRecord } from '../domain/maestro';
 import {
   aplicarClasificacionesExplicitas,
   type CantidadClasificadaPorDescripcion,
@@ -165,7 +166,7 @@ export async function conciliarCorrida(
 export function guardarEdicionMaestro(
   estado: EstadoCorrida,
   registroActual: MasterRecord,
-  campo: CampoEditableMaestro,
+  campo: CampoEditableMaestroAmpliado,
   texto: string,
 ):
   | { readonly ok: true; readonly estado: EstadoCorrida }

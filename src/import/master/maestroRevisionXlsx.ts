@@ -47,6 +47,7 @@ function filaDeRegistro(registro: MasterRecord): string[] {
     textoDelCampo(registro.patagonia.numeroDocumento),
     textoDelCampo(registro.patagonia.provinciaDocumento),
     textoDelCampo(registro.patagonia.codigoDependencia),
+    registro.patNombreBancario,
   ];
 }
 

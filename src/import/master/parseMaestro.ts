@@ -180,7 +180,12 @@ class LectorRegistro {
    * hallazgo de registro con el nivel indicado y devuelve null.
    */
   texto(
-    columna: 'CUIL' | 'LEGAJO' | 'APELLIDO_NOMBRE_REF' | typeof COLUMNA_BANCO_REFERENCIA,
+    columna:
+      | 'CUIL'
+      | 'LEGAJO'
+      | 'APELLIDO_NOMBRE_REF'
+      | 'PAT_NOMBRE_BANCARIO'
+      | typeof COLUMNA_BANCO_REFERENCIA,
     nivel: NivelIncidencia,
   ): string | null {
     const valor = this.valor(columna);
@@ -226,6 +231,9 @@ class LectorRegistro {
     }
     const { cbu, patagonia } = validarCamposBancarios(bancarios);
     const bancoReferencia = this.texto(COLUMNA_BANCO_REFERENCIA, 'INFORMACION') ?? '';
+    // Campo opcional F14-C: no es dato de cuenta ni participa de la conciliación. Una celda
+    // no textual solo se informa y no se reinterpreta; el texto se conserva tal cual.
+    const patNombreBancario = this.texto('PAT_NOMBRE_BANCARIO', 'INFORMACION') ?? '';
     return {
       ref: this.hoja.ref(this.fila.rowNumber),
       // Texto original; si la celda era numérica, el número leído (para mostrarlo).
@@ -234,6 +242,7 @@ class LectorRegistro {
       legajo: legajo === '' ? null : legajo,
       // Nunca se usa: un tipo de celda inválido solo se informa.
       apellidoNombreRef: this.texto('APELLIDO_NOMBRE_REF', 'INFORMACION') ?? '',
+      patNombreBancario,
       ...(bancoReferencia === '' ? {} : { bancoReferencia }),
       cbu,
       patagonia,

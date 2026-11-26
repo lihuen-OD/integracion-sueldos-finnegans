@@ -166,6 +166,75 @@ describe('editarMaestro: UPDATE en la revisión vigente', () => {
   });
 });
 
+describe('F14-C · nombre bancario alternativo (UPDATE-only del campo opcional)', () => {
+  it('guarda el texto tal cual, crea revisión 1 y conserva identidad y cuentas', () => {
+    const { estado, lectura } = estadoConMaestro();
+    const registro0 = lectura.registros[0];
+    if (registro0 === undefined) throw new Error('fixture vacío');
+
+    const r = editarMaestro(estado, registro0, 'PAT_NOMBRE_BANCARIO', '  muñoz   maría  ');
+
+    expect(r.ok).toBe(true);
+    if (r.ok) {
+      expect(r.value.revision.numero).toBe(1);
+      const editado = r.value.revision.registros[0];
+      expect(editado?.patNombreBancario).toBe('  muñoz   maría  ');
+      expect(editado?.ref).toEqual(registro0.ref);
+      expect(editado?.cuilTexto).toBe(registro0.cuilTexto);
+      expect(editado?.cbu).toEqual(registro0.cbu);
+      expect(editado?.patagonia).toEqual(registro0.patagonia);
+      expect(r.value.estado.maestro?.registros).toEqual(lectura.registros);
+    }
+  });
+
+  it('vaciar el campo es UPDATE válido y crea una revisión nueva', () => {
+    const { estado, lectura } = estadoConMaestro();
+    const registro0 = lectura.registros[0];
+    if (registro0 === undefined) throw new Error('fixture vacío');
+    const primera = editarMaestro(estado, registro0, 'PAT_NOMBRE_BANCARIO', 'MUNOZ MARIA');
+    expect(primera.ok).toBe(true);
+    if (!primera.ok) throw new Error('la edición válida de prueba falló');
+    const vigente = primera.value.revision.registros[0];
+    if (vigente === undefined) throw new Error('fixture vacío');
+
+    const segunda = editarMaestro(primera.value.estado, vigente, 'PAT_NOMBRE_BANCARIO', '');
+
+    expect(segunda.ok).toBe(true);
+    if (segunda.ok) {
+      expect(segunda.value.revision.numero).toBe(2);
+      expect(segunda.value.revision.registros[0]?.patNombreBancario).toBe('');
+    }
+  });
+
+  it('mismo valor exacto → SIN_CAMBIOS', () => {
+    const { estado, lectura } = estadoConMaestro();
+    const registro0 = lectura.registros[0];
+    if (registro0 === undefined) throw new Error('fixture vacío');
+
+    expect(editarMaestro(estado, registro0, 'PAT_NOMBRE_BANCARIO', '')).toEqual({
+      ok: false,
+      error: { caso: 'SIN_CAMBIOS' },
+    });
+  });
+
+  it('caracteres no admitidos, solo espacios o más de 20 → VALOR_INVALIDO sin revisión', () => {
+    const { estado, lectura } = estadoConMaestro();
+    const registro0 = lectura.registros[0];
+    if (registro0 === undefined) throw new Error('fixture vacío');
+
+    for (const [texto, motivo] of [
+      ['ANA-MARIA', 'CARACTER_NO_PERMITIDO'],
+      ['   ', 'NOMBRE_VACIO'],
+      ['A'.repeat(21), 'LONGITUD_INVALIDA'],
+    ] as const) {
+      const r = editarMaestro(estado, registro0, 'PAT_NOMBRE_BANCARIO', texto);
+      expect(r).toEqual({ ok: false, error: { caso: 'VALOR_INVALIDO', motivo } });
+    }
+    expect(estado.maestroRevision?.numero).toBe(0);
+    expect(estado.maestroRevision?.registros).toEqual(lectura.registros);
+  });
+});
+
 describe('FIX 1 en la corrida: la edición rechazada no toca la revisión', () => {
   it('tipo 004 + provincia válida → tipo 001 rechazado: revisión y registro intactos', () => {
     const { estado, lectura } = estadoConMaestro();

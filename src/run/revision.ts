@@ -67,6 +67,7 @@ function registroCanonico(registro: MasterRecord): Record<string, unknown> {
     cuil: registro.cuil,
     legajo: registro.legajo,
     apellidoNombreRef: registro.apellidoNombreRef,
+    patNombreBancario: registro.patNombreBancario,
     cbu: campoCanonico(registro.cbu),
     patagonia: {
       tipoCuenta: campoCanonico(registro.patagonia.tipoCuenta),

@@ -15,13 +15,16 @@ export const CLAVE_VERSION_CONTRATO = 'VERSION_CONTRATO';
  * No forma parte de los datos bancarios consumidos por ningún destino. */
 export const COLUMNA_BANCO_REFERENCIA = 'BANCO_REFERENCIA' as const;
 
-/** Columnas de la hoja Empleados, en orden (docs/03 §B.1). */
+/** Columnas de la hoja Empleados, en orden (docs/03 §B.1). `PAT_NOMBRE_BANCARIO` es la
+ * última y opcional (F14-C): no forma parte de `CAMPOS_BANCARIOS` porque no es un dato de
+ * cuenta ni lo consume la conciliación. */
 export const COLUMNAS_MAESTRO = [
   'CUIL',
   'LEGAJO',
   'APELLIDO_NOMBRE_REF',
   COLUMNA_BANCO_REFERENCIA,
   ...CAMPOS_BANCARIOS,
+  'PAT_NOMBRE_BANCARIO',
 ] as const;
 export type ColumnaMaestro = (typeof COLUMNAS_MAESTRO)[number];
 
@@ -29,4 +32,5 @@ export type ColumnaMaestro = (typeof COLUMNAS_MAESTRO)[number];
 export const COLUMNAS_OPCIONALES = [
   'APELLIDO_NOMBRE_REF',
   COLUMNA_BANCO_REFERENCIA,
+  'PAT_NOMBRE_BANCARIO',
 ] as const satisfies readonly ColumnaMaestro[];

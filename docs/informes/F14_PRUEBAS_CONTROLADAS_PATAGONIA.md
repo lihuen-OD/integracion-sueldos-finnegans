@@ -1,12 +1,14 @@
 # F14 — Preparación de pruebas reales controladas de Banco Patagonia B.2
 
-**Fecha:** 13-11-2026 (informe original); **actualizado 16-11-2026 con F14-A**.
+**Fecha:** 13-11-2026 (informe original); **actualizado 16-11-2026 con F14-A, 24-11-2026
+con F14-B y F14-C**.
 **Rama:** `f14-pruebas-controladas-patagonia`.
 **Base:** `main` @ `221f8d476725177e26bbbd5bd87764819954d827`.
 **Alcance:** análisis, verificación de código y documentación (13-11-2026) más la
-implementación de la vista previa técnica de solo lectura F14-A (16-11-2026). **No** se
-generó ningún TXT, **no** se usaron datos reales, **no** se abrió la compuerta productiva,
-**no** se hizo commit, push, PR ni merge.
+implementación de la vista previa técnica de solo lectura F14-A (16-11-2026), el
+diagnóstico de nombres F14-B y el nombre bancario alternativo opcional F14-C
+(24-11-2026). **No** se generó ningún TXT, **no** se usaron datos reales, **no** se
+abrió la compuerta productiva, **no** se hizo commit, push, PR ni merge.
 
 > Este informe **no homologa** Banco Patagonia, **no autoriza producción** y **no**
 > convierte una decisión técnica interna en una confirmación bancaria. La compuerta
@@ -890,6 +892,61 @@ normalización y el mismo límite de 20, validado y auditado, sin modificar el n
 original de Finnegans. Ese campo solo se usaría cuando el nombre original exceda 20 y
 requiere una decisión explícita de la empresa; no se habilita en esta entrega.
 
+### 10.7 Nombre bancario alternativo opcional (F14-C, 24-11-2026)
+
+F14-B dejó los 19 nombres de más de 20 posiciones como decisión de representación
+pendiente. F14-C agrega la **herramienta** para cargar una representación alternativa sin
+resolver la decisión: no la convierte en homologación ni habilita la generación.
+
+**Campo nuevo.** `PAT_NOMBRE_BANCARIO` es la última columna del maestro y es **opcional**.
+No forma parte de `CAMPOS_BANCARIOS` ni de `CONSUMO_POR_DESTINO`: ningún banco lo consume
+como dato de cuenta y la conciliación no lo usa para cruzar. Como `COLUMNAS_OPCIONALES`
+ya admitía columnas ausentes, `VERSION_CONTRATO_MAESTRO` sigue en `1` y los maestros
+anteriores sin la columna se importan igual (se leen como `''`).
+
+**Reglas (idénticas a PAT-9/P-14, sin agregar ninguna).** Se normaliza para validar:
+mayúsculas, sin tildes/diéresis, `Ñ→N`, extremos recortados, espacios internos colapsados,
+solo `A–Z` y espacio, entre 1 y 20 posiciones. **No se trunca ni se abrevia.** El texto
+cargado se conserva tal cual en la revisión y se exporta tal cual; el valor normalizado es
+solo el que se usaría en el campo R2 (35–54). Vacío = «no provisto». Un valor que solo
+tiene espacios, caracteres no admitidos o más de 20 posiciones es inválido: no se acepta
+por estar por debajo de 20.
+
+**Alcance de uso.** La vista previa consulta el campo **solo** cuando el nombre original
+de Finnegans falla por `NOMBRE_LONGITUD_EXCEDIDA`. Un nombre original vacío o con
+caracteres no admitidos sigue siendo corrección del dato de origen: la alternativa no lo
+rescata. La asociación es por `SourceRef` de la fila conciliada y su registro de maestro;
+nunca por nombre, CUIL reconstruido ni orden.
+
+**Estados de la vista previa.** Con alternativa válida, la fila pasa a
+«Provisionales»/«Importe provisional» y se informa una decisión
+`NOMBRE_PATAGONIA_ALTERNATIVO_PENDIENTE` (PAT-9/P-14 sigue pendiente). El estado global
+sigue siendo `REQUIERE_DECISIONES`, nunca `DATOS_COMPLETOS` ni `APTO_TECNICAMENTE`. Con
+alternativa inválida se informa `NOMBRE_PATAGONIA_ALTERNATIVO_INVALIDO` en datos inválidos
+y se conserva la decisión por longitud. «Completos»/«Importe representado» cuentan solo
+las filas representables con el nombre original; «Pendientes»/«Importe pendiente» ya no
+incluyen las provisionales.
+
+**Editor.** El detalle del empleado muestra el nombre original de Finnegans, su longitud
+normalizada, el límite de 20 posiciones, el alternativo, su estado (`VACIO`/`VALIDO`/
+`INVALIDO` con motivo), el valor normalizado que se usaría y la advertencia de que
+PAT-9/P-14 sigue pendiente de homologación. Guardar crea una revisión nueva; vaciar el
+campo es una edición válida; un rechazo no modifica la revisión ni la conciliación.
+
+**Lo que NO hace.** No modifica `APELLIDO_NOMBRE_REF`, el nombre original de Finnegans,
+CUIL, legajo, CBU, cuentas ni importes; no toca la spec, el serializador, la política
+productiva, la conciliación ni Banco Nación; no habilita la descarga. La compuerta
+`produccionPatagoniaHabilitada()` sigue en `false`.
+
+**Pruebas.** Unitarias del normalizador y del campo opcional (largo exacto, más de 20,
+caracteres, vacío/solo espacios), del parser (maestro viejo sin columna y maestro nuevo con
+columna), del round-trip exportar/reimportar, de la edición UPDATE-only en la corrida, del
+editor (longitud mostrada, estado, guardar/cancelar) y de la vista previa (con y sin
+alternativa, alternativa inválida, empleados distintos con nombres similares, alternativa
+cargada para un nombre que ya entra en 20, no rescate de caracteres no admitidos,
+compuertas en `false`, ausencia de datos personales en la salida). E2E: cargar el
+alternativo desde el detalle y ver «Provisionales» y PAT-9 pendiente, sin descarga.
+
 ---
 
 ## Anexo A — Conteo de registros esperados
@@ -961,6 +1018,14 @@ el salto final no están confirmados.
   distingue corrección de decisión. Métricas de nombre representable. Sin cambios en
   `nombre.ts`, `validacion.ts`, `politica.ts`, la spec, el serializador, la conciliación ni
   Banco Nación.
+- **Nombre bancario alternativo F14-C (24-11-2026):** se agrega el campo opcional
+  `PAT_NOMBRE_BANCARIO` (`src/domain/maestro.ts`, `src/import/master/**`,
+  `src/run/revision.ts`, `src/run/edicionMaestro.ts`, `src/run/nombreBancarioPatagonia.ts`,
+  `src/shared/normalizacionNombre.ts`), su bloque en `src/ui/EditorMaestro.tsx` y las
+  métricas/decisiones provisionales en `src/run/vistaPreviaPatagonia.ts` y
+  `src/ui/PanelVistaPreviaPatagonia.tsx`. `VERSION_CONTRATO_MAESTRO` sigue en `1`: es una
+  columna opcional. No se toca la spec, el serializador, la política productiva, la
+  conciliación ni Banco Nación.
 - **Editor del maestro:** `PAT_CODIGO_DEPENDENCIA` pasó a `CAMPOS_EDITABLES_MAESTRO`
   con validación alfanumérica 1–15 en `src/domain/maestro.ts`.
 - **Etiquetas:** «Concepto de pago» se reemplazó por «Tipo de liquidación (R2)» en
@@ -971,7 +1036,7 @@ el salto final no están confirmados.
 - **Datos reales:** ninguno. Todas las pruebas usan fixtures sintéticos.
 - **TXT:** ninguno; no se generó ni se descargó ningún archivo real.
 - **Git:** no se hizo commit, push, PR ni merge. `main` no se modificó.
-- **Documentación:** este informe, `docs/03` §B.1 y `docs/07` (D-066 y D-096).
+- **Documentación:** este informe, `docs/03` §B.1 y §B.4, y `docs/07` (D-066, D-096 y D-097).
 
 La compuerta `produccionPatagoniaHabilitada()` sigue devolviendo `false` y la aplicación
 sigue **NO apta para pagos reales**.

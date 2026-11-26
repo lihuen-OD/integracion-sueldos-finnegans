@@ -35,6 +35,7 @@ const REGISTRO: MasterRecord = {
   cuil: null,
   legajo: null,
   apellidoNombreRef: '',
+  patNombreBancario: '',
   cbu: VALORES.cbu,
   patagonia: VALORES.patagonia,
 };

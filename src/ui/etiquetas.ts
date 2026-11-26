@@ -163,6 +163,9 @@ export const ETIQUETA_CAMPO_MAESTRO: Readonly<Record<CampoBancario, string>> = {
   PAT_CODIGO_DEPENDENCIA: 'Código de dependencia',
 };
 
+/** Campo opcional F14-C: representación alternativa del nombre para el R2 de Patagonia. */
+export const ETIQUETA_NOMBRE_BANCARIO_PATAGONIA = 'Nombre bancario alternativo';
+
 /** Motivos de Dato invalidado en palabras (nunca contienen valores; docs/03 §B.3). */
 export const ETIQUETA_MOTIVO_CAMPO_BANCARIO: Readonly<Record<MotivoCampoInvalido, string>> = {
   CARACTER_NO_PERMITIDO: 'el valor tiene caracteres no permitidos',
@@ -174,6 +177,7 @@ export const ETIQUETA_MOTIVO_CAMPO_BANCARIO: Readonly<Record<MotivoCampoInvalido
   FORMULA: 'la celda tenía una fórmula',
   TIPO_DE_CELDA: 'la celda no es de texto',
   NO_CORRESPONDE_AL_TIPO_DOCUMENTO: 'la provincia solo corresponde con tipo de documento 004',
+  NOMBRE_VACIO: 'el nombre quedó vacío después de quitar espacios',
 };
 
 /** Valor de un dato bancario del maestro en palabras: texto tal cual, vacío o inválido. */

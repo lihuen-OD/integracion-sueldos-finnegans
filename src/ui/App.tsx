@@ -47,7 +47,8 @@ import { PanelDecisiones } from './PanelDecisiones';
 import { PanelReadiness } from './PanelReadiness';
 import { DetalleFila, TablaFilas } from './TablaFilas';
 import type { CompanyProfileImportado } from '../profile/contrato';
-import type { CampoEditableMaestro, MasterRecord } from '../domain/maestro';
+import type { MasterRecord } from '../domain/maestro';
+import type { CampoEditableMaestroAmpliado } from '../run/edicionMaestro';
 import { ETIQUETA_MOTIVO_CAMPO_BANCARIO } from './etiquetas';
 import { mensajeErrorEdicion } from './orquestacion';
 import { PanelTipoLiquidacionPatagonia } from './PanelTipoLiquidacionPatagonia';
@@ -145,7 +146,7 @@ export function App() {
 
   function guardarEdicion(
     registro: MasterRecord,
-    campo: CampoEditableMaestro,
+    campo: CampoEditableMaestroAmpliado,
     texto: string,
   ): void {
     const r = guardarEdicionMaestro(estado, registro, campo, texto);
@@ -970,7 +971,7 @@ function DetalleDetalle({
   readonly fila: FilaConciliada;
   readonly cerrar: () => void;
   readonly resolver: (inc: IncidenciaConciliada, tipo: TipoDecision, destino?: Destino) => void;
-  readonly guardarEdicion: (campo: CampoEditableMaestro, texto: string) => void;
+  readonly guardarEdicion: (campo: CampoEditableMaestroAmpliado, texto: string) => void;
   readonly estadoEdicion: EstadoEdicion | null;
 }) {
   return (

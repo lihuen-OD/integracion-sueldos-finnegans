@@ -261,6 +261,11 @@ export interface OpcionesMaestro {
   readonly hojaEmpleados?: string;
   readonly encabezados?: readonly CeldaEscenario[];
   readonly columnasExtra?: readonly { encabezado: CeldaEscenario; valor: CeldaEscenario }[];
+  /** Columnas extra con un valor por registro (misma longitud que `registros`). */
+  readonly columnasExtraPorFila?: readonly {
+    encabezado: CeldaEscenario;
+    valores: readonly CeldaEscenario[];
+  }[];
   /** Filas de la hoja Control (incluido el encabezado); `null` = sin hoja Control. */
   readonly control?: readonly (readonly CeldaEscenario[])[] | null;
   readonly hojasExtra?: readonly SheetSpec[];
@@ -281,22 +286,33 @@ export function hojasMaestro(
   opciones: OpcionesMaestro = {},
 ): SheetSpec[] {
   const extra = opciones.columnasExtra ?? [];
+  const extraPorFila = opciones.columnasExtraPorFila ?? [];
   const referencias = opciones.bancosReferencia;
   const conReferencia = referencias !== undefined;
   if (referencias !== undefined && referencias.length !== registros.length) {
     throw new Error('Debe existir una referencia bancaria por registro.');
   }
+  for (const columna of extraPorFila) {
+    if (columna.valores.length !== registros.length) {
+      throw new Error('Debe existir un valor extra por registro.');
+    }
+  }
   const encabezados = [
     ...(opciones.encabezados ??
       (conReferencia ? COLUMNAS_MAESTRO_CON_REFERENCIA : COLUMNAS_MAESTRO_V1)),
     ...extra.map((columna) => columna.encabezado),
+    ...extraPorFila.map((columna) => columna.encabezado),
   ].map(celdaTexto);
   const datos = registros.map((registro, indice) => {
     const base = COLUMNAS_MAESTRO_V1.map((columna) => celdaTexto(registro[columna]));
     if (referencias !== undefined) {
       base.splice(3, 0, celdaTexto(referencias[indice] ?? null));
     }
-    return [...base, ...extra.map((columna) => celdaTexto(columna.valor))];
+    return [
+      ...base,
+      ...extra.map((columna) => celdaTexto(columna.valor)),
+      ...extraPorFila.map((columna) => celdaTexto(columna.valores[indice] ?? null)),
+    ];
   });
   const control = opciones.control === undefined ? CONTROL_V1 : opciones.control;
   return [

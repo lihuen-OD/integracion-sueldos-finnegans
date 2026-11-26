@@ -2,26 +2,38 @@
 // `editarMaestro` (orquestada por App) y la UI solo pinta etiquetas humanas, estados
 // VACIO/VALIDO/INVALIDO y mensajes. Sin estructuras internas al operador.
 import { useState } from 'react';
-import type { CampoBancario, CampoEditableMaestro, MasterRecord } from '../domain/maestro';
+import type { CampoBancario, MasterRecord } from '../domain/maestro';
 import { CAMPOS_EDITABLES_MAESTRO, CAMPOS_BANCARIOS } from '../domain/maestro';
+import type { CampoEditableMaestroAmpliado } from '../run/edicionMaestro';
+import {
+  MAX_LONGITUD_NOMBRE_BANCARIO_PATAGONIA,
+  analizarNombreOriginalPatagonia,
+  evaluarNombreBancarioPatagonia,
+} from '../run/nombreBancarioPatagonia';
 import {
   ETIQUETA_CAMPO_MAESTRO,
   ETIQUETA_MOTIVO_CAMPO_BANCARIO,
+  ETIQUETA_NOMBRE_BANCARIO_PATAGONIA,
   etiquetaCampoMaestro,
   type CampoMaestroVista,
 } from './etiquetas';
 import { Boton, CLASE_CAMPO, Insignia } from './componentes';
 
+/** Campos que el editor UPDATE-only puede guardar: los bancarios y el nombre alternativo. */
+export type CampoEdicionMaestro = CampoEditableMaestroAmpliado;
+
 /** Resultado de la guardia, ya traducido por el orquestador (App). */
 export interface EstadoEdicion {
-  readonly campo: CampoBancario;
+  readonly campo: CampoEdicionMaestro;
   readonly ok: boolean;
   readonly mensaje: string;
 }
 
 interface Props {
   readonly registro: MasterRecord;
-  readonly guardar: (campo: CampoEditableMaestro, texto: string) => void;
+  readonly apellido: string;
+  readonly nombre: string;
+  readonly guardar: (campo: CampoEditableMaestroAmpliado, texto: string) => void;
   readonly estado: EstadoEdicion | null;
 }
 
@@ -169,7 +181,168 @@ function CampoEditable({
   );
 }
 
-export function EditorMaestro({ registro, guardar, estado }: Props) {
+/**
+ * Nombre bancario alternativo (F14-C). No es un dato de cuenta: solo una representación
+ * provisional del apellido y nombre para el campo R2 (35–54) de Patagonia cuando el nombre
+ * de Finnegans supera 20 posiciones. Muestra el original, la longitud normalizada y el
+ * estado del alternativo, y advierte que PAT-9 sigue pendiente de homologación.
+ */
+function CampoNombreBancario({
+  registro,
+  apellido,
+  nombre,
+  guardar,
+  estado,
+}: {
+  readonly registro: MasterRecord;
+  readonly apellido: string;
+  readonly nombre: string;
+  readonly guardar: Props['guardar'];
+  readonly estado: EstadoEdicion | null;
+}) {
+  const [editando, setEditando] = useState(false);
+  const analisis = analizarNombreOriginalPatagonia(apellido, nombre);
+  const evaluacion = evaluarNombreBancarioPatagonia(registro.patNombreBancario);
+  const idInput = 'editar-PAT_NOMBRE_BANCARIO';
+  const nombreOriginal = `${apellido} ${nombre}`.trim();
+
+  const motivoOriginal =
+    analisis.error === null
+      ? 'El nombre de Finnegans entra en las 20 posiciones; no requiere alternativa.'
+      : analisis.error === 'NOMBRE_LONGITUD_EXCEDIDA'
+        ? `Supera las ${String(MAX_LONGITUD_NOMBRE_BANCARIO_PATAGONIA)} posiciones: puede llevar un nombre alternativo, pero la representación sigue pendiente de una decisión de empresa y de homologación bancaria (PAT-9).`
+        : analisis.error === 'NOMBRE_CARACTER_NO_RESPALDADO'
+          ? 'El nombre de Finnegans tiene caracteres no admitidos. Corregilo en Finnegans: un nombre alternativo no reemplaza esa corrección.'
+          : analisis.error === 'NOMBRE_VACIO'
+            ? 'El nombre de Finnegans está vacío. Corregilo en Finnegans: un nombre alternativo no reemplaza esa corrección.'
+            : 'No se pudo evaluar el nombre original con la regla vigente.';
+
+  const motivoAlternativo =
+    evaluacion.estado === 'VACIO'
+      ? 'Sin nombre alternativo cargado.'
+      : evaluacion.estado === 'VALIDO'
+        ? `Válido. En la vista previa se usaría «${evaluacion.normalizado}» como representación provisional.`
+        : evaluacion.error === 'NOMBRE_LONGITUD_EXCEDIDA'
+          ? `No válido: supera las ${String(MAX_LONGITUD_NOMBRE_BANCARIO_PATAGONIA)} posiciones después de normalizar. No se trunca.`
+          : evaluacion.error === 'NOMBRE_VACIO'
+            ? 'No válido: quedó vacío después de quitar espacios.'
+            : 'No válido: contiene caracteres fuera de A–Z y espacio después de quitar tildes/diéresis y convertir Ñ→N.';
+
+  return (
+    <div
+      className="mt-2 rounded-lg border border-slate-200 bg-white p-2.5"
+      data-testid="campo-maestro-PAT_NOMBRE_BANCARIO"
+    >
+      <div className="flex items-baseline justify-between gap-2">
+        <dt className="text-sm font-medium text-slate-800">{ETIQUETA_NOMBRE_BANCARIO_PATAGONIA}</dt>
+        {!editando && (
+          <button
+            type="button"
+            data-testid="boton-editar-PAT_NOMBRE_BANCARIO"
+            onClick={() => {
+              setEditando(true);
+            }}
+            className="rounded-md border border-slate-300 bg-white px-2 py-0.5 text-xs font-medium hover:bg-slate-50"
+          >
+            Editar
+          </button>
+        )}
+      </div>
+      <dd className="mt-1 space-y-1 text-sm">
+        <p>
+          <span className="text-slate-600">Nombre en Finnegans:</span>{' '}
+          <span className="text-slate-900">
+            {nombreOriginal === '' ? '(vacío)' : nombreOriginal}
+          </span>
+        </p>
+        <p data-testid="nombre-original-longitud">
+          <span className="text-slate-600">Normalizado:</span>{' '}
+          <span className="text-slate-900">
+            {analisis.normalizado === '' ? '(vacío)' : analisis.normalizado}
+          </span>{' '}
+          <span className="text-slate-600">
+            · {String(analisis.longitud)} / {String(MAX_LONGITUD_NOMBRE_BANCARIO_PATAGONIA)}{' '}
+            posiciones
+          </span>
+        </p>
+        <p className="text-xs text-slate-600">{motivoOriginal}</p>
+        <p data-testid="nombre-alternativo-estado">
+          <span className="text-slate-600">Alternativo:</span>{' '}
+          <span className={evaluacion.estado === 'INVALIDO' ? 'text-red-700' : 'text-slate-900'}>
+            {registro.patNombreBancario === '' ? '(vacío)' : registro.patNombreBancario}
+          </span>{' '}
+          <span className="text-slate-600">· {motivoAlternativo}</span>
+        </p>
+        {evaluacion.estado === 'VALIDO' && (
+          <p className="text-xs text-slate-600" data-testid="nombre-alternativo-normalizado">
+            Se usaría normalizado: «{evaluacion.normalizado}».
+          </p>
+        )}
+        <p className="rounded-md bg-amber-50 px-2 py-1.5 text-xs text-amber-900">
+          PAT-9/P-14 sigue pendiente de homologación bancaria. Un nombre alternativo solo se muestra
+          como representación provisional en la vista previa: no habilita la generación ni confirma
+          la homologación.
+        </p>
+      </dd>
+      {editando && (
+        <form
+          className="mt-2 rounded-lg bg-slate-50 p-2"
+          onSubmit={(event) => {
+            event.preventDefault();
+            const entrada = event.currentTarget.elements.namedItem(idInput);
+            if (entrada instanceof HTMLInputElement) {
+              guardar('PAT_NOMBRE_BANCARIO', entrada.value);
+              setEditando(false);
+            }
+          }}
+        >
+          <label className="text-sm font-medium text-slate-700" htmlFor={idInput}>
+            {ETIQUETA_NOMBRE_BANCARIO_PATAGONIA} — nuevo valor
+          </label>
+          <input
+            id={idInput}
+            data-testid="entrada-PAT_NOMBRE_BANCARIO"
+            name={idInput}
+            type="text"
+            defaultValue={registro.patNombreBancario}
+            autoComplete="off"
+            className={CLASE_CAMPO}
+          />
+          <p className="mt-1 text-xs text-slate-600">
+            Se normaliza a mayúsculas, sin tildes/diéresis y con Ñ→N. Solo A–Z y espacio, hasta{' '}
+            {String(MAX_LONGITUD_NOMBRE_BANCARIO_PATAGONIA)} posiciones. No se trunca. Vaciar el
+            campo borra el dato.
+          </p>
+          <div className="mt-2 flex flex-wrap gap-2">
+            <Boton variante="primario" type="submit" data-testid="guardar-PAT_NOMBRE_BANCARIO">
+              Guardar
+            </Boton>
+            <Boton
+              data-testid="cancelar-PAT_NOMBRE_BANCARIO"
+              onClick={() => {
+                setEditando(false);
+              }}
+            >
+              Cancelar
+            </Boton>
+          </div>
+        </form>
+      )}
+      {estado !== null && estado.campo === 'PAT_NOMBRE_BANCARIO' && (
+        <p
+          role={estado.ok ? 'status' : 'alert'}
+          aria-live="polite"
+          className={`mt-2 rounded-md px-2 py-1.5 text-sm ${estado.ok ? 'bg-emerald-50 text-emerald-800' : 'bg-red-50 text-red-800'}`}
+          data-testid={estado.ok ? 'aviso-edicion' : 'error-edicion-PAT_NOMBRE_BANCARIO'}
+        >
+          {estado.mensaje}
+        </p>
+      )}
+    </div>
+  );
+}
+
+export function EditorMaestro({ registro, apellido, nombre, guardar, estado }: Props) {
   const patagonia: readonly CampoBancario[] = CAMPOS_BANCARIOS.filter((campo) => campo !== 'CBU');
   return (
     <section
@@ -225,6 +398,13 @@ export function EditorMaestro({ registro, guardar, estado }: Props) {
                 estado={estado}
               />
             ))}
+            <CampoNombreBancario
+              registro={registro}
+              apellido={apellido}
+              nombre={nombre}
+              guardar={guardar}
+              estado={estado}
+            />
           </dl>
         </div>
       </div>

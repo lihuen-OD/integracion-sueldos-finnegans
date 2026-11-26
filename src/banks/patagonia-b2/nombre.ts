@@ -5,6 +5,7 @@
 // hay orden, separador, recorte, colapso ni truncamiento por default: la decisión es un
 // parámetro obligatorio.
 import type { Result } from '../../shared/result';
+import { normalizarNombreBancario } from '../../shared/normalizacionNombre';
 import {
   longitudCampoPatagonia,
   validarNombrePatagonia,
@@ -43,8 +44,23 @@ export function normalizarComponenteNombre(texto: string): {
   readonly valor: string;
   readonly transformado: boolean;
 } {
-  const valor = texto.normalize('NFD').replace(/\p{M}/gu, '').toUpperCase();
-  return { valor, transformado: valor !== texto };
+  return normalizarNombreBancario(texto);
+}
+
+/**
+ * Normaliza y valida un nombre bancario alternativo completo (campo opcional
+ * `PAT_NOMBRE_BANCARIO` del maestro). Aplica las mismas transformaciones aprobadas que
+ * `construirNombrePatagonia` y, además, recorta extremos y colapsa espacios internos,
+ * porque el operador escribe el nombre completo en una sola celda. No trunca: más de 20
+ * posiciones es error. Devuelve el valor normalizado que iría al campo R2 (35–54).
+ */
+export function normalizarNombreBancarioPatagonia(
+  texto: string,
+): Result<string, ErrorNombrePatagonia> {
+  const normalizado = normalizarNombreBancario(texto)
+    .valor.replace(/^ +| +$/g, '')
+    .replace(/ {2,}/g, ' ');
+  return validarNombrePatagonia(normalizado);
 }
 
 function decisionValida(decision: unknown): decision is DecisionNombrePatagonia {
@@ -59,6 +75,32 @@ function decisionValida(decision: unknown): decision is DecisionNombrePatagonia 
     typeof valor['colapsarEspaciosInternos'] === 'boolean' &&
     (valor['truncamiento'] === 'RECHAZAR' || valor['truncamiento'] === 'TRUNCAR_A_20')
   );
+}
+
+/**
+ * Compone y normaliza el nombre según la decisión, SIN validar alfabeto ni longitud. Sirve
+ * para mostrar o medir el valor normalizado aunque supere 20; nunca autoriza bytes. El
+ * llamador debe validar con `construirNombrePatagonia` o `validarNombrePatagonia`.
+ */
+export function componerNombrePatagonia(
+  apellido: string,
+  nombre: string,
+  decision: DecisionNombrePatagonia,
+): string {
+  const apellidoNormalizado = normalizarComponenteNombre(apellido).valor;
+  const nombreNormalizado = normalizarComponenteNombre(nombre).valor;
+  const partes =
+    decision.orden === 'APELLIDO_NOMBRE'
+      ? [apellidoNormalizado, nombreNormalizado]
+      : [nombreNormalizado, apellidoNormalizado];
+  let generado = partes.join(decision.separador);
+  if (decision.recortarExtremos) {
+    generado = generado.replace(/^ +| +$/g, '');
+  }
+  if (decision.colapsarEspaciosInternos) {
+    generado = generado.replace(/ {2,}/g, ' ');
+  }
+  return generado;
 }
 
 /**
@@ -84,19 +126,7 @@ export function construirNombrePatagonia(
     return { ok: false, error: 'DECISION_INVALIDA' };
   }
 
-  const apellidoNormalizado = normalizarComponenteNombre(apellido).valor;
-  const nombreNormalizado = normalizarComponenteNombre(nombre).valor;
-  const partes =
-    decision.orden === 'APELLIDO_NOMBRE'
-      ? [apellidoNormalizado, nombreNormalizado]
-      : [nombreNormalizado, apellidoNormalizado];
-  let generado = partes.join(decision.separador);
-  if (decision.recortarExtremos) {
-    generado = generado.replace(/^ +| +$/g, '');
-  }
-  if (decision.colapsarEspaciosInternos) {
-    generado = generado.replace(/ {2,}/g, ' ');
-  }
+  let generado = componerNombrePatagonia(apellido, nombre, decision);
 
   if (generado === '') {
     return { ok: false, error: 'NOMBRE_VACIO' };

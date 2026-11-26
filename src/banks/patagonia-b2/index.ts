@@ -83,8 +83,10 @@ export type {
 
 export {
   MAX_LONGITUD_NOMBRE_PATAGONIA,
+  componerNombrePatagonia,
   construirNombrePatagonia,
   normalizarComponenteNombre,
+  normalizarNombreBancarioPatagonia,
 } from './nombre';
 export type {
   DecisionNombrePatagonia,

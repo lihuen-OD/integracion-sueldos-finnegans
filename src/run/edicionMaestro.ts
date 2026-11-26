@@ -8,8 +8,15 @@ import type { CampoEditableMaestro, MasterRecord } from '../domain/maestro';
 import { actualizarCampoBancario } from '../domain/maestro';
 import type { EstadoCorrida } from './corrida';
 import { conRevisionMaestro } from './corrida';
+import { actualizarNombreBancarioPatagonia } from './nombreBancarioPatagonia';
 import { revisionTrasEdicion, type RevisionMaestro } from './revision';
 import type { MotivoCampoInvalido } from '../domain/maestro';
+
+/** Campo opcional F14-C: no es un dato de cuenta, pero se edita con el mismo UPDATE-only. */
+export type CampoEditableNombreBancarioPatagonia = 'PAT_NOMBRE_BANCARIO';
+
+export type CampoEditableMaestroAmpliado =
+  CampoEditableMaestro | CampoEditableNombreBancarioPatagonia;
 
 export type ErrorEdicionMaestro =
   | { readonly caso: 'CORRIDA_SIN_MAESTRO' }
@@ -36,6 +43,33 @@ function indiceDelRegistro(revision: RevisionMaestro, registroActual: MasterReco
   return indice === -1 ? null : indice;
 }
 
+type RegistroEditado =
+  | { readonly ok: true; readonly registro: MasterRecord }
+  | { readonly ok: false; readonly motivo: MotivoCampoInvalido };
+
+function editarCampoBancario(
+  registro: MasterRecord,
+  campo: CampoEditableMaestro,
+  texto: string,
+): RegistroEditado {
+  const resultado = actualizarCampoBancario(registro, campo, texto);
+  if (resultado.ok) {
+    return { ok: true, registro: resultado.registro };
+  }
+  // `actualizarCampoBancario` solo falla con un campo INVALIDO; VACIO/VALIDO son ediciones
+  // válidas. El estrechamiento explícito evita depender de esa garantía en el tipo.
+  return resultado.campo.estado === 'INVALIDO'
+    ? { ok: false, motivo: resultado.campo.motivo }
+    : { ok: false, motivo: 'TIPO_DE_CELDA' };
+}
+
+function editarNombreBancario(registro: MasterRecord, texto: string): RegistroEditado {
+  const resultado = actualizarNombreBancarioPatagonia(registro, texto);
+  return resultado.ok
+    ? { ok: true, registro: resultado.registro }
+    : { ok: false, motivo: resultado.motivo };
+}
+
 /**
  * Aplica una edición sobre la revisión vigente. Con texto igual al actual no hay revisión
  * artificial (SIN_CAMBIOS); con valor inválido no se reemplaza la revisión vigente, se
@@ -46,7 +80,7 @@ function indiceDelRegistro(revision: RevisionMaestro, registroActual: MasterReco
 export function editarMaestro(
   estado: EstadoCorrida,
   registroActual: MasterRecord,
-  campo: CampoEditableMaestro,
+  campo: CampoEditableMaestroAmpliado,
   texto: string,
 ):
   | { readonly ok: true; readonly value: EdicionAplicada }
@@ -63,16 +97,15 @@ export function editarMaestro(
   if (registroVigente === undefined) {
     return { ok: false, error: { caso: 'REGISTRO_AUSENTE' } };
   }
-  const resultado = actualizarCampoBancario(registroVigente, campo, texto);
-  if (!resultado.ok && 'motivo' in resultado.campo) {
-    return { ok: false, error: { caso: 'VALOR_INVALIDO', motivo: resultado.campo.motivo } };
-  }
-  if (!resultado.ok) {
-    // unreachable: solo invalido llega acá con motivo
-    return { ok: false, error: { caso: 'SIN_CAMBIOS' } };
+  const registroEditado =
+    campo === 'PAT_NOMBRE_BANCARIO'
+      ? editarNombreBancario(registroVigente, texto)
+      : editarCampoBancario(registroVigente, campo, texto);
+  if (!registroEditado.ok) {
+    return { ok: false, error: { caso: 'VALOR_INVALIDO', motivo: registroEditado.motivo } };
   }
   const registros = [...revision.registros];
-  registros[indice] = resultado.registro;
+  registros[indice] = registroEditado.registro;
   const nueva = revisionTrasEdicion(revision, registros);
   if (!nueva.ok) {
     return {

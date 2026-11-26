@@ -134,6 +134,7 @@ CUIL.
 | `PAT_NUMERO_DOCUMENTO` | Ídem | Hasta 17 dígitos; **no se deriva del CUIL** | Alta Patagonia | APROBADA |
 | `PAT_PROVINCIA_DOCUMENTO` | Solo con tipo `004` | Anexo II; vacía en los demás casos | Alta Patagonia | APROBADA (valor en TXT cuando no aplica: PAT-4 **I**) |
 | `PAT_CODIGO_DEPENDENCIA` | Ídem | Hasta 15 caracteres alfanuméricos (A–Z, a–z, 0–9) en el editor; el parser conserva el texto tal cual y mantiene la regla histórica de longitud | Tabla de dependencias | APROBADA (PAT-2 confirmada como alfanumérica, PC-02) |
+| `PAT_NOMBRE_BANCARIO` | No | Opcional. Representación alternativa del apellido y nombre para el campo R2 (35–54), solo cuando el nombre de Finnegans supera 20 posiciones. Se normaliza **solo para validar** (mayúsculas, sin tildes/diéresis, Ñ→N, A–Z y espacio, 1–20) y se conserva el texto tal cual. No se trunca, no se usa para cruzar ni conciliar y no es un dato de cuenta. | RRHH | PROVISIONAL (F14-C; PAT-9/P-14 pendiente de homologación) |
 
 Notas:
 
@@ -152,6 +153,15 @@ Notas:
     importados; el editor UPDATE-only aplica además la hipótesis PAT-2
     confirmada: alfanumérico de 1 a 15 caracteres, sin espacios ni signos.
     El relleno a la derecha lo aplica el serializador, no el maestro.
+-   `PAT_NOMBRE_BANCARIO` es opcional y no forma parte de
+    `CAMPOS_BANCARIOS` ni de `CONSUMO_POR_DESTINO`: ningún banco lo
+    consume como dato de cuenta y la conciliación no lo usa para cruzar.
+    Se edita con el mismo UPDATE-only, se conserva en la revisión y se
+    exporta en el maestro. La vista previa Patagonia lo evalúa solo como
+    **representación provisional** cuando el nombre original supera 20
+    posiciones; no reemplaza la corrección de un nombre vacío o con
+    caracteres no admitidos, no habilita la generación y no declara
+    resuelta la homologación PAT-9/P-14.
 
 ### B.2 Otras hojas
 
@@ -212,6 +222,10 @@ infiere ninguna relación entre el documento y el CUIL (D-047, P-28).
 -   Las ediciones en pantalla son **temporales** hasta que el operador
     descargue un maestro nuevo (con fecha/versión en el nombre). No se
     sobrescribe el original ni se simula persistencia.
+-   El maestro exportado incluye `PAT_NOMBRE_BANCARIO` al final cuando la
+    revisión lo tiene. Los maestros v1 anteriores, sin esa columna,
+    siguen siendo válidos: es una columna opcional y `VERSION_CONTRATO`
+    permanece en `1` (F14-C).
 
 ## C. Perfil de empresa (APROBADA, D-022)
 

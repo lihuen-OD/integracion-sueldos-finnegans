@@ -18,7 +18,7 @@ import {
 } from './etiquetas';
 import { Insignia, Metrica } from './componentes';
 import { textoIncidencia } from './proyeccion';
-import type { CampoEditableMaestro } from '../domain/maestro';
+import type { CampoEditableMaestroAmpliado } from '../run/edicionMaestro';
 import { EditorMaestro, type EstadoEdicion } from './EditorMaestro';
 import {
   ETIQUETA_FILTRO,
@@ -269,7 +269,7 @@ interface DetalleProps {
   readonly fila: FilaConciliada;
   readonly cerrar: () => void;
   readonly resolver: Resolver;
-  readonly guardarEdicion: (campo: CampoEditableMaestro, texto: string) => void;
+  readonly guardarEdicion: (campo: CampoEditableMaestroAmpliado, texto: string) => void;
   readonly estadoEdicion: EstadoEdicion | null;
 }
 
@@ -373,7 +373,13 @@ export function DetalleFila({
       </h3>
       <AccionesDetalle fila={fila} resolver={resolver} />
       {fila.registro !== null && (
-        <EditorMaestro registro={fila.registro} guardar={guardarEdicion} estado={estadoEdicion} />
+        <EditorMaestro
+          registro={fila.registro}
+          apellido={fila.linea.apellido}
+          nombre={fila.linea.nombre}
+          guardar={guardarEdicion}
+          estado={estadoEdicion}
+        />
       )}
       <dl
         className="mt-4 grid grid-cols-1 gap-x-6 gap-y-2 rounded-lg bg-slate-50 p-3 text-sm sm:grid-cols-2"

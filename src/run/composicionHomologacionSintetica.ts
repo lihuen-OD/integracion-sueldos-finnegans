@@ -360,6 +360,7 @@ function registroBna(
     cuil: persona.cuil,
     legajo: persona.legajo,
     apellidoNombreRef: `${persona.apellido}, ${persona.nombre}`,
+    patNombreBancario: '',
     cbu: cbuValido(cbu),
     patagonia: {
       tipoCuenta: VACIO,
@@ -385,6 +386,7 @@ function registroPatagonia(
     cuil: persona.cuil,
     legajo: persona.legajo,
     apellidoNombreRef: `${persona.apellido}, ${persona.nombre}`,
+    patNombreBancario: '',
     cbu: VACIO,
     patagonia: {
       tipoCuenta: campoValido<TipoCuentaPatagonia>('2'),

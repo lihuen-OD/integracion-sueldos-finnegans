@@ -58,6 +58,7 @@ const ANCHOS: Readonly<Record<ColumnaMaestro, number>> = {
   PAT_NUMERO_DOCUMENTO: 23,
   PAT_PROVINCIA_DOCUMENTO: 25,
   PAT_CODIGO_DEPENDENCIA: 25,
+  PAT_NOMBRE_BANCARIO: 30,
 };
 
 const LISTAS: Partial<Record<ColumnaMaestro, readonly string[]>> = {
@@ -84,6 +85,7 @@ const INSTRUCCIONES: readonly string[] = [
   'PAT_NUMERO_DOCUMENTO: hasta 17 dígitos, el informado en el alta de la cuenta. No se deriva del CUIL.',
   'PAT_PROVINCIA_DOCUMENTO: solo con tipo de documento 004, código del Anexo II. Vacía en los demás casos.',
   'PAT_CODIGO_DEPENDENCIA: hasta 15 caracteres alfanuméricos, alineados a la izquierda y completados con espacios a la derecha; debe coincidir con el alta bancaria.',
+  'PAT_NOMBRE_BANCARIO: opcional. Representación alternativa del apellido y nombre para el campo 35–54 de Banco Patagonia, solo si el nombre de Finnegans supera 20 posiciones. Se normaliza a mayúsculas sin tildes ni Ñ y no se trunca. Es una decisión de empresa pendiente de homologación PAT-9: no habilita la generación.',
   'Las columnas PAT_* se completan solo para empleados que cobran por Banco Patagonia.',
   'No se copian a este archivo importes, descripciones ni otros datos mensuales.',
 ];
