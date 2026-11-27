@@ -55,7 +55,12 @@ import { PanelTipoLiquidacionPatagonia } from './PanelTipoLiquidacionPatagonia';
 import { PanelIdentificadorHaberesBna } from './PanelIdentificadorHaberesBna';
 import { PanelDescargaHomologacionSintetica } from './PanelDescargaHomologacionSintetica';
 import { PanelVistaPreviaPatagonia } from './PanelVistaPreviaPatagonia';
+import { PanelParametrosEnvioPatagonia } from './PanelParametrosEnvioPatagonia';
 import { vistaPreviaPatagonia } from '../run/vistaPreviaPatagonia';
+import {
+  parametrosEnvioPatagoniaIniciales,
+  type ParametrosEnvioCapturadosPatagonia,
+} from '../run/parametrosEnvioPatagonia';
 import {
   Boton,
   EncabezadoSeccion,
@@ -82,6 +87,11 @@ export function App() {
   // pero no al guardar o importar: así el formulario conserva lo que el operador completó.
   const [versionConfiguracion, setVersionConfiguracion] = useState(0);
   const [pasoActivo, setPasoActivo] = useState('paso-carga');
+  // F14-D.1: parámetros de envío Patagonia capturados por el operador. Solo viven en la
+  // sesión (D-065): no se persisten, no se reenvían y no invalidan la conciliación. La
+  // fecha de presentación arranca como propuesta editable; los demás, vacíos.
+  const [parametrosEnvioPatagonia, setParametrosEnvioPatagonia] =
+    useState<ParametrosEnvioCapturadosPatagonia>(parametrosEnvioPatagoniaIniciales);
   const ticketConciliacion = useRef(0);
   // El feedback de edición es del EMPLEADO del detalle; se descarta al abrir/cerrar detalle,
   // al reemplazar insumos, al cargar el perfil, la demo o al reiniciar la corrida. Nunca
@@ -250,6 +260,7 @@ export function App() {
     setDetalleFila(null);
     setVersionFinnegans((version) => version + 1);
     setVersionConfiguracion((version) => version + 1);
+    setParametrosEnvioPatagonia(parametrosEnvioPatagoniaIniciales());
     limpiarEdicion();
     setPasoActivo('paso-carga');
   }
@@ -866,6 +877,16 @@ export function App() {
               </Insignia>
             }
           />
+
+          {/* F14-D.1: captura de parámetros, siempre visible e independiente de los
+              resultados: vaciarlos no bloquea la consulta y completarlos no declara
+              aptitud, homologación ni descarga. */}
+          <div className="mt-4">
+            <PanelParametrosEnvioPatagonia
+              valor={parametrosEnvioPatagonia}
+              cambiar={setParametrosEnvioPatagonia}
+            />
+          </div>
 
           {resultado === null ? (
             <div className="mt-4">
