@@ -68,6 +68,19 @@ function corridaConNombreLargo() {
   return { filas, registros } satisfies CorridaPatagonia;
 }
 
+function corridaConNombreSinPropuesta() {
+  const random = createRandom(20261116);
+  const base = personas(2, 20261116);
+  const filas = base.map((persona, indice) =>
+    filaFinnegans(persona, {
+      Banco: BANCO_PATAGONIA,
+      ...(indice === 0 ? { Apellido: 'Constantinopla', Nombre: 'Maximiliano' } : {}),
+    }),
+  );
+  const registros = base.map((persona) => registroPatagonia(persona, random));
+  return { filas, registros } satisfies CorridaPatagonia;
+}
+
 async function importarConfiguracion(page: Page) {
   await page.getByLabel('¿Ya tenés una configuración guardada?', { exact: true }).setInputFiles({
     name: 'configuracion_v3_sintetica.json',
@@ -122,6 +135,9 @@ test.describe('F14-A · vista previa técnica Patagonia B.2', () => {
     );
     await expect(panel).toContainText('Asignados');
     await expect(panel).toContainText('Completos');
+    await expect(panel).toContainText('Propuestas');
+    await expect(page.getByTestId('vista-metrica-propuestas')).toHaveText('0');
+    await expect(page.getByTestId('vista-propuestas-nombre')).toHaveCount(0);
     await expect(panel).toContainText('Pendientes');
     await expect(panel).toContainText('Importe total');
     await expect(panel).toContainText('Importe asignado');
@@ -145,7 +161,7 @@ test.describe('F14-A · vista previa técnica Patagonia B.2', () => {
     expect(external(requests)).toEqual([]);
   });
 
-  test('nombre de más de 20: simulación de vacío y decisión pendiente', async ({ page }) => {
+  test('nombre de más de 20: propuesta automática provisional sin truncar', async ({ page }) => {
     const corrida = corridaConNombreLargo();
     await subirCorrida(page, corrida);
     await aplicarTipoLiquidacion(page);
@@ -155,22 +171,60 @@ test.describe('F14-A · vista previa técnica Patagonia B.2', () => {
       'Requiere decisiones',
     );
     await expect(page.getByTestId('vista-datos-invalidos')).toContainText('Sin datos inválidos');
+    await expect(page.getByTestId('vista-decisiones')).toContainText('palabras completas');
+    await expect(page.getByTestId('vista-decisiones')).toContainText('PAT-9/P-14');
+
+    // F14-C.2: la fila larga se abrevia automáticamente, conservando el original.
+    await expect(page.getByTestId('vista-metrica-propuestas')).toHaveText('1');
+    const propuestas = page.getByTestId('vista-propuestas-nombre');
+    await expect(propuestas).toContainText('Propuestas automáticas de abreviación (provisional)');
+    await expect(propuestas).toContainText('No es una regla aprobada');
+    await expect(page.getByTestId('vista-propuesta-original-0')).toHaveText(
+      'Fernández Gómez María de los Ángeles',
+    );
+    await expect(page.getByTestId('vista-propuesta-valor-0')).toContainText('FERNANDEZ MARIA');
+    await expect(page.getByTestId('vista-propuesta-valor-0')).toContainText('15 / 20');
+    await expect(page.getByTestId('vista-propuesta-motivo-0')).toContainText(
+      'No se truncó ninguna palabra',
+    );
+
+    // Con una propuesta segura, la simulación de nombre vacío queda vacía.
+    await expect(page.getByTestId('vista-simulacion-filas')).toHaveText('0');
+    await expect(page.getByTestId('vista-simulacion-nombre-vacio')).toContainText(
+      'No hay filas para simular',
+    );
+    // La incidencia por fila no repite el nombre; el original solo se muestra en la
+    // propuesta, para revisión explícita.
+    await expect(page.getByTestId('vista-incidencias')).not.toContainText('Fernández');
+    await expect(page.getByTestId('vista-incidencias')).not.toContainText('FERNANDEZ MARIA');
+    await expect(
+      page.getByTestId('vista-previa-patagonia').getByRole('button', { name: /descargar/i }),
+    ).toHaveCount(0);
+  });
+
+  test('nombre sin propuesta segura: simulación de vacío y revisión manual', async ({ page }) => {
+    const corrida = corridaConNombreSinPropuesta();
+    await subirCorrida(page, corrida);
+    await aplicarTipoLiquidacion(page);
+    await page.getByTestId('boton-conciliar').click();
+
+    await expect(page.getByTestId('estado-vista-previa-patagonia')).toHaveText(
+      'Requiere decisiones',
+    );
+    await expect(page.getByTestId('vista-propuestas-nombre')).toHaveCount(0);
     await expect(page.getByTestId('vista-decisiones')).toContainText('20 posiciones');
     await expect(page.getByTestId('vista-decisiones')).toContainText('No se trunca');
     await expect(page.getByTestId('vista-incidencias')).toContainText(
       'Apellido y nombre supera las 20 posiciones de Patagonia',
     );
-    // F14-C.1: simulación automática con el campo R2 vacío, marcada como hipótesis.
     const simulacion = page.getByTestId('vista-simulacion-nombre-vacio');
     await expect(simulacion).toContainText('Simulación: «Apellido y Nombre» vacío (hipótesis)');
-    await expect(simulacion).toContainText('No es una regla productiva');
     await expect(page.getByTestId('vista-simulacion-filas')).toHaveText('1');
     await expect(simulacion).toContainText('20 espacios en blanco');
     const campoSimulado = await page.getByTestId('vista-simulacion-campo').textContent();
     expect(campoSimulado).toBe(' '.repeat(20));
-    await expect(simulacion).toContainText('PAT-9 sigue INTERPRETACION_PENDIENTE');
-    await expect(simulacion).not.toContainText('Fernández');
-    await expect(simulacion).not.toContainText('María');
+    await expect(simulacion).not.toContainText('Constantinopla');
+    await expect(simulacion).not.toContainText('Maximiliano');
     await expect(
       page.getByTestId('vista-previa-patagonia').getByRole('button', { name: /descargar/i }),
     ).toHaveCount(0);
@@ -186,10 +240,13 @@ test.describe('F14-A · vista previa técnica Patagonia B.2', () => {
     await expect(page.getByTestId('estado-vista-previa-patagonia')).toHaveText(
       'Requiere decisiones',
     );
-    // Antes de cargar la alternativa, la fila larga se simula con el campo vacío.
-    await expect(page.getByTestId('vista-simulacion-filas')).toHaveText('1');
+    // Antes de cargar la alternativa, la fila larga tiene una propuesta automática
+    // provisional y no se simula el campo vacío.
+    await expect(page.getByTestId('vista-metrica-propuestas')).toHaveText('1');
+    await expect(page.getByTestId('vista-propuesta-valor-0')).toContainText('FERNANDEZ MARIA');
+    await expect(page.getByTestId('vista-simulacion-filas')).toHaveText('0');
     await expect(page.getByTestId('vista-simulacion-nombre-vacio')).toContainText(
-      '20 espacios en blanco',
+      'No hay filas para simular',
     );
 
     // El detalle muestra el nombre original de Finnegans, su longitud normalizada, el
@@ -210,7 +267,9 @@ test.describe('F14-A · vista previa técnica Patagonia B.2', () => {
     await expect(page.getByTestId('estado-vista-previa-patagonia')).toHaveText(
       'Requiere decisiones',
     );
-    // La alternativa válida reemplaza la simulación automática.
+    // La alternativa válida reemplaza la propuesta automática y la simulación.
+    await expect(page.getByTestId('vista-metrica-propuestas')).toHaveText('0');
+    await expect(page.getByTestId('vista-propuestas-nombre')).toHaveCount(0);
     await expect(page.getByTestId('vista-simulacion-filas')).toHaveText('0');
     await expect(page.getByTestId('vista-simulacion-nombre-vacio')).toContainText(
       'No hay filas para simular',

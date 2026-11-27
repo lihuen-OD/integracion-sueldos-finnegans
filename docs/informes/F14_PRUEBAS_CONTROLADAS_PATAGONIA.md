@@ -1,13 +1,14 @@
 # F14 — Preparación de pruebas reales controladas de Banco Patagonia B.2
 
 **Fecha:** 13-11-2026 (informe original); **actualizado 16-11-2026 con F14-A, 24-11-2026
-con F14-B, F14-C y F14-C.1**.
+con F14-B, F14-C y F14-C.1, 26-11-2026 con F14-C.2**.
 **Rama:** `f14-pruebas-controladas-patagonia`.
 **Base:** `main` @ `221f8d476725177e26bbbd5bd87764819954d827`.
 **Alcance:** análisis, verificación de código y documentación (13-11-2026) más la
 implementación de la vista previa técnica de solo lectura F14-A (16-11-2026), el
-diagnóstico de nombres F14-B, el nombre bancario alternativo opcional F14-C y la
-simulación de nombre vacío F14-C.1 (24-11-2026). **No** se generó ningún TXT, **no** se usaron datos reales, **no** se
+diagnóstico de nombres F14-B, el nombre bancario alternativo opcional F14-C, la
+simulación de nombre vacío F14-C.1 y la propuesta automática de abreviación F14-C.2
+(26-11-2026). **No** se generó ningún TXT, **no** se usaron datos reales, **no** se
 abrió la compuerta productiva, **no** se hizo commit, push, PR ni merge.
 
 > Este informe **no homologa** Banco Patagonia, **no autoriza producción** y **no**
@@ -1006,6 +1007,67 @@ espacios y sin descarga, y al cargar un nombre alternativo la simulación queda 
 
 ---
 
+### 10.9 Propuesta automática de abreviación de «Apellido y Nombre» (F14-C.2, 26-11-2026)
+
+**Objetivo.** Evitar que el operador edite a mano, todos los meses, los nombres que
+superan las 20 posiciones del R2 35–54, sin truncar ni inventar reglas bancarias.
+
+**Algoritmo (`proponerNombrePatagonia`, `src/run/propuestaNombrePatagonia.ts`).**
+Función pura, sin I/O, sin IA y sin estado. Toma `apellido` y `nombre` estructurados
+de Finnegans; normaliza con PAT-9/P-14 (mayúsculas, sin tildes/diéresis, `Ñ→N`,
+extremos recortados, espacios colapsados); si el normalizado entra en 20, devuelve
+`COMPLETO`. Si no entra, separa por espacios y prueba, en orden fijo:
+
+1. apellido completo + la mayor cantidad de nombres iniciales que entren;
+2. la mayor cantidad de apellidos iniciales + todos los nombres;
+3. apellidos y nombres iniciales.
+
+Se descartan conectores finales (`DE`, `DEL`, `LA`, `LOS`, `Y`, …) para no dejar
+abreviaciones colgando. La primera combinación que entra en 20 y solo usa `A–Z` y
+espacio es la propuesta. Nunca corta una palabra, nunca agrega puntos o guiones, no
+usa iniciales, no exige unicidad y siempre conserva al menos un componente del
+apellido y uno del nombre. Si no hay combinación segura, devuelve `SIN_PROPUESTA` y
+la fila sigue pendiente de revisión manual.
+
+**Ejemplos (datos sintéticos):**
+
+| Original (normalizado) | Longitud | Propuesta | Motivo |
+|---|---|---|---|
+| `FERNANDEZ GOMEZ MARIA DE LOS ANGELES` | 36 | `FERNANDEZ MARIA` | primer apellido y primer nombre |
+| `SOSA VILLALBA ANA MARIA DE LOS ANGELES` | 37 | `SOSA VILLALBA ANA` | apellido completo y primeros nombres |
+| `RODRIGUEZ PAREDES JUAN BAUTISTA` | 30 | `RODRIGUEZ JUAN` | primer apellido y primer nombre |
+| `FERNANDEZ GOMEZ PEREZ ANA` | 25 | `FERNANDEZ GOMEZ ANA` | parte del apellido y todos los nombres |
+| `CONSTANTINOPLA MAXIMILIANO` | 26 | — (`SIN_PROPUESTA`) | no hay combinación segura |
+
+**Integración en la vista previa.** `vistaPreviaPatagonia` calcula la propuesta al
+clasificar una longitud excedida **sin** `PAT_NOMBRE_BANCARIO` válido. La fila se
+clasifica como provisional (`propuestas`, `importePropuesta`), con decisión
+`NOMBRE_PATAGONIA_PROPUESTA_PENDIENTE` e incidencia
+`NOMBRE_PATAGONIA_PROPUESTA_PROVISIONAL`; el panel muestra original, normalizado,
+propuesta y motivo. Un `PAT_NOMBRE_BANCARIO` válido tiene prioridad y nunca se
+sobrescribe. Un alternativo inválido sigue siendo una corrección y no se reemplaza
+por una propuesta. Las filas con propuesta no entran en la simulación de campo vacío
+F14-C.1, que queda reservada a las filas sin propuesta segura. Nada de esto se escribe
+en el maestro, se serializa ni habilita la generación o la descarga.
+
+**Pruebas.** 15 unitarias de la función pura (<20, exactamente 20, >20, apellido
+compuesto, varios nombres, nombres muy largos, acentos/diéresis/Ñ, palabras
+completas, conectores, sin combinación segura, caracteres no admitidos, vacío,
+determinismo y límites). Unitarias de la vista: propuesta provisional, sin propuesta
+segura, prioridad del alternativo manual, alternativo inválido, empleados distintos
+con la misma propuesta, conservación de CUIL/legajo/cuenta/importe, Banco Nación
+intacto y compuertas en `false`. E2E: propuesta visible con original y valor, sin
+descarga; nombre sin propuesta segura con simulación de vacío; el alternativo manual
+reemplaza la propuesta.
+
+**Casos que requieren intervención manual.** Nombres con un único apellido y un único
+nombre demasiado largos, caracteres no admitidos (apóstrofes, guiones, dígitos),
+nombres vacíos y cualquier abreviación que el operador o el banco no consideren
+aceptable. PAT-9/P-14 sigue `I`: la aceptación bancaria de abreviaciones no está
+homologada.
+
+---
+
 ## Anexo A — Conteo de registros esperados
 
 La estructura de la spec es `0 (1 2+)+`:
@@ -1087,6 +1149,11 @@ el salto final no están confirmados.
   `simulacionNombreVacio` (refs, filas, importe y 20 espacios) y
   `src/ui/PanelVistaPreviaPatagonia.tsx` el bloque de simulación con su evidencia. No se
   toca la spec, el serializador, la política productiva, `src/banks/**` ni Banco Nación.
+- **Propuesta F14-C.2 (26-11-2026):** `src/run/propuestaNombrePatagonia.ts` contiene la
+  función pura de abreviación; `vistaPreviaPatagonia.ts` agrega `propuestasNombre` y las
+  métricas `propuestas`/`importePropuesta`; el panel muestra el bloque de propuestas. No
+  se toca la spec, el serializador, la política productiva, `src/banks/**` ni Banco
+  Nación.
 - **Editor del maestro:** `PAT_CODIGO_DEPENDENCIA` pasó a `CAMPOS_EDITABLES_MAESTRO`
   con validación alfanumérica 1–15 en `src/domain/maestro.ts`.
 - **Etiquetas:** «Concepto de pago» se reemplazó por «Tipo de liquidación (R2)» en
@@ -1098,7 +1165,7 @@ el salto final no están confirmados.
 - **TXT:** ninguno; no se generó ni se descargó ningún archivo real.
 - **Git:** no se hizo commit, push, PR ni merge. `main` no se modificó.
 - **Documentación:** este informe, `docs/03` §B.1 y §B.4, `docs/04` §3.4.1 y §6.2, y
-  `docs/07` (D-066, D-096, D-097 y D-098).
+  `docs/07` (D-066, D-096, D-097, D-098 y D-099).
 
 La compuerta `produccionPatagoniaHabilitada()` sigue devolviendo `false` y la aplicación
 sigue **NO apta para pagos reales**.

@@ -164,13 +164,23 @@ Notas:
     resuelta la homologación PAT-9/P-14.
 -   La vista previa Patagonia **simula automáticamente** el campo R2
     35–54 vacío (20 espacios ASCII) para los nombres que superan 20
-    posiciones y no tienen un nombre alternativo válido. Es una **hipótesis**: la notación
+    posiciones y no tienen un nombre alternativo válido **ni una
+    propuesta automática segura**. Es una **hipótesis**: la notación
     escrita del banco respalda la representación de un campo
     alfanumérico opcional no informado con espacios, pero la
     obligatoriedad del campo en B.2 sigue `I` (PAT-9) y no hay
     homologación. La simulación no cambia el estado, no reemplaza la
     decisión pendiente, no trunca ni abrevia el nombre original y no
     habilita la generación ni la descarga (F14-C.1, docs/04 §3.4.1).
+-   La vista previa Patagonia **propone automáticamente** una abreviación
+    con palabras completas cuando el nombre supera 20 posiciones y no
+    hay un `PAT_NOMBRE_BANCARIO` válido. La propuesta es **provisional**:
+    respeta `APELLIDO NOMBRE`, no trunca ni corta palabras, no agrega
+    puntos/guiones, no usa IA y no exige unicidad; si no hay una
+    combinación segura, la fila sigue pendiente. Se muestra con el
+    original y el motivo, no se escribe en el maestro ni reemplaza el
+    alternativo manual, y no habilita generación ni descarga (F14-C.2,
+    docs/04 §3.4.2).
 
 ### B.2 Otras hojas
 

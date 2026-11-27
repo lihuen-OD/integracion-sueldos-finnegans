@@ -334,6 +334,43 @@ generación y no modifica el serializador ni la política productiva. Si el banc
 confirma la obligatoriedad/opcionalidad, habilitarla es un cambio acotado y
 testeado en la capa productiva.
 
+#### 3.4.2 F14-C.2 — Propuesta automática de abreviación (26-11-2026)
+
+Para los nombres que superan 20 posiciones, la vista previa busca una abreviación
+determinista con **palabras completas**. Es una **simulación interna**: no afirma
+que Banco Patagonia acepte abreviaciones ni cambia PAT-9/P-14.
+
+**Reglas del algoritmo** (`proponerNombrePatagonia`, puro y determinista):
+1. Toma `apellido` y `nombre` estructurados de Finnegans y los normaliza con
+   PAT-9/P-14 (mayúsculas, sin tildes/diéresis, `Ñ→N`, extremos recortados,
+   espacios internos colapsados).
+2. Respeta `APELLIDO NOMBRE` y no separa palabras por la mitad: cada componente
+   es una palabra completa separada por espacios.
+3. Si el normalizado entra en 20, se usa completo y no hay propuesta.
+4. Si no entra, prueba en orden fijo:
+   a. apellido completo + la mayor cantidad de nombres iniciales que entren;
+   b. la mayor cantidad de apellidos iniciales + todos los nombres;
+   c. apellidos y nombres iniciales.
+   Se descartan conectores finales (`DE`, `LA`, `LOS`, …) para no dejar
+   abreviaciones colgando.
+5. La primera combinación que entra en 20 y solo usa `A–Z`/espacio es la
+   propuesta. Nunca trunca, nunca agrega puntos o guiones, no usa iniciales y no
+   usa IA.
+6. Una propuesta conserva al menos un componente del apellido y uno del nombre.
+   Si no hay combinación segura, la fila sigue pendiente de revisión manual.
+7. No se exige unicidad: dos empleados distintos pueden recibir la misma
+   propuesta; la identidad queda en la fila conciliada y su `SourceRef`.
+
+**Integración:** la propuesta se calcula al obtener la vista previa y se clasifica
+como **provisional** (`propuestas`, `importePropuesta`, decisión
+`NOMBRE_PATAGONIA_PROPUESTA_PENDIENTE`, incidencia
+`NOMBRE_PATAGONIA_PROPUESTA_PROVISIONAL`). Se muestra el original, el normalizado,
+la propuesta y el motivo. No se escribe en el maestro, no reemplaza un
+`PAT_NOMBRE_BANCARIO` válido y no habilita generación ni descarga. La simulación
+F14-C.1 del campo vacío se mantiene separada y solo cubre filas sin propuesta
+segura.
+
+
 ### 3.5 CP-F7-C1 — Consolidación de evidencia y propuesta contractual
 
 Esta sección consolida las respuestas escritas de Banco Patagonia y el diseño
@@ -376,7 +413,7 @@ Reglas de precedencia:
 | **PAT-6** | Número de EMPRESA y convenio | **RC** + **DC** + **TM** (valor `2614`) + **DE** (convenio real) + **PH** | RC: “Número de Empresa y convenio son lo mismo, el dato es obligatorio para cualquiera de los formatos de envío…”. DC: R0 campos 4/14, R1 campo 11 y R2 campo 17 llevan el mismo valor | **`C`** (equivalencia) + **dato del perfil** (valor real): un único identificador, obligatorio, tomado del perfil | `2614` es el valor del modelo; `2416` aparece en el texto de la consulta. **Ninguno se fija como valor productivo**: falta la configuración real de la empresa |
 | **PAT-7** | Anexo III, tipo de liquidación | **RC** (no responde) + **DR** + **PH** | RC: “Informar tipo de documento 001” se refiere al campo 10, no al campo 15. DR: R2 campo 15 remite al Anexo III; `006`/`007` solo en DR, `005` Becas solo en XL | **`I`** (sin cambio contractual). C1 adopta PAT-DR solo como catálogo técnico provisional: `001/002/003/004/006/007/009`; excluye `005` | Ningún código está confirmado específicamente para este campo ni homologado. P-09 no está implementada; P-10 tiene selección explícita B1/B2, sin extracción automática. La adopción provisional no abre producción |
 | **PAT-8** | Anexo I, tipo de documento | **RC** (`001`) + **DR** (catálogo) + **PH** | RC: “Informar tipo de documento 001”. DR: Anexo I incluye `004` CÉDULA DE IDENTIDAD (SOLO PARA EXTRANJEROS); PAT-XL lo omite | **`C` limitado a `001`** + **`I` residual para `004`/extranjero** | La respuesta solo confirma `001`. `004` no se habilita hasta confirmación; el generador debe rechazarlo, no adivinarlo |
-| **PAT-9** | Apellido y Nombre, campo 7 | **RC** (alfabeto) + **DC/TM** (contradicción) + **DE** (P-14) + **PH** | RC: “el sistema solo admite datos con letras y números del teclado qwerty en inglés, ningún carácter especia [sic], es decir, sin Ñ, sin acentos, ni comas, puntos, guiones, cejillas, diéresis, apostrofes, etc.”. DC: campo verde/obligatorio. TM: `aaaaaaaaaaaaaaaaaaaa` (minúscula = opcional) | **`C`** solo para el alfabeto; **`I`** para obligatoriedad; **decisión interna** para composición, orden, separador y truncado (P-14). F14-C.1 (24-11-2026) documenta que la **representación** de 35–54 con 20 espacios está respaldada por la notación escrita del banco (`a` no informado = espacios), pero **no** la obligatoriedad: se usa solo como **simulación** no productiva en la vista previa | DRPS verde vs modelo `a`: contradicción de obligatoriedad no resuelta. **Decisión interna aprobada el 2026-11-04** (CP-F7-C2.4-A2.6): `APELLIDO NOMBRE`, un espacio, extremos recortados, espacios internos colapsados, mayúsculas sin tildes/diéresis, `Ñ`→`N`, sin truncamiento y rechazo de vacío, caracteres no admitidos o más de 20. F14-C.1 **no cambia** el estado: no hay regla productiva de campo vacío, no se trunca ni se abrevia y la simulación no habilita generación. El contrato sigue pendiente de homologación bancaria |
+| **PAT-9** | Apellido y Nombre, campo 7 | **RC** (alfabeto) + **DC/TM** (contradicción) + **DE** (P-14) + **PH** | RC: “el sistema solo admite datos con letras y números del teclado qwerty en inglés, ningún carácter especia [sic], es decir, sin Ñ, sin acentos, ni comas, puntos, guiones, cejillas, diéresis, apostrofes, etc.”. DC: campo verde/obligatorio. TM: `aaaaaaaaaaaaaaaaaaaa` (minúscula = opcional) | **`C`** solo para el alfabeto; **`I`** para obligatoriedad; **decisión interna** para composición, orden, separador y truncado (P-14). F14-C.1 (24-11-2026) documenta que la **representación** de 35–54 con 20 espacios está respaldada por la notación escrita del banco (`a` no informado = espacios), pero **no** la obligatoriedad: se usa solo como **simulación** no productiva en la vista previa | DRPS verde vs modelo `a`: contradicción de obligatoriedad no resuelta. **Decisión interna aprobada el 2026-11-04** (CP-F7-C2.4-A2.6): `APELLIDO NOMBRE`, un espacio, extremos recortados, espacios internos colapsados, mayúsculas sin tildes/diéresis, `Ñ`→`N`, sin truncamiento y rechazo de vacío, caracteres no admitidos o más de 20. F14-C.1 **no cambia** el estado: no hay regla productiva de campo vacío, no se trunca ni se abrevia y la simulación no habilita generación. F14-C.2 agrega una **propuesta automática de abreviación con palabras completas**, también provisional y sin valor contractual: no se aplica al maestro, no reemplaza el alternativo manual y no convierte la aceptación bancaria en homologada. El contrato sigue pendiente de homologación bancaria |
 | **PAT-10** | Nombre del archivo | **RC** + **DR** + **PH** | RC: “debe ser un archivo .txt, el nombre del archivo deb ser ACREXXXX, (donde XXXX, debe ser reemplazado por el número de convenio de la empresa)… admite el envío al banco a través de la web sin requerir encriptamiento”. DR: R0/R1 “archivo ACREXXXX.TXT” | **`C`**: `.txt`, nombre `ACREXXXX`, `XXXX` = número de convenio | No responde encoding, CRLF/LF ni salto final. La convención `BP_AAMMDD_HHMMSS` queda como antecedente, no como nombre vigente para archivo por diseño |
 | **PAT-11** | Variante de detalle / modalidad | **RC** + **DR** + **TM** + **PH** | RC: “El convenio de la empresa no tiene restricciones en cuanto a la modalidad para acreditar los sueldos, podrá hacerlo por archivo (ya sea generado por diseño de registro o por el aplicativo)…”. DR: B.2 “detalle de acreditación con cuenta confirmada”. TM: el modelo sigue el layout B.2 | **`C*`**: B.2 es admisible para el convenio; cierra P-03 con aprobación humana | No identifica el número de convenio ni prueba que el alta esté hecha. No autoriza por sí solo a generar ni enviar |
 | **PAT-12** | Caracteres del concepto, campo 4 | **RC** (alfabeto) + **DC** (campo) + **DR** (contradicción) + **PH** | RC: mismo alfabeto qwerty, “sin Ñ, sin acentos, ni comas, puntos, guiones, cejillas, diéresis, apostrofes, etc.”. DC: campo `A`, 7–16. DR: ejemplo `HAB.05/00`, que contiene `.` y `/` | **`C`** solo para el alfabeto; **`I`** para texto libre vs catálogo | El ejemplo del DR contradice el alfabeto confirmado. No se decide el catálogo por el ejemplo ni por el modelo |
