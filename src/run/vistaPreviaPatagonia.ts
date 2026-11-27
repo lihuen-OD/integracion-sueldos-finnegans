@@ -12,7 +12,7 @@
 // Por eso el resultado nunca se rotula «APTO_TECNICAMENTE»: con parámetros de envío sin
 // evaluar, el máximo estado alcanzable es DATOS_COMPLETOS. La compuerta productiva
 // (`produccionPatagoniaHabilitada`) no se consulta ni se modifica.
-import type { CampoBancario } from '../domain/maestro';
+import type { CampoBancario, MasterRecord } from '../domain/maestro';
 import type { CodigoIncidencia, SourceRef } from '../domain/incidencias';
 import { DESCRIPCION_CODIGO, claveRef } from '../domain/incidencias';
 import type { Centavos } from '../domain/money';
@@ -35,9 +35,11 @@ import {
   type AptitudPatagonia,
   type ConfiguracionTecnicaPatagonia,
   type ErrorConstruccionNombrePatagonia,
+  type ErrorNombrePatagonia,
   type PatagoniaIssueId,
   type PagoPatagonia,
 } from '../banks/patagonia-b2';
+import { evaluarNombreBancarioPatagonia } from './nombreBancarioPatagonia';
 import {
   coberturaPagosPatagonia,
   pagosPatagoniaDesdeConciliacion,
@@ -91,22 +93,50 @@ export type MotivoVistaPreviaPatagonia =
 
 export interface MetricasVistaPreviaPatagonia {
   readonly asignados: number;
+  /** Filas cuyo nombre original de Finnegans ya es representable (sin alternativa). */
   readonly completos: number;
+  /** Filas representables SOLO por un nombre alternativo válido, aún provisional. */
+  readonly provisionales: number;
   readonly pendientes: number;
   readonly importeTotal: Centavos | null;
   readonly importeAsignado: Centavos | null;
   readonly importeRepresentado: Centavos | null;
+  /** Importe representado solo por nombre alternativo válido (provisional). */
+  readonly importeProvisional: Centavos | null;
   readonly importePendiente: Centavos | null;
+}
+
+/**
+ * Simulación NO productiva de F14-C.1: cómo quedarían las filas cuyo nombre original supera
+ * 20 posiciones si el campo R2 35–54 se informara vacío (20 espacios ASCII). La
+ * representación de un campo `a` no informado con espacios está respaldada por la respuesta
+ * escrita del banco (PAT-RESP 2) y por el modelo TXT; la OBLIGATORIEDAD del campo en B.2
+ * sigue sin confirmar (PAT-9) y no hay homologación. Por eso es una hipótesis: no cambia el
+ * estado, no reemplaza decisiones pendientes y no habilita la generación.
+ */
+export interface SimulacionNombreVacioPatagonia {
+  /** Filas que se simulan con el campo vacío, por `SourceRef` (sin datos personales). */
+  readonly refs: readonly SourceRef[];
+  readonly filas: number;
+  readonly importe: Centavos;
+  /** Contenido exacto que se usaría en 35–54: 20 espacios ASCII. */
+  readonly campoVacio: string;
+  readonly detalle: string;
+  readonly evidencia: string;
 }
 
 /**
  * Motivo visible de una fila. `NOMBRE_PATAGONIA_NO_REPRESENTABLE` no es un motivo de
  * cobertura: la fila sí se convirtió en pago, pero su apellido y nombre no puede
  * representarse con PAT-9/P-14. Se mantiene separado para no confundirlo con un dato
- * bancario faltante o inválido del maestro.
+ * bancario faltante o inválido del maestro. `NOMBRE_PATAGONIA_ALTERNATIVO_PROVISIONAL`
+ * indica una fila que solo se representa con el nombre alternativo del maestro: sigue
+ * pendiente de homologación y no habilita la generación.
  */
 export type MotivoIncidenciaVistaPreviaPatagonia =
-  MotivoNoConvertiblePatagonia | 'NOMBRE_PATAGONIA_NO_REPRESENTABLE';
+  | MotivoNoConvertiblePatagonia
+  | 'NOMBRE_PATAGONIA_NO_REPRESENTABLE'
+  | 'NOMBRE_PATAGONIA_ALTERNATIVO_PROVISIONAL';
 
 /** Incidencia de una fila asignada, sin valores observados ni datos personales. */
 export interface IncidenciaVistaPreviaPatagonia {
@@ -115,7 +145,10 @@ export interface IncidenciaVistaPreviaPatagonia {
   readonly campo?: CampoBancario;
   readonly incidenciaId?: string;
   readonly codigo:
-    CodigoIncidencia | MotivoNoConvertiblePatagonia | ErrorConstruccionNombrePatagonia;
+    | CodigoIncidencia
+    | MotivoNoConvertiblePatagonia
+    | ErrorConstruccionNombrePatagonia
+    | 'NOMBRE_PATAGONIA_ALTERNATIVO_PROVISIONAL';
 }
 
 export interface CampoACorregirPatagonia {
@@ -128,6 +161,7 @@ export type CodigoProblemaDatoPatagonia =
   | CodigoIncidencia
   | MotivoNoConvertiblePatagonia
   | 'NOMBRE_PATAGONIA_INVALIDO'
+  | 'NOMBRE_PATAGONIA_ALTERNATIVO_INVALIDO'
   | 'LOTEO_PATAGONIA_SIN_RESOLUCION';
 
 export interface ProblemaDatoPatagonia {
@@ -141,7 +175,8 @@ export interface DecisionPendientePatagonia {
   readonly codigo:
     | 'TIPO_LIQUIDACION_SIN_SELECCION'
     | 'INCIDENCIA_RESOLUBLE'
-    | 'NOMBRE_PATAGONIA_SIN_REPRESENTACION';
+    | 'NOMBRE_PATAGONIA_SIN_REPRESENTACION'
+    | 'NOMBRE_PATAGONIA_ALTERNATIVO_PENDIENTE';
   readonly detalle: string;
   readonly refs: readonly SourceRef[];
 }
@@ -179,6 +214,8 @@ export interface VistaPreviaPatagonia {
   readonly motivos: readonly MotivoVistaPreviaPatagonia[];
   readonly perfilVersion: '1' | '2' | '3' | null;
   readonly metricas: MetricasVistaPreviaPatagonia;
+  /** Hipótesis de representación con campo vacío; nunca se aplica a la generación. */
+  readonly simulacionNombreVacio: SimulacionNombreVacioPatagonia;
   readonly incidencias: readonly IncidenciaVistaPreviaPatagonia[];
   readonly camposACorregir: readonly CampoACorregirPatagonia[];
   readonly problemas: ClasificacionProblemasPatagonia;
@@ -221,10 +258,12 @@ function metricasVacias(importeTotal: Centavos | null = null): MetricasVistaPrev
   return {
     asignados: 0,
     completos: 0,
+    provisionales: 0,
     pendientes: 0,
     importeTotal,
     importeAsignado: null,
     importeRepresentado: null,
+    importeProvisional: null,
     importePendiente: null,
   };
 }
@@ -234,24 +273,63 @@ function metricasDe(
   cobertura: CoberturaPagosPatagonia,
   pagos: readonly PagoPatagonia[],
   refsNombreNoRepresentable: ReadonlySet<string>,
+  refsAlternativaProvisional: ReadonlySet<string>,
 ): MetricasVistaPreviaPatagonia {
   // Un pago convertido no es representable si su nombre no satisface PAT-9/P-14. La
   // cobertura sigue midiendo la conversión de conciliación; estas métricas miden, además,
-  // cuánto de esa cobertura llegaría al campo 35–54 sin una decisión o corrección.
+  // cuánto de esa cobertura llegaría al campo 35–54 sin una decisión o corrección. Una
+  // fila con nombre alternativo válido se cuenta aparte como PROVISIONAL: se representaría,
+  // pero PAT-9/P-14 sigue pendiente de homologación y no se suma a los completos.
   const pagosRepresentables = pagos.filter(
-    (pago) => !refsNombreNoRepresentable.has(claveRef(pago.ref)),
+    (pago) =>
+      !refsNombreNoRepresentable.has(claveRef(pago.ref)) &&
+      !refsAlternativaProvisional.has(claveRef(pago.ref)),
+  );
+  const pagosProvisionales = pagos.filter((pago) =>
+    refsAlternativaProvisional.has(claveRef(pago.ref)),
   );
   const importeAsignado = cobertura.asignadas.importe;
   const importeRepresentado = sumarTodos(pagosRepresentables.map((pago) => pago.neto));
+  const importeProvisional = sumarTodos(pagosProvisionales.map((pago) => pago.neto));
   return {
     asignados: cobertura.asignadas.cantidad,
     completos: pagosRepresentables.length,
-    pendientes: cobertura.asignadas.cantidad - pagosRepresentables.length,
+    provisionales: pagosProvisionales.length,
+    pendientes:
+      cobertura.asignadas.cantidad - pagosRepresentables.length - pagosProvisionales.length,
     importeTotal: resultado.global.patagonia.importe,
     importeAsignado,
     importeRepresentado,
+    importeProvisional,
     importePendiente:
-      importeAsignado === null ? null : ((importeAsignado - importeRepresentado) as Centavos),
+      importeAsignado === null
+        ? null
+        : ((importeAsignado - importeRepresentado - importeProvisional) as Centavos),
+  };
+}
+
+/**
+ * Arma la simulación de campo vacío. No modifica ninguna fila: solo informa qué refs y qué
+ * importe se representarían con 20 espacios si el banco confirmara que el nombre puede no
+ * informarse. El contenido del campo sale del largo del campo R2 (20), nunca del nombre.
+ */
+function simulacionNombreVacioDe(
+  pagos: readonly PagoPatagonia[],
+  refs: ReadonlySet<string>,
+): SimulacionNombreVacioPatagonia {
+  const simulados = pagos.filter((pago) => refs.has(claveRef(pago.ref)));
+  const campoVacio = ' '.repeat(MAX_LONGITUD_NOMBRE_PATAGONIA);
+  return {
+    refs: simulados.map((pago) => pago.ref),
+    filas: simulados.length,
+    importe: sumarTodos(simulados.map((pago) => pago.neto)),
+    campoVacio,
+    detalle:
+      simulados.length === 0
+        ? 'No hay filas para simular: ninguna supera las 20 posiciones sin un nombre alternativo válido.'
+        : `Simulación: ${String(simulados.length)} fila(s) cuyo nombre original supera las ${String(MAX_LONGITUD_NOMBRE_PATAGONIA)} posiciones se representarían con el campo R2 35–54 vacío (${String(campoVacio.length)} espacios). El apellido y nombre de Finnegans no se modifica, no se trunca y no se abrevia.`,
+    evidencia:
+      'Hipótesis, no regla productiva. La respuesta escrita del banco (PAT-RESP 2) define que un campo alfanumérico opcional «a» no informado se completa con espacios en blanco, y el modelo TXT marca 35–54 con «a»; pero el diseño marca el campo en verde (obligatorio) y PAT-9 sigue INTERPRETACION_PENDIENTE. Se muestra solo para filas sin nombre alternativo válido. Requiere confirmación bancaria y homologación antes de generar.',
   };
 }
 
@@ -351,6 +429,10 @@ interface Acumuladores {
   readonly campos: Map<CampoBancario, { motivo: 'FALTANTE' | 'INVALIDO'; refs: SourceRef[] }>;
   /** Refs convertibles en pago cuyo nombre no puede representarse con PAT-9/P-14. */
   readonly refsNombreNoRepresentable: Set<string>;
+  /** Refs representables SOLO por un nombre alternativo válido, todavía provisional. */
+  readonly refsAlternativaProvisional: Set<string>;
+  /** Refs simuladas con el campo R2 vacío: nombre largo y sin alternativa válida. */
+  readonly refsSimulacionNombreVacio: Set<string>;
 }
 
 function agregarProblema(
@@ -560,13 +642,28 @@ function clasificarNoConvertibles(
   }
 }
 
+/** Motivo accionable de un nombre alternativo inválido, sin exponer su valor. */
+function detalleAlternativaInvalida(error: ErrorNombrePatagonia): string {
+  switch (error) {
+    case 'NOMBRE_VACIO':
+      return 'El nombre bancario alternativo quedó vacío después de quitar espacios. Corregilo o vaciá el campo.';
+    case 'NOMBRE_LONGITUD_EXCEDIDA':
+      return `El nombre bancario alternativo supera las ${String(MAX_LONGITUD_NOMBRE_PATAGONIA)} posiciones después de normalizar. No se trunca: corregilo o vaciá el campo.`;
+    case 'NOMBRE_CARACTER_NO_RESPALDADO':
+      return 'El nombre bancario alternativo contiene caracteres fuera del alfabeto admitido (solo A–Z y espacio después de quitar tildes/diéresis y convertir Ñ→N). Corregilo o vaciá el campo.';
+  }
+}
+
 /** Decisiones de empresa y validaciones que no dependen de los datos de cuenta. */
 function clasificarPolitica(
   pagos: readonly PagoPatagonia[],
   politica: ReturnType<typeof politicaPatagoniaDesdeResolucionPatagonia>,
+  registrosPorRef: ReadonlyMap<string, MasterRecord>,
   acumuladores: Acumuladores,
 ): void {
   const sinSeleccion: SourceRef[] = [];
+  const provisionales: SourceRef[] = [];
+  const alternativasInvalidas = new Map<ErrorNombrePatagonia, SourceRef[]>();
   const nombresPorCausa = new Map<
     ErrorConstruccionNombrePatagonia,
     {
@@ -582,6 +679,37 @@ function clasificarPolitica(
     const diagnostico = diagnosticarNombrePatagonia(pago.apellido, pago.nombre);
     if (diagnostico === null) {
       continue;
+    }
+    // El nombre alternativo SOLO puede resolver una longitud excedida; nunca reemplaza la
+    // corrección de caracteres no admitidos ni de un nombre vacío en el origen. La
+    // asociación es por ref exacta del pago y su registro de maestro, jamás por nombre.
+    if (diagnostico.codigo === 'NOMBRE_LONGITUD_EXCEDIDA') {
+      const registro = registrosPorRef.get(claveRef(pago.ref));
+      if (registro !== undefined && registro.patNombreBancario !== '') {
+        const alternativa = evaluarNombreBancarioPatagonia(registro.patNombreBancario);
+        if (alternativa.estado === 'VALIDO') {
+          acumuladores.refsAlternativaProvisional.add(claveRef(pago.ref));
+          provisionales.push(pago.ref);
+          acumuladores.incidencias.push({
+            ref: pago.ref,
+            motivo: 'NOMBRE_PATAGONIA_ALTERNATIVO_PROVISIONAL',
+            codigo: 'NOMBRE_PATAGONIA_ALTERNATIVO_PROVISIONAL',
+          });
+          continue;
+        }
+        if (alternativa.estado === 'INVALIDO') {
+          const error = alternativa.error ?? 'NOMBRE_CARACTER_NO_RESPALDADO';
+          const refs = alternativasInvalidas.get(error) ?? [];
+          refs.push(pago.ref);
+          alternativasInvalidas.set(error, refs);
+        }
+        // Un alternativo inválido es una corrección pendiente: no se simula el vacío.
+        // Primero hay que corregirlo o vaciarlo.
+      } else {
+        // Sin nombre alternativo cargado: la fila se simula con el campo vacío (F14-C.1).
+        // No se trunca ni abrevia: queda pendiente de decisión de empresa/homologación.
+        acumuladores.refsSimulacionNombreVacio.add(claveRef(pago.ref));
+      }
     }
     acumuladores.refsNombreNoRepresentable.add(claveRef(pago.ref));
     acumuladores.incidencias.push({
@@ -616,6 +744,23 @@ function clasificarPolitica(
         causa.refs,
       );
     }
+  }
+  for (const [error, refs] of alternativasInvalidas) {
+    agregarProblema(
+      acumuladores,
+      'datosInvalidos',
+      'NOMBRE_PATAGONIA_ALTERNATIVO_INVALIDO',
+      detalleAlternativaInvalida(error),
+      refs,
+    );
+  }
+  if (provisionales.length > 0) {
+    acumuladores.problemas.decisionesDeEmpresa.push({
+      codigo: 'NOMBRE_PATAGONIA_ALTERNATIVO_PENDIENTE',
+      detalle:
+        'El nombre alternativo del maestro permite representar provisionalmente estas filas en el campo R2 (35–54). La representación alternativa sigue siendo una decisión de empresa pendiente de homologación bancaria (PAT-9/P-14): no habilita la generación ni confirma la homologación.',
+      refs: provisionales,
+    });
   }
   if (sinSeleccion.length > 0) {
     acumuladores.problemas.decisionesDeEmpresa.push({
@@ -740,6 +885,7 @@ export function vistaPreviaPatagonia(entrada: EntradaVistaPreviaPatagonia): Vist
       motivos: motivosDe(entrada, 'SIN_CONCILIACION', problemas),
       perfilVersion: entrada.perfil === null ? null : entrada.perfil.schemaVersion,
       metricas: metricasVacias(),
+      simulacionNombreVacio: simulacionNombreVacioDe([], new Set()),
       incidencias: [],
       camposACorregir: [],
       problemas: { ...problemas, requisitosHomologacion: requisitosBase },
@@ -765,15 +911,31 @@ export function vistaPreviaPatagonia(entrada: EntradaVistaPreviaPatagonia): Vist
 
   const cobertura = coberturaPagosPatagonia(entrada.conciliacion, readiness.asignadas);
   const pagos = pagosPatagoniaDesdeConciliacion(entrada.conciliacion);
+  // Asociación EXACTA por ref de la fila: el nombre alternativo se busca en el registro
+  // del maestro que la conciliación cruzó para esa misma fila, nunca por nombre ni CUIL
+  // reconstruido. Si no hay registro, no hay alternativa que evaluar.
+  const registrosPorRef = new Map<string, MasterRecord>();
+  for (const fila of entrada.conciliacion.filas) {
+    if (fila.registro !== null) {
+      registrosPorRef.set(claveRef(fila.linea.ref), fila.registro);
+    }
+  }
   const acumuladores: Acumuladores = {
     problemas: { datosFaltantes: [], datosInvalidos: [], decisionesDeEmpresa: [] },
     incidencias: [],
     campos: new Map(),
     refsNombreNoRepresentable: new Set(),
+    refsAlternativaProvisional: new Set(),
+    refsSimulacionNombreVacio: new Set(),
   };
 
   clasificarNoConvertibles(entrada.conciliacion, cobertura, acumuladores);
-  clasificarPolitica(pagos, politicaDesdeEntrada(entrada, entrada.conciliacion), acumuladores);
+  clasificarPolitica(
+    pagos,
+    politicaDesdeEntrada(entrada, entrada.conciliacion),
+    registrosPorRef,
+    acumuladores,
+  );
 
   const pat8 = requisitoPat8(pagos);
   const requisitos = pat8 === null ? requisitosBase : [...requisitosBase, pat8];
@@ -797,7 +959,9 @@ export function vistaPreviaPatagonia(entrada: EntradaVistaPreviaPatagonia): Vist
       cobertura,
       pagos,
       acumuladores.refsNombreNoRepresentable,
+      acumuladores.refsAlternativaProvisional,
     ),
+    simulacionNombreVacio: simulacionNombreVacioDe(pagos, acumuladores.refsSimulacionNombreVacio),
     incidencias: acumuladores.incidencias,
     camposACorregir,
     problemas,

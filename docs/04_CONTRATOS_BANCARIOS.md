@@ -303,6 +303,37 @@ pero no enumera los campos. No se resuelve por inferencia.
 | Fecha de acreditación posterior a hoy | p.5 | Validación de envío (PROPUESTA) |
 | Número de envío 1 a 70; número de convenio 1 a 8999 | p.4–5 | **No se aplican en silencio**: para B.2 la respuesta escrita fija **01–97** (PAT-5) y el número de empresa/convenio no tiene rango productivo fijado (PAT-6). “1 a 70” queda como antecedente del aplicativo, no como regla vigente |
 
+#### 3.4.1 F14-C.1 — Apellido y Nombre vacío: qué está respaldado y qué no (24-11-2026)
+
+La consulta es si el campo R2 35–54 puede informarse **vacío** (20 espacios) para
+los nombres que superan 20 posiciones, sin truncar ni abreviar.
+
+**Respaldado documentalmente (escrito por el banco):**
+- La notación del modelo: “`a` minúscula datos alfanumérico opcional (en caso de no
+  ingresar este dato, se debe completar el campo con espacios en blanco)”
+  (PAT-RESP respuesta 2). El modelo TXT (`Modelo_ACRE2614 (1).txt`) marca las
+  posiciones 35–54 con `aaaaaaaaaaaaaaaaaaaa`.
+- El ancho y el tipo del campo: R2, 35–54, 20 posiciones, alfanumérico (PAT-DR).
+- **Conclusión:** *si* el campo no se informa, su representación en el TXT es
+  20 espacios; no hay ninguna regla que autorice truncar o abreviar.
+
+**No respaldado:**
+- Que el campo pueda **omitirse** en B.2. PAT-DR2 lo marca en **verde**
+  (“el archivo debe contener el dato si o si”, PAT-RESP respuesta 2), mientras el
+  modelo lo marca `a` (opcional). La regla “todos los campos son obligatorios
+  excepto NO OBLIGATORIO” está en A.1 y B no la repite.
+- El instructivo del aplicativo Excel (PAT-XL) indica “opcional”, pero PAT-XL es
+  **evidencia complementaria**: describe el aplicativo, no el TXT B.2 (D-025).
+- Por lo tanto **PAT-9 sigue `I`**: no se convierte el campo vacío en regla
+  productiva ni en una decisión aprobada.
+
+**Tratamiento F14-C.1:** la vista previa (solo lectura, sin bytes) muestra una
+**simulación** de cómo quedarían esas filas con 35–54 en blanco, identificada como
+hipótesis. No cambia el estado, no reemplaza la decisión pendiente, no habilita la
+generación y no modifica el serializador ni la política productiva. Si el banco
+confirma la obligatoriedad/opcionalidad, habilitarla es un cambio acotado y
+testeado en la capa productiva.
+
 ### 3.5 CP-F7-C1 — Consolidación de evidencia y propuesta contractual
 
 Esta sección consolida las respuestas escritas de Banco Patagonia y el diseño
@@ -345,7 +376,7 @@ Reglas de precedencia:
 | **PAT-6** | Número de EMPRESA y convenio | **RC** + **DC** + **TM** (valor `2614`) + **DE** (convenio real) + **PH** | RC: “Número de Empresa y convenio son lo mismo, el dato es obligatorio para cualquiera de los formatos de envío…”. DC: R0 campos 4/14, R1 campo 11 y R2 campo 17 llevan el mismo valor | **`C`** (equivalencia) + **dato del perfil** (valor real): un único identificador, obligatorio, tomado del perfil | `2614` es el valor del modelo; `2416` aparece en el texto de la consulta. **Ninguno se fija como valor productivo**: falta la configuración real de la empresa |
 | **PAT-7** | Anexo III, tipo de liquidación | **RC** (no responde) + **DR** + **PH** | RC: “Informar tipo de documento 001” se refiere al campo 10, no al campo 15. DR: R2 campo 15 remite al Anexo III; `006`/`007` solo en DR, `005` Becas solo en XL | **`I`** (sin cambio contractual). C1 adopta PAT-DR solo como catálogo técnico provisional: `001/002/003/004/006/007/009`; excluye `005` | Ningún código está confirmado específicamente para este campo ni homologado. P-09 no está implementada; P-10 tiene selección explícita B1/B2, sin extracción automática. La adopción provisional no abre producción |
 | **PAT-8** | Anexo I, tipo de documento | **RC** (`001`) + **DR** (catálogo) + **PH** | RC: “Informar tipo de documento 001”. DR: Anexo I incluye `004` CÉDULA DE IDENTIDAD (SOLO PARA EXTRANJEROS); PAT-XL lo omite | **`C` limitado a `001`** + **`I` residual para `004`/extranjero** | La respuesta solo confirma `001`. `004` no se habilita hasta confirmación; el generador debe rechazarlo, no adivinarlo |
-| **PAT-9** | Apellido y Nombre, campo 7 | **RC** (alfabeto) + **DC/TM** (contradicción) + **DE** (P-14) + **PH** | RC: “el sistema solo admite datos con letras y números del teclado qwerty en inglés, ningún carácter especia [sic], es decir, sin Ñ, sin acentos, ni comas, puntos, guiones, cejillas, diéresis, apostrofes, etc.”. DC: campo verde/obligatorio. TM: `aaaaaaaaaaaaaaaaaaaa` (minúscula = opcional) | **`C`** solo para el alfabeto; **`I`** para obligatoriedad; **decisión interna** para composición, orden, separador y truncado (P-14) | DRPS verde vs modelo `a`: contradicción de obligatoriedad no resuelta. **Decisión interna aprobada el 2026-11-04** (CP-F7-C2.4-A2.6): `APELLIDO NOMBRE`, un espacio, extremos recortados, espacios internos colapsados, mayúsculas sin tildes/diéresis, `Ñ`→`N`, sin truncamiento y rechazo de vacío, caracteres no admitidos o más de 20. El contrato sigue pendiente de homologación bancaria |
+| **PAT-9** | Apellido y Nombre, campo 7 | **RC** (alfabeto) + **DC/TM** (contradicción) + **DE** (P-14) + **PH** | RC: “el sistema solo admite datos con letras y números del teclado qwerty en inglés, ningún carácter especia [sic], es decir, sin Ñ, sin acentos, ni comas, puntos, guiones, cejillas, diéresis, apostrofes, etc.”. DC: campo verde/obligatorio. TM: `aaaaaaaaaaaaaaaaaaaa` (minúscula = opcional) | **`C`** solo para el alfabeto; **`I`** para obligatoriedad; **decisión interna** para composición, orden, separador y truncado (P-14). F14-C.1 (24-11-2026) documenta que la **representación** de 35–54 con 20 espacios está respaldada por la notación escrita del banco (`a` no informado = espacios), pero **no** la obligatoriedad: se usa solo como **simulación** no productiva en la vista previa | DRPS verde vs modelo `a`: contradicción de obligatoriedad no resuelta. **Decisión interna aprobada el 2026-11-04** (CP-F7-C2.4-A2.6): `APELLIDO NOMBRE`, un espacio, extremos recortados, espacios internos colapsados, mayúsculas sin tildes/diéresis, `Ñ`→`N`, sin truncamiento y rechazo de vacío, caracteres no admitidos o más de 20. F14-C.1 **no cambia** el estado: no hay regla productiva de campo vacío, no se trunca ni se abrevia y la simulación no habilita generación. El contrato sigue pendiente de homologación bancaria |
 | **PAT-10** | Nombre del archivo | **RC** + **DR** + **PH** | RC: “debe ser un archivo .txt, el nombre del archivo deb ser ACREXXXX, (donde XXXX, debe ser reemplazado por el número de convenio de la empresa)… admite el envío al banco a través de la web sin requerir encriptamiento”. DR: R0/R1 “archivo ACREXXXX.TXT” | **`C`**: `.txt`, nombre `ACREXXXX`, `XXXX` = número de convenio | No responde encoding, CRLF/LF ni salto final. La convención `BP_AAMMDD_HHMMSS` queda como antecedente, no como nombre vigente para archivo por diseño |
 | **PAT-11** | Variante de detalle / modalidad | **RC** + **DR** + **TM** + **PH** | RC: “El convenio de la empresa no tiene restricciones en cuanto a la modalidad para acreditar los sueldos, podrá hacerlo por archivo (ya sea generado por diseño de registro o por el aplicativo)…”. DR: B.2 “detalle de acreditación con cuenta confirmada”. TM: el modelo sigue el layout B.2 | **`C*`**: B.2 es admisible para el convenio; cierra P-03 con aprobación humana | No identifica el número de convenio ni prueba que el alta esté hecha. No autoriza por sí solo a generar ni enviar |
 | **PAT-12** | Caracteres del concepto, campo 4 | **RC** (alfabeto) + **DC** (campo) + **DR** (contradicción) + **PH** | RC: mismo alfabeto qwerty, “sin Ñ, sin acentos, ni comas, puntos, guiones, cejillas, diéresis, apostrofes, etc.”. DC: campo `A`, 7–16. DR: ejemplo `HAB.05/00`, que contiene `.` y `/` | **`C`** solo para el alfabeto; **`I`** para texto libre vs catálogo | El ejemplo del DR contradice el alfabeto confirmado. No se decide el catálogo por el ejemplo ni por el modelo |

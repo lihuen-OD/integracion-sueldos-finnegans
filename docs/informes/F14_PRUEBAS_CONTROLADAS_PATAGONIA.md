@@ -1,13 +1,13 @@
 # F14 — Preparación de pruebas reales controladas de Banco Patagonia B.2
 
 **Fecha:** 13-11-2026 (informe original); **actualizado 16-11-2026 con F14-A, 24-11-2026
-con F14-B y F14-C**.
+con F14-B, F14-C y F14-C.1**.
 **Rama:** `f14-pruebas-controladas-patagonia`.
 **Base:** `main` @ `221f8d476725177e26bbbd5bd87764819954d827`.
 **Alcance:** análisis, verificación de código y documentación (13-11-2026) más la
 implementación de la vista previa técnica de solo lectura F14-A (16-11-2026), el
-diagnóstico de nombres F14-B y el nombre bancario alternativo opcional F14-C
-(24-11-2026). **No** se generó ningún TXT, **no** se usaron datos reales, **no** se
+diagnóstico de nombres F14-B, el nombre bancario alternativo opcional F14-C y la
+simulación de nombre vacío F14-C.1 (24-11-2026). **No** se generó ningún TXT, **no** se usaron datos reales, **no** se
 abrió la compuerta productiva, **no** se hizo commit, push, PR ni merge.
 
 > Este informe **no homologa** Banco Patagonia, **no autoriza producción** y **no**
@@ -947,6 +947,63 @@ cargada para un nombre que ya entra en 20, no rescate de caracteres no admitidos
 compuertas en `false`, ausencia de datos personales en la salida). E2E: cargar el
 alternativo desde el detalle y ver «Provisionales» y PAT-9 pendiente, sin descarga.
 
+### 10.8 Simulación automática de «Apellido y Nombre» vacío (F14-C.1, 24-11-2026)
+
+**Pregunta.** ¿Se puede dejar vacío el campo R2 35–54 (20 posiciones) para los nombres
+que superan 20, en lugar de editarlos a mano?
+
+**Evidencia revisada (todo dentro de `references/`):**
+- `Patagonia_Diseno_Registros_Plan_Sueldos.pdf` (PAT-DR): R2 campo 7, posiciones 35–54,
+  20 posiciones, tipo `A`.
+- `Patagonia_Instructivo_Excel_Acreditaciones.pdf` (PAT-XL): «Apellido y Nombre»
+  opcional, máximo 20. Es el **aplicativo**, no el TXT: evidencia complementaria
+  (D-025).
+- `Respuestas_Banco_Patagonia.txt` (PAT-RESP 2): «`a` minúscula datos alfanumérico
+  opcional (en caso de no ingresar este dato, se debe completar el campo con espacios
+  en blanco)»; y la semántica de colores: verde = «el archivo debe contener el dato si o
+  si», amarillo = espacios, blanco = se puede no detallar.
+- `Modelo_ACRE2614 (1).txt` (PAT-MODEL): R2 35–54 = `aaaaaaaaaaaaaaaaaaaa`; el resto de
+  los campos fijos del modelo no cambia.
+- `docs/04` §3.1, §3.4, §3.5.2 y §6.2; PAT-9/P-14 y D-021.
+
+**Conclusión documental.**
+- La **representación** con 20 espacios está respaldada por escrito: si un campo
+  alfanumérico opcional no se informa, se completa con espacios, y el modelo marca este
+  campo como `a`. No existe ninguna regla que autorice truncar o abreviar.
+- La **posibilidad de omitir** el campo en B.2 **no** está confirmada: el diseño lo
+  marca en verde (obligatorio) y la regla «todos los campos son obligatorios excepto
+  NO OBLIGATORIO» está en A.1 y B no la repite. PAT-9 sigue `I`.
+- Por lo tanto no se implementa como regla productiva ni se reemplaza la decisión
+  pendiente por un estado aprobado.
+
+**Solución implementada (simulación, no contrato).** La vista previa Patagonia calcula
+`simulacionNombreVacio`: refs, cantidad, importe y el contenido exacto del campo
+(20 espacios) de las filas con nombre de más de 20 posiciones **sin** un nombre
+alternativo válido de F14-C. El panel muestra un bloque ámbar «Simulación: «Apellido y
+Nombre» vacío (hipótesis)» con la insignia «No es una regla productiva», la evidencia y
+la aclaración de que esas filas **siguen contando como pendientes**. Un nombre
+alternativo válido tiene prioridad y saca la fila de la simulación; una alternativa
+inválida no se simula: primero hay que corregirla o vaciarla. El nombre original de
+Finnegans no se modifica, no se trunca y no se abrevia. La simulación no cambia el
+estado (`REQUIERE_DECISIONES`), no mueve importes entre métricas, no toca la
+conciliación, el serializador ni la política productiva y no habilita la generación ni
+la descarga.
+
+**Recomendación técnica.** Antes de convertirla en regla productiva: (1) consultar al
+banco si «Apellido y Nombre» puede no informarse en B.2 y si acepta 20 espacios en
+todas las filas; (2) si lo confirma, aprobar la regla como decisión interna
+documentada, aplicarla en `nombre.ts`/`politica.ts`/`mapeo.ts` con el mismo
+`resultado` tipado y pruebas de golden; (3) validar con un archivo de prueba y registrar
+la evidencia. Hasta entonces la simulación es la automatización segura disponible.
+
+**Pruebas.** Unitarias de la vista previa: sin conciliación, 9 y 20 posiciones exactas,
+más de 20 (1 fila, 20 espacios, importe, estado sin cambios, sin datos personales),
+múltiples largos con refs distintas, alternativa válida (no se simula), alternativa
+inválida (no se simula), caracteres no admitidos y nombre vacío (no se simulan), mezcla
+de completos y simulados, inmutabilidad de la conciliación y del nombre original,
+compuertas productivas en `false`. E2E: el nombre largo muestra la simulación con 20
+espacios y sin descarga, y al cargar un nombre alternativo la simulación queda vacía.
+
 ---
 
 ## Anexo A — Conteo de registros esperados
@@ -1026,6 +1083,10 @@ el salto final no están confirmados.
   `src/ui/PanelVistaPreviaPatagonia.tsx`. `VERSION_CONTRATO_MAESTRO` sigue en `1`: es una
   columna opcional. No se toca la spec, el serializador, la política productiva, la
   conciliación ni Banco Nación.
+- **Simulación F14-C.1 (24-11-2026):** `src/run/vistaPreviaPatagonia.ts` agrega
+  `simulacionNombreVacio` (refs, filas, importe y 20 espacios) y
+  `src/ui/PanelVistaPreviaPatagonia.tsx` el bloque de simulación con su evidencia. No se
+  toca la spec, el serializador, la política productiva, `src/banks/**` ni Banco Nación.
 - **Editor del maestro:** `PAT_CODIGO_DEPENDENCIA` pasó a `CAMPOS_EDITABLES_MAESTRO`
   con validación alfanumérica 1–15 en `src/domain/maestro.ts`.
 - **Etiquetas:** «Concepto de pago» se reemplazó por «Tipo de liquidación (R2)» en
@@ -1036,7 +1097,8 @@ el salto final no están confirmados.
 - **Datos reales:** ninguno. Todas las pruebas usan fixtures sintéticos.
 - **TXT:** ninguno; no se generó ni se descargó ningún archivo real.
 - **Git:** no se hizo commit, push, PR ni merge. `main` no se modificó.
-- **Documentación:** este informe, `docs/03` §B.1 y §B.4, y `docs/07` (D-066, D-096 y D-097).
+- **Documentación:** este informe, `docs/03` §B.1 y §B.4, `docs/04` §3.4.1 y §6.2, y
+  `docs/07` (D-066, D-096, D-097 y D-098).
 
 La compuerta `produccionPatagoniaHabilitada()` sigue devolviendo `false` y la aplicación
 sigue **NO apta para pagos reales**.

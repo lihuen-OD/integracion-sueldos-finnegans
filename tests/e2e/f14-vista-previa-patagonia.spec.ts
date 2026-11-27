@@ -145,7 +145,7 @@ test.describe('F14-A · vista previa técnica Patagonia B.2', () => {
     expect(external(requests)).toEqual([]);
   });
 
-  test('nombre de más de 20: se informa como decisión pendiente sin truncar', async ({ page }) => {
+  test('nombre de más de 20: simulación de vacío y decisión pendiente', async ({ page }) => {
     const corrida = corridaConNombreLargo();
     await subirCorrida(page, corrida);
     await aplicarTipoLiquidacion(page);
@@ -160,12 +160,70 @@ test.describe('F14-A · vista previa técnica Patagonia B.2', () => {
     await expect(page.getByTestId('vista-incidencias')).toContainText(
       'Apellido y nombre supera las 20 posiciones de Patagonia',
     );
-    // La incidencia no expone el nombre original y no habilita descarga.
-    await expect(page.getByTestId('vista-incidencias')).not.toContainText('Fernández');
-    await expect(page.getByTestId('vista-incidencias')).not.toContainText('María');
+    // F14-C.1: simulación automática con el campo R2 vacío, marcada como hipótesis.
+    const simulacion = page.getByTestId('vista-simulacion-nombre-vacio');
+    await expect(simulacion).toContainText('Simulación: «Apellido y Nombre» vacío (hipótesis)');
+    await expect(simulacion).toContainText('No es una regla productiva');
+    await expect(page.getByTestId('vista-simulacion-filas')).toHaveText('1');
+    await expect(simulacion).toContainText('20 espacios en blanco');
+    const campoSimulado = await page.getByTestId('vista-simulacion-campo').textContent();
+    expect(campoSimulado).toBe(' '.repeat(20));
+    await expect(simulacion).toContainText('PAT-9 sigue INTERPRETACION_PENDIENTE');
+    await expect(simulacion).not.toContainText('Fernández');
+    await expect(simulacion).not.toContainText('María');
     await expect(
       page.getByTestId('vista-previa-patagonia').getByRole('button', { name: /descargar/i }),
     ).toHaveCount(0);
+  });
+
+  test('nombre alternativo del editor: representación provisional y PAT-9 pendiente', async ({
+    page,
+  }) => {
+    const corrida = corridaConNombreLargo();
+    await subirCorrida(page, corrida);
+    await aplicarTipoLiquidacion(page);
+    await page.getByTestId('boton-conciliar').click();
+    await expect(page.getByTestId('estado-vista-previa-patagonia')).toHaveText(
+      'Requiere decisiones',
+    );
+    // Antes de cargar la alternativa, la fila larga se simula con el campo vacío.
+    await expect(page.getByTestId('vista-simulacion-filas')).toHaveText('1');
+    await expect(page.getByTestId('vista-simulacion-nombre-vacio')).toContainText(
+      '20 espacios en blanco',
+    );
+
+    // El detalle muestra el nombre original de Finnegans, su longitud normalizada, el
+    // límite de 20 y la advertencia de que la homologación sigue pendiente.
+    await page.getByTestId('ver-fila-0').click();
+    await expect(page.getByTestId('detalle-fila')).toBeVisible();
+    const campo = page.getByTestId('campo-maestro-PAT_NOMBRE_BANCARIO');
+    await expect(campo).toContainText('Fernández Gómez María de los Ángeles');
+    await expect(campo).toContainText('36 / 20 posiciones');
+    await expect(campo).toContainText('PAT-9/P-14 sigue pendiente de homologación');
+
+    await page.getByTestId('boton-editar-PAT_NOMBRE_BANCARIO').click();
+    await page.getByTestId('entrada-PAT_NOMBRE_BANCARIO').fill('FERNANDEZ GOMEZ M');
+    await page.getByTestId('guardar-PAT_NOMBRE_BANCARIO').click();
+    await expect(page.getByTestId('revision-maestro')).toHaveText('Versión del maestro: 1');
+
+    await page.getByTestId('boton-conciliar').click();
+    await expect(page.getByTestId('estado-vista-previa-patagonia')).toHaveText(
+      'Requiere decisiones',
+    );
+    // La alternativa válida reemplaza la simulación automática.
+    await expect(page.getByTestId('vista-simulacion-filas')).toHaveText('0');
+    await expect(page.getByTestId('vista-simulacion-nombre-vacio')).toContainText(
+      'No hay filas para simular',
+    );
+    const panel = page.getByTestId('vista-previa-patagonia');
+    await expect(panel).toContainText('Provisionales');
+    await expect(page.getByTestId('vista-decisiones')).toContainText('PAT-9/P-14');
+    await expect(page.getByTestId('vista-decisiones')).toContainText('provisionalmente');
+    await expect(page.getByTestId('vista-datos-invalidos')).toContainText('Sin datos inválidos');
+    // La representación alternativa no expone el nombre original ni habilita descarga.
+    await expect(panel).not.toContainText('Fernández');
+    await expect(panel).not.toContainText('FERNANDEZ GOMEZ M');
+    await expect(panel.getByRole('button', { name: /descargar/i })).toHaveCount(0);
   });
 
   test('dependencia faltante: se informa como corrección y no se convierte en pago', async ({

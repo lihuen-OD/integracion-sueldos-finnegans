@@ -10,6 +10,8 @@ import {
   politicaLiquidacionesDesdeSeleccionPatagonia,
 } from '../../../src/run/seleccionLiquidacionPatagonia';
 import { vistaPreviaPatagonia } from '../../../src/run/vistaPreviaPatagonia';
+import { produccionPatagoniaHabilitada } from '../../../src/banks/patagonia-b2';
+import { produccionBnaHabilitada } from '../../../src/banks/bna';
 import { createRandom } from '../../fixtures/synthetic/identities';
 import { BANCO_PATAGONIA } from '../../fixtures/synthetic/finnegansLike';
 import { perfilV3Golden } from '../../fixtures/synthetic/goldenPatagonia';
@@ -18,6 +20,7 @@ import {
   personas,
   registroPatagonia,
   type FilaFinnegans,
+  type OpcionesMaestro,
   type RegistroMaestro,
 } from '../../fixtures/synthetic/escenarios';
 import { escenario } from '../reconciliation/helpers';
@@ -48,13 +51,17 @@ function armar(
   filas: readonly FilaFinnegans[],
   registros: readonly RegistroMaestro[],
   conSeleccion: boolean,
+  maestro: OpcionesMaestro = {},
 ): Armado {
   const huellas = { finnegans: HUELLA, maestro: HUELLA_MAESTRO };
   if (!conSeleccion) {
-    return { conciliacion: escenario(filas, registros, { huellas }), estado: nuevaCorrida() };
+    return {
+      conciliacion: escenario(filas, registros, { huellas, maestro }),
+      estado: nuevaCorrida(),
+    };
   }
 
-  const base = escenario(filas, registros, { huellas });
+  const base = escenario(filas, registros, { huellas, maestro });
   const lectura: LecturaFinnegans = {
     hoja: 'Liquidacion sintetica',
     visibilidadHoja: 'visible',
@@ -76,6 +83,7 @@ function armar(
   return {
     conciliacion: escenario(filas, registros, {
       huellas,
+      maestro,
       liquidaciones: politicaLiquidacionesDesdeSeleccionPatagonia(aplicado.value.estado),
     }),
     estado: aplicado.value.estado,
@@ -109,6 +117,36 @@ function corrridaConNombres(
   return armar(filas, registros, true);
 }
 
+/** Nombres originales con una columna opcional PAT_NOMBRE_BANCARIO por fila. */
+function corrridaConAlternativas(
+  casos: readonly {
+    readonly apellido: string;
+    readonly nombre: string;
+    readonly alternativa: string | null;
+  }[],
+): Armado {
+  const random = createRandom(2026);
+  const lista = personas(casos.length, 2026);
+  const filas = lista.map((persona, indice) => {
+    const elegido = casos[indice];
+    if (elegido === undefined) throw new Error('falta el nombre sintético');
+    return filaFinnegans(persona, {
+      Banco: BANCO_PATAGONIA,
+      Apellido: elegido.apellido,
+      Nombre: elegido.nombre,
+    });
+  });
+  const registros = lista.map((persona) => registroPatagonia(persona, random));
+  return armar(filas, registros, true, {
+    columnasExtraPorFila: [
+      {
+        encabezado: 'PAT_NOMBRE_BANCARIO',
+        valores: casos.map((caso) => caso.alternativa),
+      },
+    ],
+  });
+}
+
 function serializar(vista: ReturnType<typeof vistaDe>): string {
   return JSON.stringify(vista, (_clave, valor: unknown) =>
     typeof valor === 'bigint' ? valor.toString() : valor,
@@ -128,10 +166,12 @@ describe('vistaPreviaPatagonia · sin conciliación', () => {
     expect(vista.metricas).toEqual({
       asignados: 0,
       completos: 0,
+      provisionales: 0,
       pendientes: 0,
       importeTotal: null,
       importeAsignado: null,
       importeRepresentado: null,
+      importeProvisional: null,
       importePendiente: null,
     });
     expect(vista.permiteDescarga).toBe(false);
@@ -253,9 +293,9 @@ describe('vistaPreviaPatagonia · nombres PAT-9/P-14', () => {
     expect(vista.metricas).toMatchObject({ asignados: 1, completos: 1, pendientes: 0 });
   });
 
-  it('más de 20: requiere una decisión, no se trunca y no expone el nombre', () => {
+  it('más de 20: simula campo vacío, sin nombre alternativo válido', () => {
     const vista = vistaDe(
-      corrridaConNombres([{ apellido: 'Fernández Gómez', nombre: 'María de los Ángeles' }]),
+      corrridaConNombres([{ apellido: 'Constantinopla', nombre: 'Maximiliano' }]),
     );
 
     expect(vista.estado).toBe('REQUIERE_DECISIONES');
@@ -264,7 +304,6 @@ describe('vistaPreviaPatagonia · nombres PAT-9/P-14', () => {
     expect(vista.problemas.decisionesDeEmpresa[0]).toMatchObject({
       codigo: 'NOMBRE_PATAGONIA_SIN_REPRESENTACION',
     });
-    expect(vista.problemas.decisionesDeEmpresa[0]?.detalle).toContain('20 posiciones');
     expect(vista.problemas.decisionesDeEmpresa[0]?.detalle).toContain('No se trunca');
     expect(vista.incidencias).toEqual([
       expect.objectContaining({
@@ -272,12 +311,44 @@ describe('vistaPreviaPatagonia · nombres PAT-9/P-14', () => {
         codigo: 'NOMBRE_LONGITUD_EXCEDIDA',
       }),
     ]);
-    expect(vista.metricas).toMatchObject({ asignados: 1, completos: 0, pendientes: 1 });
-    expect(vista.metricas.importePendiente).toBe(vista.metricas.importeAsignado);
+    expect(vista.metricas).toMatchObject({
+      asignados: 1,
+      completos: 0,
+      provisionales: 0,
+      pendientes: 1,
+    });
+    expect(vista.incidencias).toEqual([
+      expect.objectContaining({
+        motivo: 'NOMBRE_PATAGONIA_NO_REPRESENTABLE',
+        codigo: 'NOMBRE_LONGITUD_EXCEDIDA',
+      }),
+    ]);
+    expect(vista.simulacionNombreVacio.filas).toBe(1);
+  });
 
-    const salida = serializar(vista);
-    expect(salida).not.toContain('Fernández');
-    expect(salida).not.toContain('María');
+  it('nombre largo sin representación: sigue pendiente sin inventar nada', () => {
+    const vista = vistaDe(
+      corrridaConNombres([{ apellido: 'Constantinopla', nombre: 'Maximiliano' }]),
+    );
+
+    expect(vista.estado).toBe('REQUIERE_DECISIONES');
+    expect(vista.problemas.decisionesDeEmpresa[0]?.codigo).toBe(
+      'NOMBRE_PATAGONIA_SIN_REPRESENTACION',
+    );
+    expect(vista.problemas.decisionesDeEmpresa[0]?.detalle).toContain('No se trunca');
+    expect(vista.metricas).toMatchObject({
+      asignados: 1,
+      completos: 0,
+      provisionales: 0,
+      pendientes: 1,
+    });
+    expect(vista.incidencias).toEqual([
+      expect.objectContaining({
+        motivo: 'NOMBRE_PATAGONIA_NO_REPRESENTABLE',
+        codigo: 'NOMBRE_LONGITUD_EXCEDIDA',
+      }),
+    ]);
+    expect(vista.simulacionNombreVacio.filas).toBe(1);
   });
 
   it('caracteres no admitidos: corrección del dato de origen, no decisión', () => {
@@ -326,6 +397,278 @@ describe('vistaPreviaPatagonia · nombres PAT-9/P-14', () => {
     expect(vista.estado).toBe('DATOS_COMPLETOS');
     expect(vista.metricas).toMatchObject({ asignados: 2, completos: 2, pendientes: 0 });
     expect(vista.incidencias).toEqual([]);
+  });
+});
+
+describe('vistaPreviaPatagonia · F14-C nombre bancario alternativo', () => {
+  const LARGO = { apellido: 'Fernández Gómez', nombre: 'María de los Ángeles' } as const;
+
+  it('sin alternativa manual: la fila se simula con campo vacío (F14-C.1)', () => {
+    const vista = vistaDe(corrridaConAlternativas([{ ...LARGO, alternativa: null }]));
+
+    expect(vista.estado).toBe('REQUIERE_DECISIONES');
+    expect(vista.metricas).toMatchObject({
+      completos: 0,
+      provisionales: 0,
+      pendientes: 1,
+    });
+    expect(vista.problemas.decisionesDeEmpresa[0]?.codigo).toBe(
+      'NOMBRE_PATAGONIA_SIN_REPRESENTACION',
+    );
+    expect(vista.simulacionNombreVacio.filas).toBe(1);
+  });
+
+  it('alternativa válida: representación provisional, métricas separadas y PAT-9 pendiente', () => {
+    const vista = vistaDe(
+      corrridaConAlternativas([{ ...LARGO, alternativa: 'FERNANDEZ GOMEZ M' }]),
+    );
+
+    expect(vista.estado).toBe('REQUIERE_DECISIONES');
+    expect(vista.metricas).toMatchObject({
+      asignados: 1,
+      completos: 0,
+      provisionales: 1,
+      pendientes: 0,
+    });
+    expect(vista.metricas.importeRepresentado).toBe(0n);
+    expect(vista.metricas.importeProvisional).toBe(vista.metricas.importeAsignado);
+    expect(vista.metricas.importePendiente).toBe(0n);
+    expect(vista.problemas.datosInvalidos).toEqual([]);
+    expect(vista.problemas.decisionesDeEmpresa).toEqual([
+      expect.objectContaining({ codigo: 'NOMBRE_PATAGONIA_ALTERNATIVO_PENDIENTE' }),
+    ]);
+    expect(vista.incidencias).toEqual([
+      expect.objectContaining({ motivo: 'NOMBRE_PATAGONIA_ALTERNATIVO_PROVISIONAL' }),
+    ]);
+    expect(vista.permiteDescarga).toBe(false);
+    expect(produccionPatagoniaHabilitada()).toBe(false);
+    expect(produccionBnaHabilitada()).toBe(false);
+
+    const salida = serializar(vista);
+    expect(salida).not.toContain('Fernández');
+    expect(salida).not.toContain('FERNANDEZ GOMEZ M');
+  });
+
+  it('alternativa con tildes, Ñ, minúsculas y espacios: se normaliza para validar', () => {
+    const vista = vistaDe(
+      corrridaConAlternativas([
+        { apellido: 'Muñoz', nombre: 'María de los Ángeles', alternativa: '  muñoz   maría  ' },
+      ]),
+    );
+
+    expect(vista.estado).toBe('REQUIERE_DECISIONES');
+    expect(vista.metricas).toMatchObject({ completos: 0, provisionales: 1, pendientes: 0 });
+  });
+
+  it('alternativa inválida por longitud: corrección y representación pendiente, sin provisional', () => {
+    const vista = vistaDe(
+      corrridaConAlternativas([{ ...LARGO, alternativa: 'FERNANDEZ GOMEZ MARIA DE LOS ANGELES' }]),
+    );
+
+    expect(vista.estado).toBe('REQUIERE_CORRECCIONES');
+    expect(vista.metricas).toMatchObject({
+      completos: 0,
+      provisionales: 0,
+      pendientes: 1,
+    });
+    expect(vista.problemas.datosInvalidos).toEqual([
+      expect.objectContaining({ codigo: 'NOMBRE_PATAGONIA_ALTERNATIVO_INVALIDO' }),
+    ]);
+    expect(vista.problemas.decisionesDeEmpresa).toEqual([
+      expect.objectContaining({ codigo: 'NOMBRE_PATAGONIA_SIN_REPRESENTACION' }),
+    ]);
+    expect(vista.incidencias.map((incidencia) => incidencia.motivo)).toEqual([
+      'NOMBRE_PATAGONIA_NO_REPRESENTABLE',
+    ]);
+  });
+
+  it('alternativa con caracteres no admitidos o solo espacios: inválida, nunca provisional', () => {
+    for (const alternativa of ['ANA-MARIA', '   ']) {
+      const vista = vistaDe(corrridaConAlternativas([{ ...LARGO, alternativa }]));
+
+      expect(vista.estado).toBe('REQUIERE_CORRECCIONES');
+      expect(vista.metricas.provisionales).toBe(0);
+      expect(vista.problemas.datosInvalidos[0]?.codigo).toBe(
+        'NOMBRE_PATAGONIA_ALTERNATIVO_INVALIDO',
+      );
+    }
+  });
+
+  it('empleados distintos con nombres similares: la alternativa no se aplica a otro', () => {
+    const vista = vistaDe(
+      corrridaConAlternativas([
+        { apellido: 'Pérez', nombre: 'María de los Ángeles', alternativa: 'PEREZ M A' },
+        { apellido: 'Perez', nombre: 'María de los Ángeles', alternativa: null },
+      ]),
+    );
+
+    expect(vista.metricas).toMatchObject({
+      asignados: 2,
+      completos: 0,
+      provisionales: 1,
+      pendientes: 1,
+    });
+    const provisional = vista.problemas.decisionesDeEmpresa.find(
+      (decision) => decision.codigo === 'NOMBRE_PATAGONIA_ALTERNATIVO_PENDIENTE',
+    );
+    const sinRep = vista.problemas.decisionesDeEmpresa.find(
+      (decision) => decision.codigo === 'NOMBRE_PATAGONIA_SIN_REPRESENTACION',
+    );
+    expect(provisional?.refs).toHaveLength(1);
+    expect(sinRep?.refs).toHaveLength(1);
+    expect(provisional?.refs[0]).not.toEqual(sinRep?.refs[0]);
+  });
+
+  it('alternativa cargada para un nombre que ya entra en 20: no se usa ni cambia el estado', () => {
+    const vista = vistaDe(
+      corrridaConAlternativas([{ apellido: 'Pérez', nombre: 'Ana', alternativa: 'PEREZ A' }]),
+    );
+
+    expect(vista.estado).toBe('DATOS_COMPLETOS');
+    expect(vista.metricas).toMatchObject({ completos: 1, provisionales: 0, pendientes: 0 });
+    expect(vista.problemas.decisionesDeEmpresa).toEqual([]);
+  });
+
+  it('la alternativa no rescata caracteres no admitidos en el nombre original', () => {
+    const vista = vistaDe(
+      corrridaConAlternativas([
+        { apellido: "O'Connor", nombre: 'Ana', alternativa: 'OCONNOR ANA' },
+      ]),
+    );
+
+    expect(vista.estado).toBe('REQUIERE_CORRECCIONES');
+    expect(vista.metricas.provisionales).toBe(0);
+    expect(vista.problemas.datosInvalidos[0]?.codigo).toBe('NOMBRE_PATAGONIA_INVALIDO');
+  });
+});
+
+describe('vistaPreviaPatagonia · F14-C.1 simulación de nombre vacío (hipótesis)', () => {
+  const LARGO = { apellido: 'Fernández Gómez', nombre: 'María de los Ángeles' } as const;
+  const OTRO_LARGO = { apellido: 'Rodríguez Paredes', nombre: 'Juan Bautista' } as const;
+  const TERCERO_LARGO = { apellido: 'Sosa Villalba', nombre: 'Ana María de los Ángeles' } as const;
+
+  it('sin conciliación: simulación vacía y campo de 20 espacios', () => {
+    const vista = vistaPreviaPatagonia({
+      perfil: PERFIL,
+      conciliacion: null,
+      seleccionLiquidacionPatagonia: null,
+      huellaFinnegans: HUELLA,
+    });
+
+    expect(vista.simulacionNombreVacio.filas).toBe(0);
+    expect(vista.simulacionNombreVacio.refs).toEqual([]);
+    expect(vista.simulacionNombreVacio.importe).toBe(0n);
+    expect(vista.simulacionNombreVacio.campoVacio).toHaveLength(20);
+    expect(vista.simulacionNombreVacio.campoVacio).toMatch(/^ +$/);
+  });
+
+  it('nombres de 9 y de exactamente 20 posiciones: no se simula nada', () => {
+    const vista = vistaDe(
+      corrridaConNombres([
+        { apellido: 'Pérez', nombre: 'Ana' },
+        { apellido: 'Fernández', nombre: 'María Luna' },
+      ]),
+    );
+
+    expect(vista.estado).toBe('DATOS_COMPLETOS');
+    expect(vista.metricas).toMatchObject({ completos: 2, provisionales: 0, pendientes: 0 });
+    expect(vista.simulacionNombreVacio.filas).toBe(0);
+  });
+
+  it('nombre de más de 20: simula 1 fila con 20 espacios, sin cambiar estado ni métricas', () => {
+    const armado = corrridaConNombres([LARGO]);
+    const antes = JSON.stringify(armado.conciliacion, (_clave, valor: unknown) =>
+      typeof valor === 'bigint' ? valor.toString() : valor,
+    );
+    const vista = vistaDe(armado);
+
+    expect(vista.estado).toBe('REQUIERE_DECISIONES');
+    expect(vista.metricas).toMatchObject({ completos: 0, provisionales: 0, pendientes: 1 });
+    expect(vista.simulacionNombreVacio.filas).toBe(1);
+    expect(vista.simulacionNombreVacio.refs).toHaveLength(1);
+    expect(vista.simulacionNombreVacio.campoVacio).toBe(' '.repeat(20));
+    expect(vista.simulacionNombreVacio.importe).toBe(vista.metricas.importeAsignado);
+    expect(vista.simulacionNombreVacio.detalle).toContain('campo R2 35–54 vacío');
+    expect(vista.simulacionNombreVacio.evidencia).toContain('PAT-9');
+    expect(vista.simulacionNombreVacio.evidencia).toContain('PAT-RESP 2');
+    expect(vista.permiteDescarga).toBe(false);
+    expect(produccionPatagoniaHabilitada()).toBe(false);
+    expect(produccionBnaHabilitada()).toBe(false);
+
+    // La simulación no modifica la conciliación ni los datos originales de Finnegans.
+    const despues = JSON.stringify(armado.conciliacion, (_clave, valor: unknown) =>
+      typeof valor === 'bigint' ? valor.toString() : valor,
+    );
+    expect(despues).toBe(antes);
+    expect(armado.conciliacion.filas[0]?.linea.apellido).toBe(LARGO.apellido);
+    expect(armado.conciliacion.filas[0]?.linea.nombre).toBe(LARGO.nombre);
+    expect(armado.conciliacion.filas[0]?.registro?.patNombreBancario).toBe('');
+
+    const salida = serializar(vista);
+    expect(salida).not.toContain('Fernández');
+    expect(salida).not.toContain('FERNANDEZ GOMEZ');
+    expect(salida).not.toContain(LARGO.nombre);
+  });
+
+  it('varios nombres largos: simula todos con refs distintas y suma el importe', () => {
+    const vista = vistaDe(corrridaConNombres([LARGO, OTRO_LARGO, TERCERO_LARGO]));
+
+    expect(vista.estado).toBe('REQUIERE_DECISIONES');
+    expect(vista.metricas).toMatchObject({
+      asignados: 3,
+      completos: 0,
+      pendientes: 3,
+    });
+    expect(vista.simulacionNombreVacio.filas).toBe(3);
+    expect(vista.simulacionNombreVacio.refs).toHaveLength(3);
+    expect(new Set(vista.simulacionNombreVacio.refs.map((ref) => ref.fila)).size).toBe(3);
+    expect(vista.simulacionNombreVacio.importe).toBe(vista.metricas.importeAsignado);
+  });
+
+  it('alternativa válida: no se simula (la representación manual tiene prioridad)', () => {
+    const vista = vistaDe(
+      corrridaConAlternativas([{ ...LARGO, alternativa: 'FERNANDEZ GOMEZ M' }]),
+    );
+
+    expect(vista.metricas).toMatchObject({ completos: 0, provisionales: 1, pendientes: 0 });
+    expect(vista.simulacionNombreVacio.filas).toBe(0);
+    expect(vista.simulacionNombreVacio.importe).toBe(0n);
+  });
+
+  it('alternativa inválida: no se simula; primero hay que corregirla o vaciarla', () => {
+    const vista = vistaDe(
+      corrridaConAlternativas([{ ...LARGO, alternativa: 'FERNANDEZ GOMEZ MARIA DE LOS ANGELES' }]),
+    );
+
+    expect(vista.estado).toBe('REQUIERE_CORRECCIONES');
+    expect(vista.simulacionNombreVacio.filas).toBe(0);
+    expect(vista.problemas.datosInvalidos[0]?.codigo).toBe('NOMBRE_PATAGONIA_ALTERNATIVO_INVALIDO');
+  });
+
+  it('caracteres no admitidos o nombre vacío: son correcciones, no simulación', () => {
+    const vista = vistaDe(
+      corrridaConNombres([
+        { apellido: "O'Connor", nombre: 'Ana' },
+        { apellido: '', nombre: '' },
+      ]),
+    );
+
+    expect(vista.estado).toBe('REQUIERE_CORRECCIONES');
+    expect(vista.simulacionNombreVacio.filas).toBe(0);
+  });
+
+  it('mezcla: completos + largos simulados en la misma corrida', () => {
+    const vista = vistaDe(
+      corrridaConNombres([
+        { apellido: 'Pérez', nombre: 'Ana' },
+        { apellido: 'Fernández', nombre: 'María Luna' },
+        LARGO,
+      ]),
+    );
+
+    expect(vista.metricas).toMatchObject({ asignados: 3, completos: 2, pendientes: 1 });
+    expect(vista.simulacionNombreVacio.filas).toBe(1);
+    expect(vista.simulacionNombreVacio.importe).not.toBe(vista.metricas.importeAsignado);
   });
 });
 

@@ -162,6 +162,15 @@ Notas:
     posiciones; no reemplaza la corrección de un nombre vacío o con
     caracteres no admitidos, no habilita la generación y no declara
     resuelta la homologación PAT-9/P-14.
+-   La vista previa Patagonia **simula automáticamente** el campo R2
+    35–54 vacío (20 espacios ASCII) para los nombres que superan 20
+    posiciones y no tienen un nombre alternativo válido. Es una **hipótesis**: la notación
+    escrita del banco respalda la representación de un campo
+    alfanumérico opcional no informado con espacios, pero la
+    obligatoriedad del campo en B.2 sigue `I` (PAT-9) y no hay
+    homologación. La simulación no cambia el estado, no reemplaza la
+    decisión pendiente, no trunca ni abrevia el nombre original y no
+    habilita la generación ni la descarga (F14-C.1, docs/04 §3.4.1).
 
 ### B.2 Otras hojas
 

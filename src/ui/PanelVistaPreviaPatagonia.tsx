@@ -14,6 +14,7 @@ import type {
   VistaPreviaPatagonia,
 } from '../run/vistaPreviaPatagonia';
 import { ETIQUETA_CAMPO_MAESTRO, etiquetaImporte } from './etiquetas';
+
 import { Insignia, Mensaje, Metrica, Tarjeta, type Tono } from './componentes';
 
 const ESTADO: Readonly<Record<EstadoVistaPreviaPatagonia, { texto: string; tono: Tono }>> = {
@@ -36,7 +37,7 @@ const RESUMEN: Readonly<Record<EstadoVistaPreviaPatagonia, string>> = {
   REQUIERE_CORRECCIONES:
     'Hay datos faltantes o inválidos en las filas asignadas. Se listan por fila y por campo, sin exponer valores.',
   REQUIERE_DECISIONES:
-    'Los datos están completos, pero faltan decisiones de empresa: tipo de liquidación del R2 o representación de apellidos y nombres que superan las 20 posiciones.',
+    'Los datos están completos, pero faltan decisiones de empresa: tipo de liquidación del R2 o representación de apellidos y nombres que superan las 20 posiciones. La vista previa simula el campo vacío como alternativa diagnóstica; un nombre alternativo válido se muestra como representación provisional. Ninguna es una regla aprobada.',
   CONFIGURACION_EMPRESA_PENDIENTE:
     'Los datos están completos, pero falta la configuración de empresa v3 que aporta el número de EMPRESA.',
   DATOS_COMPLETOS:
@@ -56,6 +57,9 @@ const MOTIVO: Readonly<Record<string, string>> = {
   CAMPO_PATAGONIA_INVALIDO: 'Dato de cuenta Patagonia inválido',
   PROVINCIA_INCOMPATIBLE: 'Provincia incompatible con el tipo de documento',
   NOMBRE_PATAGONIA_NO_REPRESENTABLE: 'Apellido y nombre no representable',
+  NOMBRE_PATAGONIA_ALTERNATIVO_PROVISIONAL:
+    'Apellido y nombre representable solo con alternativa provisional',
+  NOMBRE_PATAGONIA_ALTERNATIVO_INVALIDO: 'Nombre alternativo inválido',
   NOMBRE_LONGITUD_EXCEDIDA: 'Apellido y nombre supera las 20 posiciones de Patagonia',
   NOMBRE_CARACTER_NO_RESPALDADO: 'Apellido y nombre con caracteres no admitidos',
   NOMBRE_VACIO: 'Apellido y nombre vacío',
@@ -135,6 +139,63 @@ function ListaDecisiones({
           ))}
         </ul>
       )}
+    </div>
+  );
+}
+
+function SimulacionNombreVacio({
+  simulacion,
+}: {
+  readonly simulacion: VistaPreviaPatagonia['simulacionNombreVacio'];
+}) {
+  return (
+    <div
+      className="mt-3 rounded-lg border border-amber-300 bg-amber-50 p-3"
+      data-testid="vista-simulacion-nombre-vacio"
+    >
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <h4 className="text-sm font-semibold text-marca-950">
+          Simulación: «Apellido y Nombre» vacío (hipótesis)
+        </h4>
+        <Insignia tono="atencion">No es una regla productiva</Insignia>
+      </div>
+      <p className="mt-1 text-sm text-slate-700">{simulacion.detalle}</p>
+      <div className="mt-2 grid gap-2 sm:grid-cols-3">
+        <Metrica
+          etiqueta="Filas simuladas"
+          valor={<span data-testid="vista-simulacion-filas">{String(simulacion.filas)}</span>}
+          detalle="Nombre de más de 20 sin alternativa válida"
+          tono={simulacion.filas === 0 ? 'neutral' : 'atencion'}
+        />
+        <Metrica
+          etiqueta="Importe simulado"
+          valor={etiquetaImporte(simulacion.importe)}
+          detalle="Sigue contando como pendiente"
+        />
+        <div className="rounded-lg border border-slate-200 bg-white px-3 py-2.5">
+          <p className="text-xs font-medium tracking-wide text-slate-500 uppercase">
+            Contenido simulado en R2 35–54
+          </p>
+          <code
+            className="mt-1 block overflow-hidden rounded bg-slate-300 px-1 py-1 text-xs whitespace-pre"
+            data-testid="vista-simulacion-campo"
+          >
+            {simulacion.campoVacio}
+          </code>
+          <p className="mt-0.5 text-xs text-slate-500">
+            {String(simulacion.campoVacio.length)} espacios en blanco; el resto del registro no
+            cambia.
+          </p>
+        </div>
+      </div>
+      <p className="mt-2 text-xs text-slate-600" data-testid="vista-simulacion-evidencia">
+        {simulacion.evidencia}
+      </p>
+      <p className="mt-1 text-xs text-slate-600">
+        Las filas simuladas siguen contando como pendientes y su decisión sigue abierta: la
+        simulación no cambia el estado, no reemplaza la decisión de empresa y no habilita la
+        generación ni la descarga.
+      </p>
     </div>
   );
 }
@@ -256,14 +317,26 @@ export function PanelVistaPreviaPatagonia({
         <Metrica
           etiqueta="Completos"
           valor={String(vista.metricas.completos)}
-          detalle="Filas con nombre representable"
+          detalle="Filas con nombre original representable"
           tono={vista.metricas.completos === vista.metricas.asignados ? 'exito' : 'atencion'}
+        />
+        <Metrica
+          etiqueta="Provisionales"
+          valor={String(vista.metricas.provisionales)}
+          detalle="Solo con nombre alternativo (PAT-9 pendiente)"
+          tono={vista.metricas.provisionales === 0 ? 'neutral' : 'atencion'}
         />
         <Metrica
           etiqueta="Pendientes"
           valor={String(vista.metricas.pendientes)}
-          detalle="Filas con problemas o decisiones"
-          tono={vista.metricas.pendientes === 0 ? 'exito' : 'peligro'}
+          detalle="Filas sin representación"
+          tono={
+            vista.metricas.pendientes === 0
+              ? vista.metricas.provisionales === 0
+                ? 'exito'
+                : 'atencion'
+              : 'peligro'
+          }
         />
         <Metrica
           etiqueta="Importe total"
@@ -278,15 +351,27 @@ export function PanelVistaPreviaPatagonia({
         <Metrica
           etiqueta="Importe representado"
           valor={etiquetaImporte(vista.metricas.importeRepresentado)}
-          detalle="Pagos con nombre representable"
+          detalle="Pagos con nombre original representable"
+        />
+        <Metrica
+          etiqueta="Importe provisional"
+          valor={etiquetaImporte(vista.metricas.importeProvisional)}
+          detalle="Solo con nombre alternativo"
+          tono={vista.metricas.importeProvisional === 0n ? 'neutral' : 'atencion'}
         />
         <Metrica
           etiqueta="Importe pendiente"
           valor={etiquetaImporte(vista.metricas.importePendiente)}
-          detalle="Diferencia a resolver"
-          tono={vista.metricas.importePendiente === 0n ? 'exito' : 'atencion'}
+          detalle="Diferencia sin representación"
+          tono={
+            vista.metricas.importePendiente === 0n && vista.metricas.importeProvisional === 0n
+              ? 'exito'
+              : 'atencion'
+          }
         />
       </div>
+
+      <SimulacionNombreVacio simulacion={vista.simulacionNombreVacio} />
 
       <div className="mt-4 grid gap-3 lg:grid-cols-2">
         <ListaProblemas
