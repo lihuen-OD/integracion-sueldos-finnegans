@@ -20,6 +20,29 @@ abrió la compuerta productiva, **no** se hizo commit, push, PR ni merge.
 
 ---
 
+## Estado vigente
+
+Resumen para retomar (actualizado 30-11-2026). El detalle y el historial completo
+siguen en las secciones 1–10 y los anexos; este bloque no los reemplaza.
+
+- **Último subpaso cerrado:** F14-D.4, simulación del formato físico del TXT (§10.13,
+  commit `a4355e2`). **F14-D.5 no iniciado**; requiere instrucción explícita.
+- **Subpasos implementados:** F14-A vista previa de solo lectura (§10.1–10.5); F14-B
+  diagnóstico de nombres (§10.6); F14-C, C.1 y C.2 nombre bancario alternativo,
+  simulación de nombre vacío y abreviación (§10.7–10.9); F14-D.1 captura de parámetros
+  de envío (§10.10); F14-D.2 evaluación en la vista previa (§10.11); F14-D.3 concepto
+  R1 (§10.12); F14-D.4 formato físico (§10.13).
+- **Compuerta productiva:** `produccionPatagoniaHabilitada()` sigue en `false`. No se
+  generó TXT con datos reales ni hay descarga productiva.
+- **Bloqueos bancarios abiertos (§4.2, §6.1, §10.5):** PAT-6, PAT-7, PAT-8, PAT-10,
+  PAT-12, PAT-14 (`INTERPRETACION_PENDIENTE`; hipótesis técnica D-101, no confirmada),
+  PAT-17/P-30, canal y acuse, aceptación de datos reales y homologación.
+- **Pendiente señalado en §10.13:** el paquete sintético y los golden usan LF sin salto
+  final; deben revisarse (bytes y SHA) antes de cualquier prueba de ingesta, en una
+  etapa posterior.
+
+---
+
 ## Resumen ejecutivo: las siete respuestas
 
 1. **Qué se puede probar hoy con empleados reales.** Se puede probar la importación de

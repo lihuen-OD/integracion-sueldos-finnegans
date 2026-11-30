@@ -377,3 +377,8 @@ sintético, seguro, con aprobación explícita y `check:sensitive` limpio.
 independiente de TXT; matriz trazable; sin bloqueantes abiertos del
 banco para ese generador; reporte de riesgos y evidencia de homologación
 antes de producción.
+
+La parte técnica se ejecuta con `npm run verify`, que incluye
+`typecheck`, `lint`, `format:check`, `check:sensitive`, `test:coverage`
+(suite Vitest completa), `build`, `check:dist` y `test:e2e`. Los demás
+criterios de esta sección se mantienen sin cambios.

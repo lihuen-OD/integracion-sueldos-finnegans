@@ -1,0 +1,16 @@
+{
+  "$schema": "https://json.schemastore.org/claude-code-settings.json",
+  "permissions": {
+    "deny": [
+      "Read(./references/**)",
+      "Read(./private/**)",
+      "Read(./real-data/**)",
+      "Read(**/MAESTRO_*)",
+      "Read(**/PERFIL_EMPRESA*.json)",
+      "Read(**/*.perfil.json)"
+    ]
+  },
+  "enabledPlugins": {
+    "codex@openai-codex": false
+  }
+}

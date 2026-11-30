@@ -1,5 +1,10 @@
 # Prompt inicial para Claude Code · MODO PLAN
 
+> **HISTÓRICO (F0).** Prompt de arranque conservado como registro. Excluido de la
+> lectura habitual: sus instrucciones de lectura total y de acceso a `references/` y a
+> datos reales están reemplazadas por `AGENTS.md` y `CLAUDE.md`. No seguirlo como
+> instrucción vigente.
+
 Quiero desarrollar desde cero una aplicación local y offline para
 convertir liquidaciones de haberes de Finnegans a archivos TXT bancarios
 para Banco Nación (Pagos GT Haberes) y Banco Patagonia (Plan Sueldos
