@@ -12,6 +12,7 @@ import type {
   EstadoParametroEnvioVistaPreviaPatagonia,
   EstadoVistaPreviaPatagonia,
   EvaluacionParametrosEnvioVistaPreviaPatagonia,
+  SimulacionFormatoFisicoPatagonia,
   ParametroEnvioNoEvaluadoPatagonia,
   ProblemaDatoPatagonia,
   RequisitoHomologacionPatagonia,
@@ -403,6 +404,101 @@ function ListaParametrosEvaluados({
   );
 }
 
+const MOTIVO_FORMATO_NO_CALCULABLE: Readonly<
+  Record<Extract<SimulacionFormatoFisicoPatagonia, { estado: 'NO_CALCULABLE' }>['motivo'], string>
+> = {
+  SIN_CONCILIACION: 'No hay una validación vigente.',
+  SIN_PAGOS: 'No hay pagos asignados a Banco Patagonia.',
+  PAGOS_PENDIENTES:
+    'Hay filas asignadas a Patagonia que todavía no se pueden convertir en pago: se calcula cuando estén todas.',
+  LOTEO_NO_RESUELTO: 'El loteo técnico no se puede resolver con los pagos actuales.',
+};
+
+const FORMATO_NUMERO = new Intl.NumberFormat('es-AR');
+
+function FormatoFisico({ simulacion }: { readonly simulacion: SimulacionFormatoFisicoPatagonia }) {
+  const separador =
+    simulacion.hipotesis.separador === 'CRLF' ? 'CRLF (retorno de carro + salto de línea)' : 'LF';
+  return (
+    <div className="mt-3 grid gap-3 lg:grid-cols-2" data-testid="vista-formato-fisico">
+      <div
+        className="rounded-lg border border-slate-200 bg-white p-3"
+        data-testid="vista-formato-estructura"
+      >
+        <h4 className="text-sm font-semibold text-marca-950">
+          Estructura técnica del TXT · simulación
+        </h4>
+        <p className="mt-1 text-xs text-slate-600">
+          Cálculo hipotético a partir de los pagos y lotes vigentes. No se generan bytes ni
+          archivos.
+        </p>
+        <dl className="mt-2 grid grid-cols-[auto_1fr] gap-x-3 gap-y-1 text-sm text-slate-700">
+          <dt className="font-medium">Codificación</dt>
+          <dd data-testid="vista-formato-encoding">ASCII sin BOM</dd>
+          <dt className="font-medium">Longitud</dt>
+          <dd data-testid="vista-formato-longitud">
+            {`${String(simulacion.longitudRegistro)} posiciones por registro`}
+          </dd>
+          <dt className="font-medium">Separador propuesto</dt>
+          <dd data-testid="vista-formato-separador">{separador}</dd>
+          <dt className="font-medium">Separador final propuesto</dt>
+          <dd data-testid="vista-formato-final">
+            {simulacion.hipotesis.separadorFinal
+              ? `${simulacion.hipotesis.separador} después del último registro`
+              : 'Sin separador después del último registro'}
+          </dd>
+          {simulacion.estado === 'CALCULADO' ? (
+            <>
+              <dt className="font-medium">Registros</dt>
+              <dd data-testid="vista-formato-registros">
+                {`R0: ${String(simulacion.registros.r0)} · R1: ${FORMATO_NUMERO.format(
+                  simulacion.registros.r1,
+                )} · R2: ${FORMATO_NUMERO.format(simulacion.registros.r2)} · Total: ${FORMATO_NUMERO.format(
+                  simulacion.registros.total,
+                )}`}
+              </dd>
+              <dt className="font-medium">Tamaño hipotético</dt>
+              <dd data-testid="vista-formato-bytes">
+                {`${FORMATO_NUMERO.format(simulacion.bytesHipoteticos)} bytes`}
+              </dd>
+            </>
+          ) : (
+            <>
+              <dt className="font-medium">Registros y tamaño</dt>
+              <dd data-testid="vista-formato-no-calculable">
+                {`No calculable. ${MOTIVO_FORMATO_NO_CALCULABLE[simulacion.motivo]}`}
+              </dd>
+            </>
+          )}
+        </dl>
+      </div>
+      <div
+        className="rounded-lg border border-amber-200 bg-amber-50 p-3"
+        data-testid="vista-formato-homologacion"
+      >
+        <h4 className="text-sm font-semibold text-marca-950">
+          Homologación bancaria · PAT-14 pendiente
+        </h4>
+        <ul className="mt-1 list-disc space-y-1 pl-5 text-sm text-slate-700">
+          <li>Los 200 caracteres por registro están confirmados por el diseño del banco.</li>
+          <li>
+            ASCII sin BOM se infiere del modelo TXT recibido y de las restricciones de caracteres;
+            el banco no nombró un encoding.
+          </li>
+          <li>
+            CRLF entre registros y CRLF final coinciden con el modelo TXT recibido, pero Banco
+            Patagonia no confirmó por escrito el encoding, los separadores ni el salto final.
+          </li>
+          <li>
+            Esta simulación no declara el archivo apto para pagos reales ni habilita su generación o
+            descarga.
+          </li>
+        </ul>
+      </div>
+    </div>
+  );
+}
+
 function ListaCampos({ campos }: { readonly campos: readonly CampoACorregirPatagonia[] }) {
   return (
     <div className="rounded-lg border border-slate-200 bg-white p-3" data-testid="vista-campos">
@@ -581,6 +677,8 @@ export function PanelVistaPreviaPatagonia({
           <ListaParametrosEvaluados evaluacion={vista.evaluacionParametrosEnvio} />
         )}
       </div>
+
+      <FormatoFisico simulacion={vista.formatoFisico} />
 
       <div
         className="mt-3 rounded-lg border border-slate-200 bg-white p-3"

@@ -11,7 +11,9 @@
 //   clasifica FALTANTE / INVALIDO / VALIDO_TECNICO con los validadores bancarios vigentes
 //   (vía `evaluarParametrosEnvioPatagonia`), y sus pendientes de homologación (PAT-5,
 //   PAT-12, tomados de la spec) se informan aparte, sin mezclarlos con errores del
-//   operador. PAT-14 (encoding, separador y salto final) sigue SIEMPRE no evaluado.
+//   operador. PAT-14 (encoding, separador y salto final) sigue SIEMPRE no evaluado;
+// - formato físico (F14-D.4): simulación aritmética de registros y tamaño con la hipótesis
+//   propuesta (CRLF + CRLF final), sin bytes; ver `formatoFisicoPatagonia.ts`.
 //
 // Por eso el resultado nunca se rotula «APTO_TECNICAMENTE»: aun con los cuatro parámetros
 // técnicamente válidos, el máximo estado alcanzable es DATOS_COMPLETOS y los parámetros no
@@ -68,6 +70,12 @@ import {
   type ClaveParametroEnvioPatagonia,
   type ParametrosEnvioCapturadosPatagonia,
 } from './parametrosEnvioPatagonia';
+import {
+  simularFormatoFisicoPatagonia,
+  type HipotesisFormatoFisicoPatagonia,
+  type SimulacionFormatoFisicoPatagonia,
+} from './formatoFisicoPatagonia';
+export type { SimulacionFormatoFisicoPatagonia } from './formatoFisicoPatagonia';
 export type {
   ClaveParametroEnvioPatagonia,
   ParametrosEnvioCapturadosPatagonia,
@@ -76,14 +84,24 @@ export type {
 /**
  * Configuración técnica mínima para armar la spec sin parámetros de envío.
  * PAT-1 ESPACIOS y PAT-2 ALFANUMERICA son las hipótesis confirmadas (PC-01/PC-02).
- * PAT-14 (encoding, separador y salto final) sigue sin decisión bancaria: los valores
- * elegidos solo permiten construir la spec y se informan como NO evaluados.
+ * PAT-14 (encoding, separador y salto final) sigue sin decisión bancaria. F14-D.4: los
+ * separadores coinciden con la hipótesis propuesta (CRLF y CRLF final, observados en el
+ * modelo TXT del banco); solo sirven para construir la spec, la vista previa nunca produce
+ * bytes y la hipótesis no está confirmada. `crearSpecPatagoniaB2` sigue sin defaults.
  */
 export const CONFIGURACION_TECNICA_VISTA_PREVIA_PATAGONIA: ConfiguracionTecnicaPatagonia = {
   hipotesisRellenoPat1: 'ESPACIOS',
   hipotesisDependenciaPat2: 'ALFANUMERICA',
-  lineSeparator: '\n',
-  trailingSeparator: false,
+  lineSeparator: '\r\n',
+  trailingSeparator: true,
+};
+
+/** Hipótesis física de la simulación, derivada de la misma configuración (fuente única). */
+const HIPOTESIS_FORMATO_VISTA_PREVIA: HipotesisFormatoFisicoPatagonia = {
+  encoding: 'ASCII',
+  bom: false,
+  separador: CONFIGURACION_TECNICA_VISTA_PREVIA_PATAGONIA.lineSeparator === '\r\n' ? 'CRLF' : 'LF',
+  separadorFinal: CONFIGURACION_TECNICA_VISTA_PREVIA_PATAGONIA.trailingSeparator,
 };
 
 export type EstadoVistaPreviaPatagonia =
@@ -325,6 +343,8 @@ export interface VistaPreviaPatagonia {
   readonly permiteDescarga: false;
   /** Clasificación de los parámetros de envío; null si la entrada no los trajo. */
   readonly evaluacionParametrosEnvio: EvaluacionParametrosEnvioVistaPreviaPatagonia | null;
+  /** F14-D.4: simulación aritmética del formato físico (PAT-14 pendiente); sin bytes. */
+  readonly formatoFisico: SimulacionFormatoFisicoPatagonia;
 }
 
 const PARAMETROS_NO_EVALUADOS: readonly ParametroEnvioNoEvaluadoPatagonia[] = [
@@ -348,7 +368,7 @@ const PARAMETROS_NO_EVALUADOS: readonly ParametroEnvioNoEvaluadoPatagonia[] = [
   {
     codigo: 'PAT_14',
     detalle:
-      'No evaluados encoding, separador de línea ni salto final (PAT-14). Los valores usados para armar la spec son una hipótesis técnica, no una decisión del banco.',
+      'No evaluados encoding, separador de línea ni salto final (PAT-14). La simulación usa CRLF con CRLF final, observados en el modelo del banco: es una hipótesis técnica, no una decisión del banco.',
   },
 ];
 
@@ -1188,6 +1208,10 @@ export function vistaPreviaPatagonia(entrada: EntradaVistaPreviaPatagonia): Vist
       aptitud,
       permiteDescarga: false,
       evaluacionParametrosEnvio,
+      formatoFisico: simularFormatoFisicoPatagonia(
+        { pagosConvertibles: null, asignados: 0, loteo: null },
+        HIPOTESIS_FORMATO_VISTA_PREVIA,
+      ),
     };
   }
 
@@ -1225,11 +1249,16 @@ export function vistaPreviaPatagonia(entrada: EntradaVistaPreviaPatagonia): Vist
   };
 
   clasificarNoConvertibles(entrada.conciliacion, cobertura, acumuladores);
-  clasificarPolitica(
-    pagos,
-    politicaDesdeEntrada(entrada, entrada.conciliacion),
-    registrosPorRef,
-    acumuladores,
+  const politica = politicaDesdeEntrada(entrada, entrada.conciliacion);
+  clasificarPolitica(pagos, politica, registrosPorRef, acumuladores);
+  // F14-D.4: el mismo loteo de la política vigente; la simulación no lo recalcula.
+  const formatoFisico = simularFormatoFisicoPatagonia(
+    {
+      pagosConvertibles: pagos.length,
+      asignados: cobertura.asignadas.cantidad,
+      loteo: pagos.length > 0 ? politica.loteo(pagos) : null,
+    },
+    HIPOTESIS_FORMATO_VISTA_PREVIA,
   );
 
   const pat8 = requisitoPat8(pagos);
@@ -1268,5 +1297,6 @@ export function vistaPreviaPatagonia(entrada: EntradaVistaPreviaPatagonia): Vist
     aptitud,
     permiteDescarga: false,
     evaluacionParametrosEnvio,
+    formatoFisico,
   };
 }

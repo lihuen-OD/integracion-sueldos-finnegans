@@ -142,6 +142,36 @@ describe('App · parámetros de envío Patagonia (F14-D.1)', () => {
     expect(screen.getByTestId('panel-resumen')).toBeInTheDocument();
   });
 
+  it('F14-D.4: la vista previa muestra el formato físico propuesto y PAT-14 pendiente', async () => {
+    const usuario = userEvent.setup();
+    render(<App />);
+    await concilacionVisible(usuario);
+
+    const estructura = screen.getByTestId('vista-formato-estructura');
+    expect(estructura).toHaveTextContent('simulación');
+    expect(screen.getByTestId('vista-formato-encoding')).toHaveTextContent('ASCII sin BOM');
+    expect(screen.getByTestId('vista-formato-longitud')).toHaveTextContent(
+      '200 posiciones por registro',
+    );
+    expect(screen.getByTestId('vista-formato-separador')).toHaveTextContent('CRLF');
+    expect(screen.getByTestId('vista-formato-final')).toHaveTextContent(
+      'CRLF después del último registro',
+    );
+    // Corrida sintética solo de Banco Nación: sin pagos Patagonia no se inventan conteos.
+    expect(screen.getByTestId('vista-formato-no-calculable')).toHaveTextContent(
+      'No calculable. No hay pagos asignados a Banco Patagonia.',
+    );
+    expect(screen.queryByTestId('vista-formato-bytes')).not.toBeInTheDocument();
+    const homologacion = screen.getByTestId('vista-formato-homologacion');
+    expect(homologacion).toHaveTextContent('PAT-14 pendiente');
+    expect(homologacion).toHaveTextContent('no confirmó por escrito');
+    expect(homologacion).toHaveTextContent('no declara el archivo apto para pagos reales');
+    expect(screen.getByTestId('vista-formato-fisico').querySelectorAll('button, a')).toHaveLength(
+      0,
+    );
+    expect(screen.getByTestId('panel-resumen')).toBeInTheDocument();
+  });
+
   it('Reiniciar la corrida descarta lo capturado y vuelve a proponer la fecha', async () => {
     const usuario = userEvent.setup();
     vi.spyOn(window, 'confirm').mockReturnValue(true);

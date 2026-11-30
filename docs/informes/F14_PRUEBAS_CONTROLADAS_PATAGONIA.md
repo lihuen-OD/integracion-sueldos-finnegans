@@ -2,7 +2,7 @@
 
 **Fecha:** 13-11-2026 (informe original); **actualizado 16-11-2026 con F14-A, 24-11-2026
 con F14-B, F14-C y F14-C.1, 26-11-2026 con F14-C.2, 27-11-2026 con F14-D.1 y
-30-11-2026 con F14-D.2 y F14-D.3**.
+30-11-2026 con F14-D.2, F14-D.3 y F14-D.4**.
 **Rama:** `f14-pruebas-controladas-patagonia`.
 **Base:** `main` @ `221f8d476725177e26bbbd5bd87764819954d827`.
 **Alcance:** análisis, verificación de código y documentación (13-11-2026) más la
@@ -1175,6 +1175,58 @@ cambiaron las posiciones 7–16 de cada R1; SHA históricos y vigentes en docs/0
 ejemplo obsoleto y si el concepto es texto libre o catálogo. PAT-5, PAT-12, PAT-14 y
 PAT-17 siguen `INTERPRETACION_PENDIENTE`.
 
+### 10.13 Simulación del formato físico del TXT (F14-D.4, 30-11-2026)
+
+**Evidencia de PAT-14.**
+
+| Aspecto | Evidencia | Clasificación |
+|---|---|---|
+| 200 caracteres por registro | DRPS «Descripción del archivo – longitud 200 caracteres»; PAT-DR p.8 | **Confirmado** por el diseño |
+| ASCII sin BOM | Modelo TXT: 0 bytes > 0x7E, sin BOM; respuestas escritas 6 y 8 (solo letras y números qwerty) | **Inferido**; el banco no nombra un encoding |
+| CRLF entre registros | Modelo TXT: 3 CRLF, sin LF ni CR sueltos; la respuesta escrita 7 no contesta | **Observado en el modelo**, pendiente de homologación |
+| CRLF después del último registro | Modelo TXT: termina en CRLF, sin línea vacía extra | **Observado en el modelo**, pendiente de homologación |
+
+Modelo TXT del banco (`Modelo_ACRE2614 (1).txt`, SHA-256 `d17ce90e…`, no versionado):
+606 bytes = 3 × 200 + 3 × 2; registros R0, R1 y R2, todos de 200.
+
+**Hipótesis técnica propuesta (aprobada por el usuario, D-101).** ASCII sin BOM,
+registros de 200, CRLF entre registros y CRLF final. Coincide con el modelo; **no** es
+obligatoria ni está confirmada por el banco.
+
+**Implementación.** `src/run/formatoFisicoPatagonia.ts` (función pura
+`simularFormatoFisicoPatagonia`) calcula R0 = 1, R1 = lotes, R2 = pagos, total y el
+tamaño hipotético (con la hipótesis propuesta, `registros × 200 + registros × 2`). La
+longitud se lee de la spec. El loteo **no** se recalcula: recibe el resultado de
+`politica.loteo(pagos)` que la vista previa ya usa. Si no hay conciliación, no hay pagos
+Patagonia, hay filas asignadas todavía no convertibles o el loteo no se resuelve, el
+resultado es «No calculable» (no se estiman archivos parciales). La vista previa expone
+`formatoFisico` y su panel muestra dos bloques: «Estructura técnica del TXT ·
+simulación» y «Homologación bancaria · PAT-14 pendiente». No se mapea, no se serializa,
+no se generan bytes ni descargas; la interfaz solo importa tipos. La configuración interna
+de la vista previa pasó de LF sin final a CRLF con final (solo arma la spec);
+`crearSpecPatagoniaB2` sigue sin defaults y el serializador y el motor no cambiaron.
+
+**Diferencia con el paquete sintético.** El paquete sintético de Patagonia
+(`ACREXXXX.TXT`, 803 bytes, SHA-256 `88cad034…`) y los golden técnicos usan **LF sin
+salto final**. No representan la hipótesis CRLF con final: no deben enviarse al banco ni
+presentarse como tal. El paquete deberá revisarse, con comparación de bytes y SHA, antes
+de cualquier prueba de ingesta bancaria (etapa posterior).
+
+**Pruebas.** Unitarias de la función (las cuatro combinaciones, 606 bytes para tres
+registros, 1.500 pagos → 999 + 501 → 1.503 registros, sin pagos, filas pendientes,
+loteo no resuelto, determinismo). Correspondencia con el motor en las cuatro
+combinaciones: tamaño igual a los bytes producidos, 200 por registro, sin BOM, ASCII
+imprimible, separadores sin mezcla, salto final según la hipótesis e inspector que
+acepta la misma configuración y rechaza BOM, separador mezclado, salto final distinto y
+línea vacía. Golden sin cambios (SHA verificados; 1004 = 5 × 200 + 4 con LF sin final).
+Vista previa, `App` y E2E: hipótesis visible, conteos y tamaño correctos, PAT-14
+pendiente, sin botones ni descargas; conciliación, nombres e importes intactos.
+
+**Consulta pendiente al banco (homologación).** Confirmar: encoding (ASCII u otro, p. ej.
+Windows-1252), separador de registros (CRLF o LF) y si el salto después del último
+registro es obligatorio, opcional o no admitido. PAT-14 sigue `INTERPRETACION_PENDIENTE`
+(`C` contingente, D-090).
+
 ---
 
 ## Anexo A — Conteo de registros esperados
@@ -1201,7 +1253,9 @@ Límites:
 
 Ejemplo genérico, sin datos reales: 1.500 pagos → 2 lotes → 1.503 registros. No se
 calcula el tamaño final en bytes porque PAT-14 sigue abierto: el encoding, el separador y
-el salto final no están confirmados.
+el salto final no están confirmados. Desde F14-D.4 la vista previa muestra un tamaño
+**hipotético** con la hipótesis propuesta (CRLF y CRLF final): 1.503 registros →
+1.503 × 202 = 303.606 bytes (§10.13); sigue sin ser un tamaño confirmado.
 
 ---
 

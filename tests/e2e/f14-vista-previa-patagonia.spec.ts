@@ -159,6 +159,24 @@ test.describe('F14-A · vista previa técnica Patagonia B.2', () => {
     );
     await expect(page.getByTestId('vista-parametros-evaluados')).toContainText('Concepto del R1');
 
+    // F14-D.4: simulación del formato físico (2 pagos, 1 lote) y PAT-14 pendiente.
+    await expect(page.getByTestId('vista-formato-estructura')).toContainText('simulación');
+    await expect(page.getByTestId('vista-formato-encoding')).toHaveText('ASCII sin BOM');
+    await expect(page.getByTestId('vista-formato-separador')).toContainText('CRLF');
+    await expect(page.getByTestId('vista-formato-final')).toHaveText(
+      'CRLF después del último registro',
+    );
+    await expect(page.getByTestId('vista-formato-registros')).toHaveText(
+      'R0: 1 · R1: 1 · R2: 2 · Total: 4',
+    );
+    await expect(page.getByTestId('vista-formato-bytes')).toHaveText('808 bytes');
+    await expect(page.getByTestId('vista-formato-homologacion')).toContainText('PAT-14 pendiente');
+    await expect(page.getByTestId('vista-formato-homologacion')).toContainText(
+      'no declara el archivo apto para pagos reales',
+    );
+    await expect(page.getByTestId('vista-formato-fisico').getByRole('button')).toHaveCount(0);
+    await expect(page.getByTestId('vista-formato-fisico').getByRole('link')).toHaveCount(0);
+
     // Nunca hay una acción de descarga dentro de la vista previa.
     await expect(panel.getByRole('button', { name: /descargar/i })).toHaveCount(0);
     await expect(panel.getByRole('link', { name: /descargar/i })).toHaveCount(0);

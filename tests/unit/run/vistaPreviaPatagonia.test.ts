@@ -10,9 +10,11 @@ import {
   politicaLiquidacionesDesdeSeleccionPatagonia,
 } from '../../../src/run/seleccionLiquidacionPatagonia';
 import {
+  CONFIGURACION_TECNICA_VISTA_PREVIA_PATAGONIA,
   vistaPreviaPatagonia,
   type ParametrosEnvioCapturadosPatagonia,
 } from '../../../src/run/vistaPreviaPatagonia';
+import { HIPOTESIS_FORMATO_FISICO_PROPUESTA_PATAGONIA } from '../../../src/run/formatoFisicoPatagonia';
 import {
   parametrosEnvioPatagoniaIniciales,
   proponerFechaPresentacionPatagonia,
@@ -1173,5 +1175,98 @@ describe('vistaPreviaPatagonia · F14-D.2 parámetros de envío', () => {
       'PAT_14',
     ]);
     expect(vista.permiteDescarga).toBe(false);
+  });
+});
+
+describe('vistaPreviaPatagonia · F14-D.4 formato físico (simulación PAT-14)', () => {
+  it('la configuración interna usa CRLF con CRLF final, coherente con la hipótesis propuesta', () => {
+    expect(CONFIGURACION_TECNICA_VISTA_PREVIA_PATAGONIA.lineSeparator).toBe('\r\n');
+    expect(CONFIGURACION_TECNICA_VISTA_PREVIA_PATAGONIA.trailingSeparator).toBe(true);
+    const vista = vistaDe(corrridaPatagonia());
+    expect(vista.formatoFisico.hipotesis).toEqual(HIPOTESIS_FORMATO_FISICO_PROPUESTA_PATAGONIA);
+  });
+
+  it('sin conciliación: no calculable y PAT-14 sigue no evaluado', () => {
+    const vista = vistaPreviaPatagonia({
+      perfil: PERFIL,
+      conciliacion: null,
+      seleccionLiquidacionPatagonia: null,
+      huellaFinnegans: HUELLA,
+    });
+    expect(vista.formatoFisico).toMatchObject({
+      estado: 'NO_CALCULABLE',
+      motivo: 'SIN_CONCILIACION',
+      pendienteHomologacion: true,
+    });
+    expect(vista.problemas.parametrosEnvioNoEvaluados.map((item) => item.codigo)).toContain(
+      'PAT_14',
+    );
+  });
+
+  it('dos pagos en un lote: R0 1, R1 1, R2 2, 4 registros y 808 bytes hipotéticos', () => {
+    const vista = vistaDe(corrridaPatagonia());
+    expect(vista.formatoFisico).toMatchObject({
+      estado: 'CALCULADO',
+      longitudRegistro: 200,
+      registros: { r0: 1, r1: 1, r2: 2, total: 4 },
+      bytesHipoteticos: 4 * 200 + 4 * 2,
+      pendienteHomologacion: true,
+    });
+    // La simulación no cambia el estado ni habilita descargas, y no expone bytes.
+    expect(vista.estado).toBe('DATOS_COMPLETOS');
+    expect(vista.permiteDescarga).toBe(false);
+    expect(vista.formatoFisico).not.toHaveProperty('bytes');
+    expect(vista.problemas.parametrosEnvioNoEvaluados.map((item) => item.codigo)).toContain(
+      'PAT_14',
+    );
+    expect(vista.pendientesBancarios.map((item) => item.codigo)).toContain('PAT-14');
+  });
+
+  it('una fila asignada no convertible: no calculable, sin estimar un archivo parcial', () => {
+    const vista = vistaDe(corrridaPatagonia([{ PAT_CODIGO_DEPENDENCIA: null }, undefined]));
+    expect(vista.formatoFisico).toMatchObject({
+      estado: 'NO_CALCULABLE',
+      motivo: 'PAGOS_PENDIENTES',
+    });
+    expect(vista.formatoFisico).not.toHaveProperty('bytesHipoteticos');
+  });
+
+  it('corrida mixta: solo cuenta las filas Patagonia y no toca Banco Nación', () => {
+    const armado = corrridaMixtaConNombreLargo();
+    const bna = armado.conciliacion.filas[1];
+    const antes = JSON.stringify(bna, (_clave, valor: unknown) =>
+      typeof valor === 'bigint' ? valor.toString() : valor,
+    );
+    const vista = vistaDe(armado);
+    expect(vista.formatoFisico).toMatchObject({
+      estado: 'CALCULADO',
+      registros: { r0: 1, r1: 1, r2: 1, total: 3 },
+      bytesHipoteticos: 606,
+    });
+    expect(
+      JSON.stringify(bna, (_clave, valor: unknown) =>
+        typeof valor === 'bigint' ? valor.toString() : valor,
+      ),
+    ).toBe(antes);
+  });
+
+  it('conserva conciliación, nombres provisionales e importes', () => {
+    const armado = corrridaConNombres([
+      { apellido: 'Fernández Gómez', nombre: 'María de los Ángeles' },
+    ]);
+    const conciliacionAntes = JSON.stringify(armado.conciliacion, (_clave, valor: unknown) =>
+      typeof valor === 'bigint' ? valor.toString() : valor,
+    );
+    const vista = vistaDe(armado);
+    expect(vista.formatoFisico).toMatchObject({ estado: 'CALCULADO', bytesHipoteticos: 606 });
+    expect(vista.propuestasNombre[0]?.propuesta).toBe('FERNANDEZ MARIA');
+    expect(vista.metricas.importeAsignado).toBe(armado.conciliacion.filas[0]?.linea.neto);
+    expect(
+      JSON.stringify(armado.conciliacion, (_clave, valor: unknown) =>
+        typeof valor === 'bigint' ? valor.toString() : valor,
+      ),
+    ).toBe(conciliacionAntes);
+    expect(produccionPatagoniaHabilitada()).toBe(false);
+    expect(produccionBnaHabilitada()).toBe(false);
   });
 });
