@@ -177,8 +177,28 @@ Estas prohibiciones son instruccionales. Los controles técnicos son
 
 ## Política Codex
 
--   Permitido: **no** para código ni documentación del proyecto hasta
-    autorización explícita del usuario (el diff se envía a OpenAI).
--   Si se autoriza: cupo por fase ≤ 3 review R2 y ≤ 1 adversarial-review
-    R3; foco en `src/banks/`, `src/run/` y guardrails.
--   Excluido siempre: `references/`, datos reales, rutas prohibidas.
+-   Permitido: **condicionado**. El usuario autorizó Codex para el código
+    del proyecto (30-11-2026), pero las revisiones solo se permiten
+    cuando la información sensible (datos reales, respaldos,
+    `references/`, credenciales) esté **efectivamente aislada** mediante
+    un control técnico verificado con señuelos. Hoy Codex puede leer
+    cualquier archivo del usuario: la condición **no se cumple**.
+-   Mientras no se cumpla, `codex@openai-codex` permanece desactivado en
+    `.claude/settings.json`. Reactivarlo requiere evidencia del control
+    de aislamiento y decisión documentada del usuario en `docs/07`.
+-   El diff y los archivos sin seguimiento no ignorados se envían a
+    OpenAI.
+-   Rol: auditor de solo lectura y segunda opinión técnica. Claude es el
+    único agente escritor; Codex no implementa ni modifica archivos.
+-   Uso según nivel R0–R3: nada en R0/R1; R2 → `/codex:review`;
+    R3 → `/codex:adversarial-review` con foco. Cupo por fase ≤ 3 review
+    R2 y ≤ 1 adversarial-review R3 (límite, no objetivo); foco en
+    `src/banks/`, `src/run/` y guardrails.
+-   Los comandos de revisión los ejecuta el usuario; Claude solo los
+    recomienda. Rescue y Transfer restringidos; Review Gate desactivado.
+-   Antes de cada revisión: working tree sin archivos sin seguimiento
+    ajenos al cambio (`git status --short --untracked-files=all`).
+-   Excluido siempre: `references/`, datos reales, respaldos,
+    credenciales, rutas prohibidas. Estas exclusiones y el sandbox de
+    solo lectura de Codex son instruccionales o parciales: no aíslan la
+    información (Codex puede leer cualquier archivo local).
