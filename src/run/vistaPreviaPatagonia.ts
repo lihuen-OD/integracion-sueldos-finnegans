@@ -1,17 +1,22 @@
-// F14-A: vista previa técnica de Banco Patagonia B.2. Es un adaptador de SOLO LECTURA
-// sobre la conciliación vigente: reutiliza readiness, spec/aptitud, cobertura de pagos,
-// política C5-A, loteo y validaciones del dominio. No recibe parámetros de envío, no
-// serializa, no calcula hash, no propone nombre de archivo y NUNCA habilita una descarga.
+// F14-A/F14-D.2: vista previa técnica de Banco Patagonia B.2. Es un adaptador de SOLO
+// LECTURA sobre la conciliación vigente: reutiliza readiness, spec/aptitud, cobertura de
+// pagos, política C5-A, loteo y validaciones del dominio. No serializa, no calcula hash, no
+// propone nombre de archivo y NUNCA habilita una descarga.
 //
 // Separación explícita para RRHH:
 // - datos faltantes / inválidos del maestro o de la liquidación;
 // - decisiones de empresa (tipo de liquidación R2 por descripción exacta);
 // - requisitos de homologación y pendientes bancarios;
-// - parámetros de envío no evaluados (fechas, número de envío, concepto R1 y PAT-14).
+// - parámetros de envío (F14-D.2): si el operador los capturó en el paso 5, cada uno se
+//   clasifica FALTANTE / INVALIDO / VALIDO_TECNICO con los validadores bancarios vigentes
+//   (vía `evaluarParametrosEnvioPatagonia`), y sus pendientes de homologación (PAT-5,
+//   PAT-12, tomados de la spec) se informan aparte, sin mezclarlos con errores del
+//   operador. PAT-14 (encoding, separador y salto final) sigue SIEMPRE no evaluado.
 //
-// Por eso el resultado nunca se rotula «APTO_TECNICAMENTE»: con parámetros de envío sin
-// evaluar, el máximo estado alcanzable es DATOS_COMPLETOS. La compuerta productiva
-// (`produccionPatagoniaHabilitada`) no se consulta ni se modifica.
+// Por eso el resultado nunca se rotula «APTO_TECNICAMENTE»: aun con los cuatro parámetros
+// técnicamente válidos, el máximo estado alcanzable es DATOS_COMPLETOS y los parámetros no
+// alteran ese estado. La compuerta productiva (`produccionPatagoniaHabilitada`) no se
+// consulta ni se modifica.
 import type { CampoBancario, MasterRecord } from '../domain/maestro';
 import type { CodigoIncidencia, SourceRef } from '../domain/incidencias';
 import { DESCRIPCION_CODIGO, claveRef } from '../domain/incidencias';
@@ -57,6 +62,16 @@ import {
   revisionSeleccionLiquidacionPatagonia,
   type SnapshotSeleccionLiquidacionPatagonia,
 } from './seleccionLiquidacionPatagonia';
+import {
+  evaluarParametrosEnvioPatagonia,
+  mensajeEvaluacionCampoParametroEnvio,
+  type ClaveParametroEnvioPatagonia,
+  type ParametrosEnvioCapturadosPatagonia,
+} from './parametrosEnvioPatagonia';
+export type {
+  ClaveParametroEnvioPatagonia,
+  ParametrosEnvioCapturadosPatagonia,
+} from './parametrosEnvioPatagonia';
 
 /**
  * Configuración técnica mínima para armar la spec sin parámetros de envío.
@@ -93,7 +108,9 @@ export type MotivoVistaPreviaPatagonia =
   | 'DECISIONES_DE_EMPRESA_PENDIENTES'
   | 'CONFIGURACION_EMPRESA_INCOMPLETA'
   | 'HOMOLOGACION_PENDIENTE'
-  | 'PARAMETROS_DE_ENVIO_NO_EVALUADOS';
+  | 'PARAMETROS_DE_ENVIO_NO_EVALUADOS'
+  | 'PARAMETROS_DE_ENVIO_EVALUADOS'
+  | 'PARAMETROS_DE_ENVIO_INCOMPLETOS';
 
 export interface MetricasVistaPreviaPatagonia {
   readonly asignados: number;
@@ -226,11 +243,52 @@ export interface ParametroEnvioNoEvaluadoPatagonia {
   readonly detalle: string;
 }
 
+/** Los cuatro parámetros de envío que captura el paso 5 (PAT_14 no se captura). */
+export type CodigoParametroEnvioPatagonia =
+  'FECHA_PRESENTACION' | 'FECHA_ACREDITACION' | 'NUMERO_ENVIO' | 'CONCEPTO_R1';
+
+/**
+ * Clasificación de un parámetro en la vista previa (F14-D.2). `VALIDO_TECNICO` solo dice
+ * que cumple las reglas implementadas hoy: no es aceptación del banco ni aptitud de envío.
+ */
+export type EstadoParametroEnvioVistaPreviaPatagonia = 'FALTANTE' | 'INVALIDO' | 'VALIDO_TECNICO';
+
+export interface ParametroEnvioEvaluadoPatagonia {
+  readonly codigo: CodigoParametroEnvioPatagonia;
+  readonly clave: ClaveParametroEnvioPatagonia;
+  readonly etiqueta: string;
+  readonly estado: EstadoParametroEnvioVistaPreviaPatagonia;
+  /** Mismo texto que muestra el panel de captura del paso 5. */
+  readonly detalle: string;
+  /** Issues declarados en la spec para los campos que ocupa el parámetro. */
+  readonly homologacionPendiente: readonly PatagoniaIssueId[];
+  /** Aclaración operativa fija; nunca se verifica contra el banco. */
+  readonly advertencia: string | null;
+}
+
+export interface EvaluacionParametrosEnvioVistaPreviaPatagonia {
+  readonly parametros: readonly ParametroEnvioEvaluadoPatagonia[];
+  readonly faltantes: readonly CodigoParametroEnvioPatagonia[];
+  readonly invalidos: readonly CodigoParametroEnvioPatagonia[];
+  readonly validosTecnicos: readonly CodigoParametroEnvioPatagonia[];
+  /** Los cuatro en `VALIDO_TECNICO`. No es aptitud, homologación ni autorización de envío. */
+  readonly todosValidosTecnicos: boolean;
+  /**
+   * Pendientes de homologación que afectan a los parámetros, separados de los errores del
+   * operador: los issues de la spec (PAT-5, PAT-12) y siempre PAT-14.
+   */
+  readonly homologacionPendiente: readonly RequisitoHomologacionPatagonia[];
+}
+
 export interface ClasificacionProblemasPatagonia {
   readonly datosFaltantes: readonly ProblemaDatoPatagonia[];
   readonly datosInvalidos: readonly ProblemaDatoPatagonia[];
   readonly decisionesDeEmpresa: readonly DecisionPendientePatagonia[];
   readonly requisitosHomologacion: readonly RequisitoHomologacionPatagonia[];
+  /**
+   * Lo que esta capa NO evalúa: los cinco ítems si no recibió parámetros; solo PAT_14 si
+   * los recibió (los otros cuatro pasan a `evaluacionParametrosEnvio`).
+   */
   readonly parametrosEnvioNoEvaluados: readonly ParametroEnvioNoEvaluadoPatagonia[];
 }
 
@@ -240,6 +298,11 @@ export interface EntradaVistaPreviaPatagonia {
   readonly conciliacion: ResultadoConciliacion | null;
   readonly seleccionLiquidacionPatagonia: SnapshotSeleccionLiquidacionPatagonia | null;
   readonly huellaFinnegans: string;
+  /**
+   * Parámetros de envío capturados por el operador en el paso 5 (F14-D.1). Ausente o null:
+   * la vista previa los informa como no evaluados, igual que en F14-A.
+   */
+  readonly parametrosEnvio?: ParametrosEnvioCapturadosPatagonia | null;
 }
 
 export interface VistaPreviaPatagonia {
@@ -260,8 +323,8 @@ export interface VistaPreviaPatagonia {
   readonly aptitud: AptitudPatagonia;
   /** La vista previa nunca ofrece bytes, hash, nombre de archivo ni descarga. */
   readonly permiteDescarga: false;
-  /** Los parámetros de envío no se reciben ni se evalúan en esta capa. */
-  readonly parametrosEnvioEvaluados: false;
+  /** Clasificación de los parámetros de envío; null si la entrada no los trajo. */
+  readonly evaluacionParametrosEnvio: EvaluacionParametrosEnvioVistaPreviaPatagonia | null;
 }
 
 const PARAMETROS_NO_EVALUADOS: readonly ParametroEnvioNoEvaluadoPatagonia[] = [
@@ -288,6 +351,124 @@ const PARAMETROS_NO_EVALUADOS: readonly ParametroEnvioNoEvaluadoPatagonia[] = [
       'No evaluados encoding, separador de línea ni salto final (PAT-14). Los valores usados para armar la spec son una hipótesis técnica, no una decisión del banco.',
   },
 ];
+
+/** Con parámetros capturados, lo único que sigue sin evaluar en esta capa es PAT-14. */
+const PARAMETROS_NO_EVALUADOS_CON_CAPTURA: readonly ParametroEnvioNoEvaluadoPatagonia[] =
+  PARAMETROS_NO_EVALUADOS.filter((parametro) => parametro.codigo === 'PAT_14');
+
+interface DefinicionParametroEnvio {
+  readonly clave: ClaveParametroEnvioPatagonia;
+  readonly codigo: CodigoParametroEnvioPatagonia;
+  readonly etiqueta: string;
+  /** Campos de la spec que ocupa el parámetro: de ahí salen sus issues de homologación. */
+  readonly camposSpec: readonly string[];
+  readonly advertencia: string | null;
+}
+
+const DEFINICIONES_PARAMETROS_ENVIO: readonly DefinicionParametroEnvio[] = [
+  {
+    clave: 'fechaPresentacion',
+    codigo: 'FECHA_PRESENTACION',
+    etiqueta: 'Fecha de presentación (R0)',
+    camposSpec: ['r0_fechaPresentacion'],
+    advertencia: null,
+  },
+  {
+    clave: 'fechaAcreditacion',
+    codigo: 'FECHA_ACREDITACION',
+    etiqueta: 'Fecha de acreditación (R1)',
+    camposSpec: ['r1_fechaAcreditacion'],
+    advertencia:
+      'Solo se controla AAAAMMDD y que la fecha exista; no se validan días hábiles ni anticipación bancaria.',
+  },
+  {
+    clave: 'numeroEnvio',
+    codigo: 'NUMERO_ENVIO',
+    etiqueta: 'Número de envío (R0 y R1)',
+    camposSpec: ['r0_numeroEnvio', 'r1_numeroEnvio'],
+    advertencia:
+      'Debe coincidir con el número registrado en la plataforma del banco; la aplicación no puede comprobarlo.',
+  },
+  {
+    clave: 'concepto',
+    codigo: 'CONCEPTO_R1',
+    etiqueta: 'Concepto del R1',
+    camposSpec: ['r1_concepto'],
+    advertencia:
+      'Es el concepto del registro 1 (R1); no es el tipo de liquidación del R2 elegido en el paso 2.',
+  },
+];
+
+type SpecVistaPrevia = ReturnType<typeof crearSpecPatagoniaB2>;
+
+function issuesDeCamposSpec(
+  spec: SpecVistaPrevia,
+  camposSpec: readonly string[],
+): readonly PatagoniaIssueId[] {
+  const issues = new Set<PatagoniaIssueId>();
+  for (const registro of spec.records) {
+    for (const campo of registro.fields) {
+      if (camposSpec.includes(campo.id)) {
+        for (const issue of campo.issues ?? []) issues.add(issue);
+      }
+    }
+  }
+  return [...issues];
+}
+
+function requisitoDeIssue(id: PatagoniaIssueId): RequisitoHomologacionPatagonia {
+  return {
+    codigo: id,
+    detalle: ISSUES_PATAGONIA[id].tema,
+    afectaBytes: ISSUES_PATAGONIA[id].afectaBytes,
+  };
+}
+
+/**
+ * F14-D.2: clasifica la captura del paso 5 reutilizando `evaluarParametrosEnvioPatagonia`
+ * (validadores bancarios + control de calendario de la interfaz). No normaliza, no completa
+ * valores y no cambia el estado de la vista previa.
+ */
+function evaluarParametrosEnvioVistaPrevia(
+  parametros: ParametrosEnvioCapturadosPatagonia,
+  spec: SpecVistaPrevia,
+): EvaluacionParametrosEnvioVistaPreviaPatagonia {
+  const captura = evaluarParametrosEnvioPatagonia(parametros);
+  const evaluados = DEFINICIONES_PARAMETROS_ENVIO.map(
+    (definicion): ParametroEnvioEvaluadoPatagonia => {
+      const campo = captura.campos[definicion.clave];
+      const estado: EstadoParametroEnvioVistaPreviaPatagonia =
+        campo.estado === 'FALTANTE'
+          ? 'FALTANTE'
+          : campo.estado === 'VALIDO'
+            ? 'VALIDO_TECNICO'
+            : 'INVALIDO';
+      return {
+        codigo: definicion.codigo,
+        clave: definicion.clave,
+        etiqueta: definicion.etiqueta,
+        estado,
+        detalle: mensajeEvaluacionCampoParametroEnvio(campo.estado, campo.errorFormato),
+        homologacionPendiente: issuesDeCamposSpec(spec, definicion.camposSpec),
+        advertencia: definicion.advertencia,
+      };
+    },
+  );
+  const codigosCon = (estado: EstadoParametroEnvioVistaPreviaPatagonia) =>
+    evaluados.filter((item) => item.estado === estado).map((item) => item.codigo);
+  const issues = new Set<PatagoniaIssueId>();
+  for (const item of evaluados) for (const issue of item.homologacionPendiente) issues.add(issue);
+  issues.add('PAT-14');
+  const validosTecnicos = codigosCon('VALIDO_TECNICO');
+  return {
+    parametros: evaluados,
+    faltantes: codigosCon('FALTANTE'),
+    invalidos: codigosCon('INVALIDO'),
+    validosTecnicos,
+    todosValidosTecnicos: validosTecnicos.length === evaluados.length,
+    homologacionPendiente: [...issues].map(requisitoDeIssue),
+  };
+}
 
 function metricasVacias(importeTotal: Centavos | null = null): MetricasVistaPreviaPatagonia {
   return {
@@ -911,6 +1092,7 @@ function motivosDe(
   entrada: EntradaVistaPreviaPatagonia,
   estado: EstadoVistaPreviaPatagonia,
   problemas: ClasificacionProblemasPatagonia,
+  parametrosEnvio: EvaluacionParametrosEnvioVistaPreviaPatagonia | null,
 ): readonly MotivoVistaPreviaPatagonia[] {
   const motivos = new Set<MotivoVistaPreviaPatagonia>();
   if (entrada.perfil === null) motivos.add('PERFIL_AUSENTE');
@@ -929,17 +1111,30 @@ function motivosDe(
     motivos.add('CONFIGURACION_EMPRESA_INCOMPLETA');
   }
   motivos.add('HOMOLOGACION_PENDIENTE');
-  motivos.add('PARAMETROS_DE_ENVIO_NO_EVALUADOS');
+  if (parametrosEnvio === null) {
+    motivos.add('PARAMETROS_DE_ENVIO_NO_EVALUADOS');
+  } else {
+    motivos.add('PARAMETROS_DE_ENVIO_EVALUADOS');
+    if (!parametrosEnvio.todosValidosTecnicos) motivos.add('PARAMETROS_DE_ENVIO_INCOMPLETOS');
+  }
   return [...motivos];
 }
 
-function clasificacionVacia(): ClasificacionProblemasPatagonia {
+function parametrosNoEvaluadosDe(
+  parametrosEnvio: EvaluacionParametrosEnvioVistaPreviaPatagonia | null,
+): readonly ParametroEnvioNoEvaluadoPatagonia[] {
+  return parametrosEnvio === null ? PARAMETROS_NO_EVALUADOS : PARAMETROS_NO_EVALUADOS_CON_CAPTURA;
+}
+
+function clasificacionVacia(
+  parametrosEnvio: EvaluacionParametrosEnvioVistaPreviaPatagonia | null,
+): ClasificacionProblemasPatagonia {
   return {
     datosFaltantes: [],
     datosInvalidos: [],
     decisionesDeEmpresa: [],
     requisitosHomologacion: [],
-    parametrosEnvioNoEvaluados: PARAMETROS_NO_EVALUADOS,
+    parametrosEnvioNoEvaluados: parametrosNoEvaluadosDe(parametrosEnvio),
   };
 }
 
@@ -968,11 +1163,18 @@ export function vistaPreviaPatagonia(entrada: EntradaVistaPreviaPatagonia): Vist
   const aptitud = aptitudPatagonia(spec);
   const requisitosBase = requisitosDe(aptitud);
 
+  // F14-D.2: los parámetros se evalúan aunque no haya conciliación vigente; nunca alteran
+  // el estado ni la conciliación.
+  const evaluacionParametrosEnvio =
+    entrada.parametrosEnvio === undefined || entrada.parametrosEnvio === null
+      ? null
+      : evaluarParametrosEnvioVistaPrevia(entrada.parametrosEnvio, spec);
+
   if (entrada.conciliacion === null) {
-    const problemas = clasificacionVacia();
+    const problemas = clasificacionVacia(evaluacionParametrosEnvio);
     return {
       estado: 'SIN_CONCILIACION',
-      motivos: motivosDe(entrada, 'SIN_CONCILIACION', problemas),
+      motivos: motivosDe(entrada, 'SIN_CONCILIACION', problemas, evaluacionParametrosEnvio),
       perfilVersion: entrada.perfil === null ? null : entrada.perfil.schemaVersion,
       metricas: metricasVacias(),
       propuestasNombre: [],
@@ -985,7 +1187,7 @@ export function vistaPreviaPatagonia(entrada: EntradaVistaPreviaPatagonia): Vist
       readiness: null,
       aptitud,
       permiteDescarga: false,
-      parametrosEnvioEvaluados: false,
+      evaluacionParametrosEnvio,
     };
   }
 
@@ -1035,7 +1237,7 @@ export function vistaPreviaPatagonia(entrada: EntradaVistaPreviaPatagonia): Vist
   const problemas: ClasificacionProblemasPatagonia = {
     ...acumuladores.problemas,
     requisitosHomologacion: requisitos,
-    parametrosEnvioNoEvaluados: PARAMETROS_NO_EVALUADOS,
+    parametrosEnvioNoEvaluados: parametrosNoEvaluadosDe(evaluacionParametrosEnvio),
   };
 
   const camposACorregir: CampoACorregirPatagonia[] = [...acumuladores.campos.entries()].map(
@@ -1045,7 +1247,7 @@ export function vistaPreviaPatagonia(entrada: EntradaVistaPreviaPatagonia): Vist
 
   return {
     estado,
-    motivos: motivosDe(entrada, estado, problemas),
+    motivos: motivosDe(entrada, estado, problemas, evaluacionParametrosEnvio),
     perfilVersion: entrada.perfil === null ? null : entrada.perfil.schemaVersion,
     metricas: metricasDe(
       entrada.conciliacion,
@@ -1065,6 +1267,6 @@ export function vistaPreviaPatagonia(entrada: EntradaVistaPreviaPatagonia): Vist
     readiness,
     aptitud,
     permiteDescarga: false,
-    parametrosEnvioEvaluados: false,
+    evaluacionParametrosEnvio,
   };
 }

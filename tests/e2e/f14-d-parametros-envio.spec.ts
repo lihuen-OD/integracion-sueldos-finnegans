@@ -133,7 +133,7 @@ test.describe('F14-D.1 · parámetros de envío Patagonia B.2 en el paso 5', () 
     // Número de envío: rango técnico provisional 01–97 (PAT-5).
     await page.getByLabel('Número de envío').fill('00');
     await expect(page.getByTestId('param-envio-numeroEnvio-mensaje')).toContainText(
-      '00 y 99 no se aceptan',
+      'Ingresá un número de envío entre 01 y 97. Debe coincidir con el informado en la plataforma de Banco Patagonia.',
     );
     await page.getByLabel('Número de envío').fill('97');
     await expect(page.getByTestId('param-envio-numeroEnvio-mensaje')).toContainText(
@@ -200,6 +200,80 @@ test.describe('F14-D.1 · parámetros de envío Patagonia B.2 en el paso 5', () 
     await expect(page.getByTestId('panel-resumen')).toBeVisible();
     await expect(vistaPrevia).toBeVisible();
     await expect(page.getByTestId('vista-previa-patagonia')).toContainText('Asignados');
+
+    expect(problems).toEqual([]);
+    expect(external(requests)).toEqual([]);
+  });
+});
+
+test.describe('F14-D.2 · evaluación de los parámetros en la vista previa Patagonia', () => {
+  test('la vista previa clasifica, sigue los cambios y nunca habilita descarga', async ({
+    page,
+  }) => {
+    const { requests, problems } = watch(page);
+    const descargas: string[] = [];
+    page.on('download', (descarga) => descargas.push(descarga.suggestedFilename()));
+    await subirCorridaPatagonia(page);
+    await conciliar(page);
+
+    const vistaPrevia = page.getByTestId('vista-previa-patagonia');
+    const evaluados = page.getByTestId('vista-parametros-evaluados');
+    const estado = (codigo: string) => page.getByTestId(`vista-parametro-${codigo}-estado`);
+    await expect(evaluados).toBeVisible();
+    const estadoVista = await page.getByTestId('estado-vista-previa-patagonia').textContent();
+    const propuestas = await page.getByTestId('vista-metrica-propuestas').textContent();
+
+    // Inicio de la corrida: fecha propuesta evaluada; el resto faltante, sin defaults.
+    await expect(estado('FECHA_PRESENTACION')).toHaveText('Válido técnico');
+    await expect(estado('FECHA_ACREDITACION')).toHaveText('Faltante');
+    await expect(estado('NUMERO_ENVIO')).toHaveText('Faltante');
+    await expect(estado('CONCEPTO_R1')).toHaveText('Faltante');
+    await expect(page.getByTestId('vista-parametros')).toContainText('PAT_14');
+
+    // Inválidos: fecha inexistente, número fuera de rango y concepto con caracteres no ASCII.
+    await page.getByLabel('Fecha de presentación').fill('20261131');
+    await page.getByLabel('Fecha de acreditación').fill('20260230');
+    await page.getByLabel('Número de envío').fill('99');
+    await page.getByLabel('Concepto del R1').fill('AÑO 2026');
+    await expect(estado('FECHA_PRESENTACION')).toHaveText('Inválido');
+    await expect(estado('FECHA_ACREDITACION')).toHaveText('Inválido');
+    await expect(estado('NUMERO_ENVIO')).toHaveText('Inválido');
+    await expect(estado('CONCEPTO_R1')).toHaveText('Inválido');
+    await expect(page.getByTestId('vista-parametros-conteo')).toHaveText(
+      '0 válidos técnicos · 0 faltantes · 4 inválidos',
+    );
+
+    // Corregidos: válidos técnicos, con homologación aparte y PAT-14 visible.
+    await page.getByLabel('Fecha de presentación').fill('20261130');
+    await page.getByLabel('Fecha de acreditación').fill('20261201');
+    await page.getByLabel('Número de envío').fill('01');
+    await page.getByLabel('Concepto del R1').fill('HABERES');
+    await expect(page.getByTestId('vista-parametros-conteo')).toHaveText(
+      '4 válidos técnicos · 0 faltantes · 0 inválidos',
+    );
+    await expect(page.getByTestId('vista-parametro-NUMERO_ENVIO')).toContainText(
+      'plataforma del banco',
+    );
+    await expect(page.getByTestId('vista-parametro-CONCEPTO_R1')).toContainText('R2');
+    const homologacion = page.getByTestId('vista-parametros-homologacion');
+    await expect(homologacion).toContainText('PAT-5');
+    await expect(homologacion).toContainText('PAT-12');
+    await expect(homologacion).toContainText('PAT-14');
+    await expect(page.getByTestId('vista-parametros')).toContainText('PAT_14');
+    await expect(page.getByTestId('vista-parametros-alcance')).toContainText(
+      'no significa que el envío esté listo',
+    );
+
+    // El estado y las métricas de la vista previa no cambian por los parámetros.
+    await expect(page.getByTestId('estado-vista-previa-patagonia')).toHaveText(estadoVista ?? '');
+    await expect(page.getByTestId('vista-metrica-propuestas')).toHaveText(propuestas ?? '');
+    await expect(page.getByTestId('estado-global')).toHaveText('Conciliación cerrada');
+    await expect(page.getByTestId('panel-resumen')).toBeVisible();
+
+    // Nunca hay una acción de descarga ni una descarga efectiva desde la vista previa.
+    await expect(vistaPrevia.getByRole('button', { name: /descargar/i })).toHaveCount(0);
+    await expect(vistaPrevia.getByRole('link', { name: /descargar/i })).toHaveCount(0);
+    expect(descargas).toEqual([]);
 
     expect(problems).toEqual([]);
     expect(external(requests)).toEqual([]);

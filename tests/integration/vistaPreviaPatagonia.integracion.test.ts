@@ -10,7 +10,13 @@ import {
   aplicarSeleccionesLiquidacionPatagoniaCorrida,
   invalidarSeleccionLiquidacionPatagoniaCorrida,
 } from '../../src/run/seleccionLiquidacionPatagonia';
-import { vistaPreviaPatagonia } from '../../src/run/vistaPreviaPatagonia';
+import {
+  vistaPreviaPatagonia,
+  type ParametrosEnvioCapturadosPatagonia,
+} from '../../src/run/vistaPreviaPatagonia';
+import { parametrosEnvioPatagoniaIniciales } from '../../src/run/parametrosEnvioPatagonia';
+import { produccionPatagoniaHabilitada } from '../../src/banks/patagonia-b2';
+import { produccionBnaHabilitada } from '../../src/banks/bna';
 import { conciliarCorrida } from '../../src/ui/orquestacion';
 import {
   filaFinnegans,
@@ -101,7 +107,7 @@ describe('vista previa Patagonia · integración con conciliarCorrida', () => {
     expect(resultado.readiness?.estado).toBe('LISTO_PARA_GENERAR');
     expect(resultado.problemas.decisionesDeEmpresa).toEqual([]);
     expect(resultado.permiteDescarga).toBe(false);
-    expect(resultado.parametrosEnvioEvaluados).toBe(false);
+    expect(resultado.evaluacionParametrosEnvio).toBeNull();
   });
 
   it('sin selección del R2, los datos están completos pero falta una decisión de empresa', async () => {
@@ -148,5 +154,59 @@ describe('vista previa Patagonia · integración con conciliarCorrida', () => {
     expect(resultado.camposACorregir[0]?.campo).toBe('PAT_CODIGO_DEPENDENCIA');
     expect(resultado.camposACorregir[0]?.refs).toHaveLength(1);
     expect(resultado.incidencias).toHaveLength(1);
+  });
+
+  it('F14-D.2: los parámetros del paso 5 se evalúan sobre la corrida real sin alterarla', async () => {
+    const { estado, conciliacion } = await estadoConciliado();
+    const conciliacionAntes = JSON.stringify(conciliacion, (_clave, valor: unknown) =>
+      typeof valor === 'bigint' ? valor.toString() : valor,
+    );
+    const base = { ...vista(estado, conciliacion) };
+
+    const conParametros = (parametrosEnvio: ParametrosEnvioCapturadosPatagonia) =>
+      vistaPreviaPatagonia({
+        perfil: estado.perfil,
+        conciliacion,
+        seleccionLiquidacionPatagonia: estado.seleccionLiquidacionPatagonia,
+        huellaFinnegans: estado.huellaFinnegans ?? '',
+        parametrosEnvio,
+      });
+
+    // Estado inicial de la corrida: fecha propuesta evaluada, el resto faltante.
+    const inicial = conParametros(parametrosEnvioPatagoniaIniciales());
+    expect(inicial.evaluacionParametrosEnvio?.validosTecnicos).toEqual(['FECHA_PRESENTACION']);
+    expect(inicial.evaluacionParametrosEnvio?.faltantes).toEqual([
+      'FECHA_ACREDITACION',
+      'NUMERO_ENVIO',
+      'CONCEPTO_R1',
+    ]);
+
+    // Completos: válidos técnicos, pero el estado sigue en DATOS_COMPLETOS y sin descarga.
+    const completos = conParametros({
+      fechaPresentacion: '20261130',
+      fechaAcreditacion: '20261201',
+      numeroEnvio: '97',
+      concepto: 'HABERES',
+    });
+    expect(completos.evaluacionParametrosEnvio?.todosValidosTecnicos).toBe(true);
+    expect(completos.estado).toBe(base.estado);
+    expect(completos.estado).toBe('DATOS_COMPLETOS');
+    expect(completos.readiness).toEqual(base.readiness);
+    expect(completos.metricas).toEqual(base.metricas);
+    expect(completos.permiteDescarga).toBe(false);
+    // El concepto R1 no reemplaza ni pisa la selección del tipo de liquidación del R2.
+    expect(completos.problemas.decisionesDeEmpresa).toEqual([]);
+    expect(estado.seleccionLiquidacionPatagonia).not.toBeNull();
+    expect(completos.problemas.parametrosEnvioNoEvaluados.map((item) => item.codigo)).toEqual([
+      'PAT_14',
+    ]);
+
+    expect(
+      JSON.stringify(conciliacion, (_clave, valor: unknown) =>
+        typeof valor === 'bigint' ? valor.toString() : valor,
+      ),
+    ).toBe(conciliacionAntes);
+    expect(produccionPatagoniaHabilitada()).toBe(false);
+    expect(produccionBnaHabilitada()).toBe(false);
   });
 });

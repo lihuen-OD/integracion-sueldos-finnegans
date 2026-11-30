@@ -9,7 +9,14 @@ import {
   aplicarSeleccionesLiquidacionPatagoniaCorrida,
   politicaLiquidacionesDesdeSeleccionPatagonia,
 } from '../../../src/run/seleccionLiquidacionPatagonia';
-import { vistaPreviaPatagonia } from '../../../src/run/vistaPreviaPatagonia';
+import {
+  vistaPreviaPatagonia,
+  type ParametrosEnvioCapturadosPatagonia,
+} from '../../../src/run/vistaPreviaPatagonia';
+import {
+  parametrosEnvioPatagoniaIniciales,
+  proponerFechaPresentacionPatagonia,
+} from '../../../src/run/parametrosEnvioPatagonia';
 import { produccionPatagoniaHabilitada } from '../../../src/banks/patagonia-b2';
 import { produccionBnaHabilitada } from '../../../src/banks/bna';
 import { createRandom } from '../../fixtures/synthetic/identities';
@@ -197,7 +204,7 @@ describe('vistaPreviaPatagonia · sin conciliación', () => {
       importePendiente: null,
     });
     expect(vista.permiteDescarga).toBe(false);
-    expect(vista.parametrosEnvioEvaluados).toBe(false);
+    expect(vista.evaluacionParametrosEnvio).toBeNull();
     expect(vista.problemas.parametrosEnvioNoEvaluados.map((item) => item.codigo)).toEqual([
       'FECHA_PRESENTACION',
       'FECHA_ACREDITACION',
@@ -245,7 +252,7 @@ describe('vistaPreviaPatagonia · datos completos y decisiones', () => {
     expect(vista.problemas.datosInvalidos).toEqual([]);
     expect(vista.problemas.decisionesDeEmpresa).toEqual([]);
     expect(vista.permiteDescarga).toBe(false);
-    expect(vista.parametrosEnvioEvaluados).toBe(false);
+    expect(vista.evaluacionParametrosEnvio).toBeNull();
     expect(vista.aptitud.generadorHabilitado).toBe(true);
     expect(vista.readiness?.estado).toBe('LISTO_PARA_GENERAR');
     expect(vista.pendientesBancarios.map((item) => item.codigo)).toContain('HOMOLOGACION_BANCARIA');
@@ -846,5 +853,303 @@ describe('vistaPreviaPatagonia · privacidad y no generación', () => {
     expect(vista).not.toHaveProperty('descarga');
     expect(vista).not.toHaveProperty('contenido');
     expect(serializado).not.toContain('sha256');
+  });
+});
+
+describe('vistaPreviaPatagonia · F14-D.2 parámetros de envío', () => {
+  const VALIDOS: ParametrosEnvioCapturadosPatagonia = {
+    fechaPresentacion: '20261130',
+    fechaAcreditacion: '20261201',
+    numeroEnvio: '01',
+    concepto: 'HABERES',
+  };
+  const VACIOS: ParametrosEnvioCapturadosPatagonia = {
+    fechaPresentacion: '',
+    fechaAcreditacion: '',
+    numeroEnvio: '',
+    concepto: '',
+  };
+
+  function vistaCon(
+    parametrosEnvio: ParametrosEnvioCapturadosPatagonia | null | undefined,
+    armado: Armado = corrridaPatagonia(),
+  ) {
+    return vistaPreviaPatagonia({
+      perfil: PERFIL,
+      conciliacion: armado.conciliacion,
+      seleccionLiquidacionPatagonia: armado.estado.seleccionLiquidacionPatagonia,
+      huellaFinnegans: HUELLA,
+      ...(parametrosEnvio === undefined ? {} : { parametrosEnvio }),
+    });
+  }
+
+  function estados(vista: ReturnType<typeof vistaCon>) {
+    return Object.fromEntries(
+      (vista.evaluacionParametrosEnvio?.parametros ?? []).map((item) => [item.codigo, item.estado]),
+    );
+  }
+
+  function parametro(vista: ReturnType<typeof vistaCon>, codigo: string) {
+    const item = vista.evaluacionParametrosEnvio?.parametros.find((p) => p.codigo === codigo);
+    if (item === undefined) throw new Error(`falta el parámetro ${codigo}`);
+    return item;
+  }
+
+  it('sin parámetros (ausente o null): los cinco ítems siguen no evaluados, como en F14-A', () => {
+    for (const vista of [vistaCon(undefined), vistaCon(null)]) {
+      expect(vista.evaluacionParametrosEnvio).toBeNull();
+      expect(vista.problemas.parametrosEnvioNoEvaluados.map((item) => item.codigo)).toEqual([
+        'FECHA_PRESENTACION',
+        'FECHA_ACREDITACION',
+        'NUMERO_ENVIO',
+        'CONCEPTO_R1',
+        'PAT_14',
+      ]);
+      expect(vista.motivos).toContain('PARAMETROS_DE_ENVIO_NO_EVALUADOS');
+      expect(vista.motivos).not.toContain('PARAMETROS_DE_ENVIO_EVALUADOS');
+    }
+  });
+
+  it('parámetros ausentes: los cuatro FALTANTE, PAT-14 sigue no evaluado y el estado no cambia', () => {
+    const vista = vistaCon(VACIOS);
+    expect(estados(vista)).toEqual({
+      FECHA_PRESENTACION: 'FALTANTE',
+      FECHA_ACREDITACION: 'FALTANTE',
+      NUMERO_ENVIO: 'FALTANTE',
+      CONCEPTO_R1: 'FALTANTE',
+    });
+    expect(vista.evaluacionParametrosEnvio?.faltantes).toHaveLength(4);
+    expect(vista.evaluacionParametrosEnvio?.todosValidosTecnicos).toBe(false);
+    expect(vista.problemas.parametrosEnvioNoEvaluados.map((item) => item.codigo)).toEqual([
+      'PAT_14',
+    ]);
+    expect(vista.motivos).toEqual(
+      expect.arrayContaining(['PARAMETROS_DE_ENVIO_EVALUADOS', 'PARAMETROS_DE_ENVIO_INCOMPLETOS']),
+    );
+    expect(vista.motivos).not.toContain('PARAMETROS_DE_ENVIO_NO_EVALUADOS');
+    expect(vista.estado).toBe('DATOS_COMPLETOS');
+  });
+
+  it('parámetros parciales: distingue faltantes, inválidos y válidos técnicos', () => {
+    const vista = vistaCon({
+      fechaPresentacion: '20261130',
+      fechaAcreditacion: '',
+      numeroEnvio: '99',
+      concepto: 'HABERES',
+    });
+    expect(estados(vista)).toEqual({
+      FECHA_PRESENTACION: 'VALIDO_TECNICO',
+      FECHA_ACREDITACION: 'FALTANTE',
+      NUMERO_ENVIO: 'INVALIDO',
+      CONCEPTO_R1: 'VALIDO_TECNICO',
+    });
+    expect(vista.evaluacionParametrosEnvio?.faltantes).toEqual(['FECHA_ACREDITACION']);
+    expect(vista.evaluacionParametrosEnvio?.invalidos).toEqual(['NUMERO_ENVIO']);
+    expect(vista.evaluacionParametrosEnvio?.validosTecnicos).toEqual([
+      'FECHA_PRESENTACION',
+      'CONCEPTO_R1',
+    ]);
+    expect(vista.motivos).toContain('PARAMETROS_DE_ENVIO_INCOMPLETOS');
+  });
+
+  it('parámetros válidos: VALIDO_TECNICO sin aptitud, sin descarga y con homologación aparte', () => {
+    const vista = vistaCon(VALIDOS);
+    const evaluacion = vista.evaluacionParametrosEnvio;
+    expect(evaluacion?.todosValidosTecnicos).toBe(true);
+    expect(evaluacion?.faltantes).toEqual([]);
+    expect(evaluacion?.invalidos).toEqual([]);
+    expect(vista.motivos).toContain('PARAMETROS_DE_ENVIO_EVALUADOS');
+    expect(vista.motivos).not.toContain('PARAMETROS_DE_ENVIO_INCOMPLETOS');
+    expect(vista.motivos).toContain('HOMOLOGACION_PENDIENTE');
+    // El estado máximo sigue siendo DATOS_COMPLETOS: nunca «apto» ni descargable.
+    expect(vista.estado).toBe('DATOS_COMPLETOS');
+    expect(vista.permiteDescarga).toBe(false);
+    expect(evaluacion?.homologacionPendiente.map((item) => item.codigo)).toEqual([
+      'PAT-5',
+      'PAT-12',
+      'PAT-14',
+    ]);
+    expect(vista.problemas.parametrosEnvioNoEvaluados.map((item) => item.codigo)).toEqual([
+      'PAT_14',
+    ]);
+    expect(produccionPatagoniaHabilitada()).toBe(false);
+    expect(produccionBnaHabilitada()).toBe(false);
+  });
+
+  it('PAT-5 y PAT-12 salen de la spec por parámetro; las fechas no tienen issue propio', () => {
+    const vista = vistaCon(VALIDOS);
+    expect(parametro(vista, 'NUMERO_ENVIO').homologacionPendiente).toEqual(['PAT-5']);
+    expect(parametro(vista, 'CONCEPTO_R1').homologacionPendiente).toEqual(['PAT-12']);
+    expect(parametro(vista, 'FECHA_PRESENTACION').homologacionPendiente).toEqual([]);
+    expect(parametro(vista, 'FECHA_ACREDITACION').homologacionPendiente).toEqual([]);
+  });
+
+  it('PAT-14 sigue visible aunque los parámetros falten, sean inválidos o válidos', () => {
+    for (const parametrosEnvio of [
+      VACIOS,
+      VALIDOS,
+      { ...VALIDOS, numeroEnvio: '00', concepto: 'AÑO' },
+    ]) {
+      const vista = vistaCon(parametrosEnvio);
+      expect(vista.problemas.parametrosEnvioNoEvaluados.map((item) => item.codigo)).toContain(
+        'PAT_14',
+      );
+      expect(vista.evaluacionParametrosEnvio?.homologacionPendiente.map((i) => i.codigo)).toContain(
+        'PAT-14',
+      );
+    }
+  });
+
+  it.each([
+    ['20260230', 'INVALIDO'],
+    ['20250229', 'INVALIDO'],
+    ['20261131', 'INVALIDO'],
+    ['20261301', 'INVALIDO'],
+    ['2026-11-30', 'INVALIDO'],
+    ['2026113', 'INVALIDO'],
+    ['20240229', 'VALIDO_TECNICO'],
+    ['20261231', 'VALIDO_TECNICO'],
+  ] as const)('fecha %s → %s (presentación y acreditación)', (fecha, esperado) => {
+    const vista = vistaCon({ ...VALIDOS, fechaPresentacion: fecha, fechaAcreditacion: fecha });
+    expect(parametro(vista, 'FECHA_PRESENTACION').estado).toBe(esperado);
+    expect(parametro(vista, 'FECHA_ACREDITACION').estado).toBe(esperado);
+  });
+
+  it('fecha inexistente: el detalle aclara que es un control de calendario, no una regla bancaria', () => {
+    const vista = vistaCon({ ...VALIDOS, fechaAcreditacion: '20260230' });
+    expect(parametro(vista, 'FECHA_ACREDITACION').detalle).toContain('no existe en el calendario');
+    expect(parametro(vista, 'FECHA_ACREDITACION').advertencia).toContain('días hábiles');
+  });
+
+  it('fecha de presentación propuesta: se evalúa como cualquier otra, sin confirmación aparte', () => {
+    const propuesta = proponerFechaPresentacionPatagonia(new Date('2026-11-30T12:00:00Z'));
+    expect(propuesta).toBe('20261130');
+    const vista = vistaCon({ ...VACIOS, fechaPresentacion: propuesta });
+    expect(parametro(vista, 'FECHA_PRESENTACION').estado).toBe('VALIDO_TECNICO');
+
+    // Estado inicial de la corrida: solo la fecha propuesta; el resto sin defaults.
+    const inicial = vistaCon(parametrosEnvioPatagoniaIniciales());
+    expect(estados(inicial)).toEqual({
+      FECHA_PRESENTACION: 'VALIDO_TECNICO',
+      FECHA_ACREDITACION: 'FALTANTE',
+      NUMERO_ENVIO: 'FALTANTE',
+      CONCEPTO_R1: 'FALTANTE',
+    });
+  });
+
+  it('edición de fechas: el valor editado reemplaza a la propuesta y se reevalúa', () => {
+    const armado = corrridaPatagonia();
+    const base = { ...VALIDOS, fechaPresentacion: '20261130' };
+    expect(parametro(vistaCon(base, armado), 'FECHA_PRESENTACION').estado).toBe('VALIDO_TECNICO');
+    const editada = { ...base, fechaPresentacion: '20261131' };
+    expect(parametro(vistaCon(editada, armado), 'FECHA_PRESENTACION').estado).toBe('INVALIDO');
+    const corregida = { ...base, fechaPresentacion: '20261201' };
+    expect(parametro(vistaCon(corregida, armado), 'FECHA_PRESENTACION').estado).toBe(
+      'VALIDO_TECNICO',
+    );
+  });
+
+  it.each([
+    ['00', 'INVALIDO'],
+    ['01', 'VALIDO_TECNICO'],
+    ['97', 'VALIDO_TECNICO'],
+    ['98', 'INVALIDO'],
+    ['99', 'INVALIDO'],
+    ['1', 'INVALIDO'],
+    ['A1', 'INVALIDO'],
+  ] as const)('número de envío %s → %s (rango técnico 01–97, PAT-5)', (numero, esperado) => {
+    const item = parametro(vistaCon({ ...VALIDOS, numeroEnvio: numero }), 'NUMERO_ENVIO');
+    expect(item.estado).toBe(esperado);
+    expect(item.homologacionPendiente).toEqual(['PAT-5']);
+    expect(item.advertencia).toContain('plataforma del banco');
+  });
+
+  it.each([
+    ['', 'FALTANTE'],
+    ['HABERES', 'VALIDO_TECNICO'],
+    ['SUELDO/11.', 'VALIDO_TECNICO'],
+    ['HABERES 11', 'VALIDO_TECNICO'],
+    ['AÑO 2026', 'INVALIDO'],
+    ['HABERES°', 'INVALIDO'],
+    ['HABERES 2026', 'INVALIDO'],
+  ] as const)('concepto R1 «%s» → %s (PAT-12 pendiente)', (concepto, esperado) => {
+    const item = parametro(vistaCon({ ...VALIDOS, concepto }), 'CONCEPTO_R1');
+    expect(item.estado).toBe(esperado);
+    expect(item.homologacionPendiente).toEqual(['PAT-12']);
+    expect(item.advertencia).toContain('R2');
+  });
+
+  it('concepto demasiado largo: detalle de longitud del R1', () => {
+    const item = parametro(vistaCon({ ...VALIDOS, concepto: 'HABERES 2026' }), 'CONCEPTO_R1');
+    expect(item.detalle).toContain('10 posiciones');
+  });
+
+  it('cambios durante la sesión: misma conciliación, evaluación nueva y conciliación intacta', () => {
+    const armado = corrridaPatagonia();
+    const antes = serializar(vistaCon(null, armado));
+    const conciliacionAntes = JSON.stringify(armado.conciliacion, (_clave, valor: unknown) =>
+      typeof valor === 'bigint' ? valor.toString() : valor,
+    );
+
+    const primera = vistaCon(VACIOS, armado);
+    const segunda = vistaCon(VALIDOS, armado);
+    const tercera = vistaCon({ ...VALIDOS, numeroEnvio: '98' }, armado);
+
+    expect(primera.evaluacionParametrosEnvio?.faltantes).toHaveLength(4);
+    expect(segunda.evaluacionParametrosEnvio?.todosValidosTecnicos).toBe(true);
+    expect(tercera.evaluacionParametrosEnvio?.invalidos).toEqual(['NUMERO_ENVIO']);
+    expect(
+      JSON.stringify(armado.conciliacion, (_clave, valor: unknown) =>
+        typeof valor === 'bigint' ? valor.toString() : valor,
+      ),
+    ).toBe(conciliacionAntes);
+    // Lo que no son parámetros queda idéntico a la vista sin parámetros.
+    const sinParametros = JSON.parse(antes) as Record<string, unknown>;
+    for (const vista of [primera, segunda, tercera]) {
+      const actual = JSON.parse(serializar(vista)) as Record<string, unknown>;
+      for (const clave of [
+        'estado',
+        'metricas',
+        'propuestasNombre',
+        'simulacionNombreVacio',
+        'incidencias',
+        'camposACorregir',
+        'pendientesBancarios',
+        'cobertura',
+        'readiness',
+        'aptitud',
+      ]) {
+        expect(actual[clave]).toEqual(sinParametros[clave]);
+      }
+    }
+  });
+
+  it('nombres automáticos provisionales: las propuestas F14-C.2 no cambian con los parámetros', () => {
+    const armado = corrridaConNombres([
+      { apellido: 'Fernández Gómez', nombre: 'María de los Ángeles' },
+    ]);
+    const sin = vistaCon(null, armado);
+    const con = vistaCon(VALIDOS, armado);
+    expect(con.propuestasNombre).toEqual(sin.propuestasNombre);
+    expect(con.propuestasNombre[0]?.propuesta).toBe('FERNANDEZ MARIA');
+    expect(con.metricas).toEqual(sin.metricas);
+    expect(con.metricas.propuestas).toBe(1);
+    expect(con.pendientesBancarios).toEqual(sin.pendientesBancarios);
+  });
+
+  it('sin conciliación vigente: los parámetros se evalúan igual y no habilitan nada', () => {
+    const vista = vistaPreviaPatagonia({
+      perfil: PERFIL,
+      conciliacion: null,
+      seleccionLiquidacionPatagonia: null,
+      huellaFinnegans: HUELLA,
+      parametrosEnvio: VALIDOS,
+    });
+    expect(vista.estado).toBe('SIN_CONCILIACION');
+    expect(vista.evaluacionParametrosEnvio?.todosValidosTecnicos).toBe(true);
+    expect(vista.problemas.parametrosEnvioNoEvaluados.map((item) => item.codigo)).toEqual([
+      'PAT_14',
+    ]);
+    expect(vista.permiteDescarga).toBe(false);
   });
 });

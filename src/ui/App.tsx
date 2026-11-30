@@ -345,6 +345,7 @@ export function App() {
           conciliacion: resultado,
           seleccionLiquidacionPatagonia: estado.seleccionLiquidacionPatagonia,
           huellaFinnegans: estado.huellaFinnegans ?? '',
+          parametrosEnvio: parametrosEnvioPatagonia,
         });
 
   const descripcionesBna = preparacionSeleccionBna.ok

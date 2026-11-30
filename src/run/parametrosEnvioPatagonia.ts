@@ -1,8 +1,9 @@
-// F14-D.1: captura y evaluación de los cuatro parámetros de envío Patagonia B.2 que la
-// interfaz del paso 5 recibe del operador (fecha de presentación, fecha de acreditación,
-// número de envío y concepto del R1). Es una capa de PRESENTACIÓN sobre los validadores
-// ya aprobados: no duplica reglas, no agrega defaults y no participa del mapeo, de la
-// serialización ni de la generación.
+// F14-D.1/F14-D.2: captura y evaluación de los cuatro parámetros de envío Patagonia B.2
+// (fecha de presentación, fecha de acreditación, número de envío y concepto del R1). El
+// panel del paso 5 los captura y la vista previa técnica los evalúa con esta misma
+// función: es una capa de PRESENTACIÓN sobre los validadores ya aprobados, que no duplica
+// reglas, no agrega defaults y no participa del mapeo, de la serialización ni de la
+// generación.
 //
 // Alcance y límites (D-065, D-029, informe F14-D):
 // - los valores viven solo en la sesión de la app: acá no se persisten ni se transmiten;
@@ -69,6 +70,37 @@ const CAMPO_VALIDO: EvaluacionCampoParametroEnvio = {
 
 function conFormato(error: ErrorFormatoParametroEnvio): EvaluacionCampoParametroEnvio {
   return { estado: 'FORMATO_INVALIDO', errorFormato: error };
+}
+
+const ETIQUETA_ERROR: Readonly<Record<ErrorFormatoParametroEnvio, string>> = {
+  FECHA_INVALIDA: 'Formato inválido: se esperan 8 dígitos AAAAMMDD.',
+  NUMERO_ENVIO_INVALIDO: 'Formato inválido: se esperan exactamente 2 dígitos.',
+  NUMERO_ENVIO_PROHIBIDO:
+    'Ingresá un número de envío entre 01 y 97. Debe coincidir con el informado en la plataforma de Banco Patagonia.',
+  TEXTO_VACIO: 'No puede quedar vacío.',
+  CARACTER_NO_ASCII:
+    'Solo admite caracteres ASCII imprimibles; ñ, acentos y signos quedan fuera mientras PAT-12 siga abierto.',
+  LONGITUD_EXCEDIDA: 'Supera las 10 posiciones del concepto (R1).',
+};
+
+/**
+ * Texto único para un estado de captura: lo comparten el panel del paso 5 y la vista
+ * previa, para que un mismo problema se describa igual en ambos lugares.
+ */
+export function mensajeEvaluacionCampoParametroEnvio(
+  estado: EstadoCampoParametroEnvio,
+  error: ErrorFormatoParametroEnvio | null,
+): string {
+  switch (estado) {
+    case 'FALTANTE':
+      return 'Falta completar.';
+    case 'CALENDARIO_INVALIDO':
+      return 'La fecha no existe en el calendario (control interno de la interfaz, no una regla bancaria).';
+    case 'FORMATO_INVALIDO':
+      return error === null ? 'Formato inválido.' : ETIQUETA_ERROR[error];
+    case 'VALIDO':
+      return 'Formato válido (no implica aprobación bancaria).';
+  }
 }
 
 /**

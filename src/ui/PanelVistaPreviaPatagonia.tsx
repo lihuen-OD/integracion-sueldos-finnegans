@@ -1,13 +1,17 @@
-// F14-A: panel de solo lectura de la vista previa técnica Patagonia B.2.
+// F14-A/F14-D.2: panel de solo lectura de la vista previa técnica Patagonia B.2.
 // No calcula reglas: recibe la vista ya derivada por `vistaPreviaPatagonia` y pinta
 // métricas agregadas, incidencias por SourceRef, campos a corregir y la separación entre
-// datos, decisiones de empresa, requisitos de homologación y parámetros no evaluados.
-// Nunca ofrece descarga ni muestra valores de cuentas, documentos o importes individuales.
+// datos, decisiones de empresa, requisitos de homologación, parámetros de envío evaluados
+// (F14-D.2: FALTANTE / INVALIDO / VALIDO_TECNICO, con su homologación aparte) y lo que
+// sigue sin evaluar (siempre PAT-14). Nunca ofrece descarga ni muestra valores de cuentas,
+// documentos o importes individuales.
 import type { SourceRef } from '../domain/incidencias';
 import type {
   CampoACorregirPatagonia,
   DecisionPendientePatagonia,
+  EstadoParametroEnvioVistaPreviaPatagonia,
   EstadoVistaPreviaPatagonia,
+  EvaluacionParametrosEnvioVistaPreviaPatagonia,
   ParametroEnvioNoEvaluadoPatagonia,
   ProblemaDatoPatagonia,
   RequisitoHomologacionPatagonia,
@@ -327,6 +331,78 @@ function ListaParametros({
   );
 }
 
+const ESTADO_PARAMETRO: Readonly<
+  Record<EstadoParametroEnvioVistaPreviaPatagonia, { texto: string; tono: Tono }>
+> = {
+  FALTANTE: { texto: 'Faltante', tono: 'atencion' },
+  INVALIDO: { texto: 'Inválido', tono: 'peligro' },
+  VALIDO_TECNICO: { texto: 'Válido técnico', tono: 'exito' },
+};
+
+function ListaParametrosEvaluados({
+  evaluacion,
+}: {
+  readonly evaluacion: EvaluacionParametrosEnvioVistaPreviaPatagonia;
+}) {
+  return (
+    <div
+      className="rounded-lg border border-slate-200 bg-white p-3"
+      data-testid="vista-parametros-evaluados"
+    >
+      <h4 className="text-sm font-semibold text-marca-950">Parámetros de envío (paso 5)</h4>
+      <p className="mt-1 text-xs text-slate-600" data-testid="vista-parametros-conteo">
+        {`${String(evaluacion.validosTecnicos.length)} válidos técnicos · ${String(
+          evaluacion.faltantes.length,
+        )} faltantes · ${String(evaluacion.invalidos.length)} inválidos`}
+      </p>
+      <ul className="mt-2 space-y-2 text-sm text-slate-700">
+        {evaluacion.parametros.map((parametro) => (
+          <li key={parametro.codigo} data-testid={`vista-parametro-${parametro.codigo}`}>
+            <div className="flex flex-wrap items-center gap-2">
+              <span className="font-medium">{parametro.etiqueta}</span>
+              <Insignia tono={ESTADO_PARAMETRO[parametro.estado].tono}>
+                <span data-testid={`vista-parametro-${parametro.codigo}-estado`}>
+                  {ESTADO_PARAMETRO[parametro.estado].texto}
+                </span>
+              </Insignia>
+            </div>
+            <p className="text-xs">{parametro.detalle}</p>
+            {parametro.advertencia === null ? null : (
+              <p className="text-xs text-slate-600">{parametro.advertencia}</p>
+            )}
+            {parametro.homologacionPendiente.length === 0 ? null : (
+              <p className="text-xs text-slate-600">
+                {`Pendiente de homologación: ${parametro.homologacionPendiente.join(', ')}.`}
+              </p>
+            )}
+          </li>
+        ))}
+      </ul>
+      <p className="mt-2 text-xs text-amber-800" data-testid="vista-parametros-alcance">
+        {evaluacion.todosValidosTecnicos
+          ? 'Los cuatro parámetros cumplen las reglas técnicas implementadas hoy. Eso no significa que el envío esté listo ni que el banco los acepte: la generación productiva sigue bloqueada.'
+          : 'Faltan o son inválidos algunos parámetros. Se corrigen en el paso 5 sin perder la validación; la vista previa se puede seguir consultando.'}
+      </p>
+      <div
+        className="mt-3 border-t border-slate-200 pt-2"
+        data-testid="vista-parametros-homologacion"
+      >
+        <h5 className="text-xs font-semibold text-marca-950">
+          Pendientes de homologación de los parámetros (no son errores del operador)
+        </h5>
+        <ul className="mt-1 list-disc space-y-1 pl-5 text-xs text-slate-700">
+          {evaluacion.homologacionPendiente.map((requisito) => (
+            <li key={requisito.codigo}>
+              <code className="rounded bg-slate-100 px-1 py-0.5">{requisito.codigo}</code>{' '}
+              {requisito.detalle}
+            </li>
+          ))}
+        </ul>
+      </div>
+    </div>
+  );
+}
+
 function ListaCampos({ campos }: { readonly campos: readonly CampoACorregirPatagonia[] }) {
   return (
     <div className="rounded-lg border border-slate-200 bg-white p-3" data-testid="vista-campos">
@@ -383,11 +459,19 @@ export function PanelVistaPreviaPatagonia({
       <p className="text-sm text-slate-700">{RESUMEN[vista.estado]}</p>
 
       <Mensaje tono="atencion" rol="note" className="mt-3" testid="vista-previa-sin-descarga">
-        <p>
-          Esta vista no declara aptitud técnica: la fecha de presentación, la fecha de acreditación,
-          el número de envío, el concepto del R1 y los separadores de PAT-14 no se evalúan acá. La
-          homologación bancaria sigue pendiente.
-        </p>
+        {vista.evaluacionParametrosEnvio === null ? (
+          <p>
+            Esta vista no declara aptitud técnica: la fecha de presentación, la fecha de
+            acreditación, el número de envío, el concepto del R1 y los separadores de PAT-14 no se
+            evalúan acá. La homologación bancaria sigue pendiente.
+          </p>
+        ) : (
+          <p>
+            Esta vista no declara aptitud técnica ni un archivo apto para pagos: los cuatro
+            parámetros del paso 5 se evalúan con las reglas técnicas vigentes, pero el encoding y
+            los separadores de PAT-14 no se evalúan y la homologación bancaria sigue pendiente.
+          </p>
+        )}
       </Mensaje>
 
       <div className="mt-4 grid gap-2 sm:grid-cols-2 lg:grid-cols-4">
@@ -493,6 +577,9 @@ export function PanelVistaPreviaPatagonia({
       <div className="mt-3 grid gap-3 lg:grid-cols-2">
         <ListaRequisitos requisitos={vista.pendientesBancarios} />
         <ListaParametros parametros={vista.problemas.parametrosEnvioNoEvaluados} />
+        {vista.evaluacionParametrosEnvio === null ? null : (
+          <ListaParametrosEvaluados evaluacion={vista.evaluacionParametrosEnvio} />
+        )}
       </div>
 
       <div

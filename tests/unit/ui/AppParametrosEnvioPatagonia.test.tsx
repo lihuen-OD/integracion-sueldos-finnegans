@@ -99,8 +99,47 @@ describe('App · parámetros de envío Patagonia (F14-D.1)', () => {
     await usuario.type(screen.getByLabelText('Número de envío'), '99');
     expect(screen.getByTestId('panel-resumen')).toBeInTheDocument();
     expect(screen.getByTestId('param-envio-numeroEnvio-mensaje')).toHaveTextContent(
-      '00 y 99 no se aceptan',
+      'Ingresá un número de envío entre 01 y 97',
     );
+  });
+
+  it('F14-D.2: la vista previa evalúa los parámetros y sigue los cambios sin perder la conciliación', async () => {
+    const usuario = userEvent.setup();
+    render(<App />);
+    await concilacionVisible(usuario);
+
+    // Estado inicial: fecha propuesta evaluada sin confirmación aparte; el resto faltante.
+    const estado = (codigo: string) => screen.getByTestId(`vista-parametro-${codigo}-estado`);
+    expect(estado('FECHA_PRESENTACION')).toHaveTextContent('Válido técnico');
+    expect(estado('FECHA_ACREDITACION')).toHaveTextContent('Faltante');
+    expect(estado('NUMERO_ENVIO')).toHaveTextContent('Faltante');
+    expect(estado('CONCEPTO_R1')).toHaveTextContent('Faltante');
+    expect(screen.getByTestId('vista-parametros')).toHaveTextContent('PAT_14');
+    expect(screen.getByTestId('vista-parametros')).not.toHaveTextContent('FECHA_PRESENTACION');
+
+    await usuario.type(screen.getByLabelText('Fecha de acreditación'), '20260230');
+    await usuario.type(screen.getByLabelText('Número de envío'), '98');
+    await usuario.type(screen.getByLabelText('Concepto del R1'), 'HABERES');
+    expect(estado('FECHA_ACREDITACION')).toHaveTextContent('Inválido');
+    expect(estado('NUMERO_ENVIO')).toHaveTextContent('Inválido');
+    expect(estado('CONCEPTO_R1')).toHaveTextContent('Válido técnico');
+    expect(screen.getByTestId('panel-resumen')).toBeInTheDocument();
+
+    await usuario.clear(screen.getByLabelText('Fecha de acreditación'));
+    await usuario.type(screen.getByLabelText('Fecha de acreditación'), '20261201');
+    await usuario.clear(screen.getByLabelText('Número de envío'));
+    await usuario.type(screen.getByLabelText('Número de envío'), '97');
+    expect(screen.getByTestId('vista-parametros-conteo')).toHaveTextContent(
+      '4 válidos técnicos · 0 faltantes · 0 inválidos',
+    );
+    expect(screen.getByTestId('vista-parametros-alcance')).toHaveTextContent(
+      'no significa que el envío esté listo',
+    );
+    expect(screen.getByTestId('vista-parametros-homologacion')).toHaveTextContent('PAT-5');
+    expect(screen.getByTestId('vista-parametros-homologacion')).toHaveTextContent('PAT-12');
+    expect(screen.getByTestId('vista-parametros-homologacion')).toHaveTextContent('PAT-14');
+    expect(screen.getByTestId('vista-parametros')).toHaveTextContent('PAT_14');
+    expect(screen.getByTestId('panel-resumen')).toBeInTheDocument();
   });
 
   it('Reiniciar la corrida descarta lo capturado y vuelve a proponer la fecha', async () => {

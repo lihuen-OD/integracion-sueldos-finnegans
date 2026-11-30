@@ -150,8 +150,14 @@ test.describe('F14-A · vista previa técnica Patagonia B.2', () => {
     await expect(page.getByTestId('vista-campos')).toContainText('Sin campos a corregir');
     await expect(page.getByTestId('vista-homologacion')).toContainText('HOMOLOGACION_BANCARIA');
     await expect(page.getByTestId('vista-homologacion')).toContainText('PAT-14');
-    await expect(page.getByTestId('vista-parametros')).toContainText('FECHA_PRESENTACION');
-    await expect(page.getByTestId('vista-parametros')).toContainText('CONCEPTO_R1');
+    // F14-D.2: con la captura del paso 5, los cuatro parámetros se evalúan aparte y lo
+    // único que sigue sin evaluar es PAT-14.
+    await expect(page.getByTestId('vista-parametros')).toContainText('PAT_14');
+    await expect(page.getByTestId('vista-parametros')).not.toContainText('FECHA_PRESENTACION');
+    await expect(page.getByTestId('vista-parametros-evaluados')).toContainText(
+      'Fecha de presentación',
+    );
+    await expect(page.getByTestId('vista-parametros-evaluados')).toContainText('Concepto del R1');
 
     // Nunca hay una acción de descarga dentro de la vista previa.
     await expect(panel.getByRole('button', { name: /descargar/i })).toHaveCount(0);

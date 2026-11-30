@@ -13,12 +13,11 @@
 import { useState } from 'react';
 import type {
   ClaveParametroEnvioPatagonia,
-  ErrorFormatoParametroEnvio,
-  EstadoCampoParametroEnvio,
   ParametrosEnvioCapturadosPatagonia,
 } from '../run/parametrosEnvioPatagonia';
 import {
   evaluarParametrosEnvioPatagonia,
+  mensajeEvaluacionCampoParametroEnvio,
   proponerFechaPresentacionPatagonia,
 } from '../run/parametrosEnvioPatagonia';
 import { CLASE_CAMPO, Insignia, Mensaje, Tarjeta } from './componentes';
@@ -67,33 +66,6 @@ const ETIQUETA_CLAVE: Readonly<Record<ClaveParametroEnvioPatagonia, string>> = {
   numeroEnvio: 'número de envío',
   concepto: 'concepto del R1',
 };
-
-const ETIQUETA_ERROR: Readonly<Record<ErrorFormatoParametroEnvio, string>> = {
-  FECHA_INVALIDA: 'Formato inválido: se esperan 8 dígitos AAAAMMDD.',
-  NUMERO_ENVIO_INVALIDO: 'Formato inválido: se esperan exactamente 2 dígitos.',
-  NUMERO_ENVIO_PROHIBIDO:
-    'Fuera del rango técnico 01–97: 00 y 99 no se aceptan (PAT-5 pendiente de homologación).',
-  TEXTO_VACIO: 'No puede quedar vacío.',
-  CARACTER_NO_ASCII:
-    'Solo admite caracteres ASCII imprimibles; ñ, acentos y signos quedan fuera mientras PAT-12 siga abierto.',
-  LONGITUD_EXCEDIDA: 'Supera las 10 posiciones del concepto (R1).',
-};
-
-function mensajeEstado(
-  estado: EstadoCampoParametroEnvio,
-  error: ErrorFormatoParametroEnvio | null,
-): string {
-  switch (estado) {
-    case 'FALTANTE':
-      return 'Falta completar.';
-    case 'CALENDARIO_INVALIDO':
-      return 'La fecha no existe en el calendario (control interno de la interfaz, no una regla bancaria).';
-    case 'FORMATO_INVALIDO':
-      return error === null ? 'Formato inválido.' : ETIQUETA_ERROR[error];
-    case 'VALIDO':
-      return 'Formato válido (no implica aprobación bancaria).';
-  }
-}
 
 export function PanelParametrosEnvioPatagonia({ valor, cambiar }: Props) {
   const evaluacion = evaluarParametrosEnvioPatagonia(valor);
@@ -163,7 +135,10 @@ export function PanelParametrosEnvioPatagonia({ valor, cambiar }: Props) {
                 }`}
                 data-testid={`param-envio-${campo.clave}-mensaje`}
               >
-                {mensajeEstado(evaluacionCampo.estado, evaluacionCampo.errorFormato)}
+                {mensajeEvaluacionCampoParametroEnvio(
+                  evaluacionCampo.estado,
+                  evaluacionCampo.errorFormato,
+                )}
               </p>
             </div>
           );

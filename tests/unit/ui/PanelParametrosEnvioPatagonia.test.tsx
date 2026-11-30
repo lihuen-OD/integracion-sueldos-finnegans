@@ -105,12 +105,15 @@ describe('PanelParametrosEnvioPatagonia · captura', () => {
     render(<PanelConEstado />);
     await reemplazar(usuario, 'Número de envío', '00');
     expect(screen.getByTestId('param-envio-numeroEnvio-mensaje')).toHaveTextContent(
-      'rango técnico 01–97',
+      'Ingresá un número de envío entre 01 y 97. Debe coincidir con el informado en la plataforma de Banco Patagonia.',
     );
-    expect(screen.getByTestId('param-envio-numeroEnvio-mensaje')).toHaveTextContent('PAT-5');
+    await reemplazar(usuario, 'Número de envío', '98');
+    expect(screen.getByTestId('param-envio-numeroEnvio-mensaje')).toHaveTextContent(
+      'entre 01 y 97',
+    );
     await reemplazar(usuario, 'Número de envío', '99');
     expect(screen.getByTestId('param-envio-numeroEnvio-mensaje')).toHaveTextContent(
-      '00 y 99 no se aceptan',
+      'entre 01 y 97',
     );
     await reemplazar(usuario, 'Número de envío', '1');
     expect(screen.getByTestId('param-envio-numeroEnvio-mensaje')).toHaveTextContent(

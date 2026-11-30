@@ -1,7 +1,8 @@
 # F14 — Preparación de pruebas reales controladas de Banco Patagonia B.2
 
 **Fecha:** 13-11-2026 (informe original); **actualizado 16-11-2026 con F14-A, 24-11-2026
-con F14-B, F14-C y F14-C.1, 26-11-2026 con F14-C.2**.
+con F14-B, F14-C y F14-C.1, 26-11-2026 con F14-C.2, 27-11-2026 con F14-D.1 y
+30-11-2026 con F14-D.2**.
 **Rama:** `f14-pruebas-controladas-patagonia`.
 **Base:** `main` @ `221f8d476725177e26bbbd5bd87764819954d827`.
 **Alcance:** análisis, verificación de código y documentación (13-11-2026) más la
@@ -333,6 +334,11 @@ técnico, nunca como aceptación del banco.
 **Estado F14-A.** La vista previa nunca devuelve `APTO_TECNICAMENTE`: su estado máximo
 es `DATOS_COMPLETOS` y siempre lista fecha de presentación, fecha de acreditación,
 número de envío, concepto R1 y PAT-14 como parámetros no evaluados.
+
+**Estado F14-D.2.** Con la captura del paso 5, los cuatro parámetros se evalúan con
+esos mismos validadores (`FALTANTE` / `INVALIDO` / `VALIDO_TECNICO`, etiquetados como
+control técnico) y PAT-14 sigue como no evaluado; el estado máximo sigue siendo
+`DATOS_COMPLETOS` (§10.11).
 
 ### 5.3 “Concepto de pago” designa el tipo de liquidación del R2 (F14-T3)
 
@@ -1065,6 +1071,70 @@ nombre demasiado largos, caracteres no admitidos (apóstrofes, guiones, dígitos
 nombres vacíos y cualquier abreviación que el operador o el banco no consideren
 aceptable. PAT-9/P-14 sigue `I`: la aceptación bancaria de abreviaciones no está
 homologada.
+
+### 10.10 Captura de parámetros de envío en el paso 5 (F14-D.1, 27-11-2026)
+
+**Implementado (commit `40a0d83`).** `src/run/parametrosEnvioPatagonia.ts` y
+`PanelParametrosEnvioPatagonia` capturan, por corrida y solo en memoria, fecha de
+presentación (R0), fecha de acreditación (R1), número de envío (R0 y R1) y concepto del
+R1. La evaluación reutiliza `validarFechaPatagonia`, `validarNumeroEnvioPatagonia`
+(rango técnico `01`–`97`) y `validarConceptoPatagonia` (ASCII imprimible, hasta 10
+posiciones); el control de calendario (`esFechaCalendarioValidaPatagonia`) es interno de
+la interfaz y no una regla bancaria. Reiniciar la corrida descarta lo capturado. La
+captura no participa del mapeo, la serialización ni la generación.
+
+**Decisión de diseño (30-11-2026, usuario).** La fecha de presentación se **propone**
+con el día de hoy en Argentina y el operador la puede editar libremente. **No** hay
+botón ni estado de confirmación individual: el valor que figura en el campo se evalúa
+como cualquier otro (forma AAAAMMDD y existencia en el calendario). Los demás campos no
+tienen valor por defecto. La revisión general de los parámetros antes de generar un TXT
+queda para una etapa posterior.
+
+### 10.11 Evaluación de los parámetros en la vista previa (F14-D.2, 30-11-2026)
+
+**Implementado.** `App` entrega la captura del paso 5 a `vistaPreviaPatagonia`
+(`parametrosEnvio`). La vista previa la evalúa con la misma función de F14-D.1
+(`evaluarParametrosEnvioPatagonia`, sin reglas nuevas) y publica
+`evaluacionParametrosEnvio`:
+
+| Estado | Significado |
+|---|---|
+| `FALTANTE` | Parámetro obligatorio sin informar. |
+| `INVALIDO` | Formato, rango, caracteres, longitud o fecha inexistente. |
+| `VALIDO_TECNICO` | Cumple las reglas implementadas hoy; **no** es aceptación del banco. |
+
+- Los pendientes de homologación de cada parámetro se toman de los `issues` que la spec
+  ya declara para sus campos (`r0/r1_numeroEnvio` → PAT-5, `r1_concepto` → PAT-12) y se
+  muestran **aparte**, como pendientes bancarios y no como errores del operador.
+- **PAT-14** (encoding, separador de línea y salto final) sigue **siempre** visible como
+  no evaluado: `problemas.parametrosEnvioNoEvaluados` lista los cinco ítems si no hay
+  captura y solo `PAT_14` si la hay. También figura en los pendientes de homologación de
+  los parámetros.
+- El número de envío advierte que debe coincidir con el registrado en la plataforma del
+  banco (no se comprueba); el concepto aclara que es el del R1 y no el tipo de
+  liquidación del R2 elegido en el paso 2; la fecha de acreditación aclara que no se
+  validan días hábiles ni anticipación.
+- Los parámetros **no** cambian el estado de la vista (máximo `DATOS_COMPLETOS`), ni la
+  conciliación, métricas, propuestas de nombre F14-C.2, readiness o aptitud. No bloquean
+  la navegación. `permiteDescarga` sigue en `false`; `produccionPatagoniaHabilitada()` y
+  `produccionBnaHabilitada()` siguen devolviendo `false`.
+- Motivos nuevos: `PARAMETROS_DE_ENVIO_EVALUADOS` y, si alguno falta o es inválido,
+  `PARAMETROS_DE_ENVIO_INCOMPLETOS`. Sin captura se mantiene
+  `PARAMETROS_DE_ENVIO_NO_EVALUADOS`.
+
+**Pruebas.** Unitarias de la vista: ausentes (`undefined`/`null` y vacíos), parciales,
+válidos, fechas inexistentes y bisiestos, fecha propuesta, edición de fechas, número de
+envío `00`/`01`/`97`/`98`/`99` y formas inválidas, concepto vacío/válido/con signos
+ASCII/no ASCII/largo, PAT-5/PAT-12 por parámetro, PAT-14 siempre visible, cambios
+durante la sesión con conciliación intacta, propuestas F14-C.2 sin cambios, sin
+conciliación vigente y compuertas en `false`. Integración con `conciliarCorrida`. UI
+(`App`): la vista sigue los cambios del paso 5 sin perder la conciliación. E2E: la vista
+previa clasifica, sigue los cambios, muestra homologación aparte y no descarga.
+
+**Pendientes de homologación (sin cambios).** PAT-5 (rango y restricciones del número
+de envío; se usa el rango técnico `01`–`97`), PAT-12 (caracteres admitidos en el
+concepto), PAT-14 (encoding, separador y salto final) y PAT-17 (código del R2 y
+corresponsal) siguen `INTERPRETACION_PENDIENTE`. F14-D.2 no resuelve ninguno.
 
 ---
 
