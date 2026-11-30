@@ -119,6 +119,7 @@ export {
 } from './validacion';
 export type {
   ErrorComprobantePatagonia,
+  ErrorConceptoPatagonia,
   ErrorDependenciaPatagonia,
   ErrorDigitosPatagonia,
   ErrorFechaPatagonia,

@@ -56,7 +56,7 @@ const CAMPOS: readonly Campo[] = [
     clave: 'concepto',
     etiqueta: 'Concepto del R1',
     ayuda:
-      'R1, posiciones 7–16, hasta 10 caracteres. Es el concepto de pago del registro 1; NO es el tipo de liquidación (R2) que se configura en el paso 2. PAT-12 sigue abierto por la contradicción sobre los caracteres permitidos.',
+      'R1, posiciones 7–16, de 1 a 10 caracteres: letras mayúsculas A–Z, números 0–9 y espacios simples entre palabras (por ejemplo HABERES o SUELDO NOV). Sin Ñ, tildes ni signos. Es el concepto de pago del registro 1; NO es el tipo de liquidación (R2) que se configura en el paso 2. Criterio técnico provisional: PAT-12 sigue pendiente de homologación.',
   },
 ];
 

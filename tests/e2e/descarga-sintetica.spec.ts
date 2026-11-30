@@ -43,7 +43,7 @@ test.describe('CP-F8-C · descarga sintética en build de producción', () => {
     {
       banco: 'patagonia',
       nombre: 'ACREXXXX.TXT',
-      sha: '004140b216b76fc56b7a08ac3edde1524df8e7dd8f860ed7fbabed0ddd671a4d',
+      sha: '88cad034affe61ddae3f1abcccc6df6b08eceb5422d373c4cc4a5090b80034be',
       bytes: 803,
     },
   ] as const) {

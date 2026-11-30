@@ -195,7 +195,7 @@ posiciones 24–117 y 118–200.
 | 1 | Tipo de registro | 1–1 | 1 | N | `1` | Fijo | C |
 | 2 | Número de lote | 2–5 | 4 | N | No se repite en el envío; distinto de `0000` (PAT-DR2); el criterio de división es del empleador | Derivado | C · PAT-13: `C*` en C2 · P-20 resuelta por decisión interna 04-11-2026 |
 | 3 | Tipo de movimiento | 6–6 | 1 | N | `2` | Fijo | C |
-| 4 | Concepto | 7–16 | 10 | A | Concepto de pago; alfabeto qwerty sin Ñ, acentos ni signos; el ejemplo `HAB.05/00` del DR contiene `.` y `/`, contradicción abierta | Envío | C · PAT-12 propuesto C (alfabeto); libre/catálogo **I** |
+| 4 | Concepto | 7–16 | 10 | A | Concepto de pago; alfabeto qwerty sin Ñ, acentos ni signos; el ejemplo `HAB.05/00` del DR contiene `.` y `/`, contradicción abierta. **F14-D.3:** se valida `^[A-Z0-9]+( [A-Z0-9]+)*$`, 1–10, sin transformar (§3.5.3.3) | Envío | C · PAT-12 **I**; PC-12 aplicada parcialmente (alfabeto); libre/catálogo **I** |
 | 5 | Cantidad del lote | 17–19 | 3 | N | Movimientos de detalle del lote (máx. 999) | Derivado | C |
 | 6 | Importe del lote | 20–34 | 15 | N | Suma de los detalles (13 + 2) | Derivado | C |
 | 7 | Fecha de acreditación | 35–42 | 8 | N | AAAAMMDD; igual en todos los lotes | Envío | C |
@@ -416,7 +416,7 @@ Reglas de precedencia:
 | **PAT-9** | Apellido y Nombre, campo 7 | **RC** (alfabeto) + **DC/TM** (contradicción) + **DE** (P-14) + **PH** | RC: “el sistema solo admite datos con letras y números del teclado qwerty en inglés, ningún carácter especia [sic], es decir, sin Ñ, sin acentos, ni comas, puntos, guiones, cejillas, diéresis, apostrofes, etc.”. DC: campo verde/obligatorio. TM: `aaaaaaaaaaaaaaaaaaaa` (minúscula = opcional) | **`C`** solo para el alfabeto; **`I`** para obligatoriedad; **decisión interna** para composición, orden, separador y truncado (P-14). F14-C.1 (24-11-2026) documenta que la **representación** de 35–54 con 20 espacios está respaldada por la notación escrita del banco (`a` no informado = espacios), pero **no** la obligatoriedad: se usa solo como **simulación** no productiva en la vista previa | DRPS verde vs modelo `a`: contradicción de obligatoriedad no resuelta. **Decisión interna aprobada el 2026-11-04** (CP-F7-C2.4-A2.6): `APELLIDO NOMBRE`, un espacio, extremos recortados, espacios internos colapsados, mayúsculas sin tildes/diéresis, `Ñ`→`N`, sin truncamiento y rechazo de vacío, caracteres no admitidos o más de 20. F14-C.1 **no cambia** el estado: no hay regla productiva de campo vacío, no se trunca ni se abrevia y la simulación no habilita generación. F14-C.2 agrega una **propuesta automática de abreviación con palabras completas**, también provisional y sin valor contractual: no se aplica al maestro, no reemplaza el alternativo manual y no convierte la aceptación bancaria en homologada. El contrato sigue pendiente de homologación bancaria |
 | **PAT-10** | Nombre del archivo | **RC** + **DR** + **PH** | RC: “debe ser un archivo .txt, el nombre del archivo deb ser ACREXXXX, (donde XXXX, debe ser reemplazado por el número de convenio de la empresa)… admite el envío al banco a través de la web sin requerir encriptamiento”. DR: R0/R1 “archivo ACREXXXX.TXT” | **`C`**: `.txt`, nombre `ACREXXXX`, `XXXX` = número de convenio | No responde encoding, CRLF/LF ni salto final. La convención `BP_AAMMDD_HHMMSS` queda como antecedente, no como nombre vigente para archivo por diseño |
 | **PAT-11** | Variante de detalle / modalidad | **RC** + **DR** + **TM** + **PH** | RC: “El convenio de la empresa no tiene restricciones en cuanto a la modalidad para acreditar los sueldos, podrá hacerlo por archivo (ya sea generado por diseño de registro o por el aplicativo)…”. DR: B.2 “detalle de acreditación con cuenta confirmada”. TM: el modelo sigue el layout B.2 | **`C*`**: B.2 es admisible para el convenio; cierra P-03 con aprobación humana | No identifica el número de convenio ni prueba que el alta esté hecha. No autoriza por sí solo a generar ni enviar |
-| **PAT-12** | Caracteres del concepto, campo 4 | **RC** (alfabeto) + **DC** (campo) + **DR** (contradicción) + **PH** | RC: mismo alfabeto qwerty, “sin Ñ, sin acentos, ni comas, puntos, guiones, cejillas, diéresis, apostrofes, etc.”. DC: campo `A`, 7–16. DR: ejemplo `HAB.05/00`, que contiene `.` y `/` | **`C`** solo para el alfabeto; **`I`** para texto libre vs catálogo | El ejemplo del DR contradice el alfabeto confirmado. No se decide el catálogo por el ejemplo ni por el modelo |
+| **PAT-12** | Caracteres del concepto, campo 4 | **RC** (alfabeto) + **DC** (campo) + **DR** (contradicción) + **PH** | RC: mismo alfabeto qwerty, “sin Ñ, sin acentos, ni comas, puntos, guiones, cejillas, diéresis, apostrofes, etc.”. DC: campo `A`, 7–16. DR: ejemplo `HAB.05/00`, que contiene `.` y `/` | **`C`** solo para el alfabeto; **`I`** para texto libre vs catálogo | El ejemplo del DR contradice el alfabeto confirmado. No se decide el catálogo por el ejemplo ni por el modelo. F14-D.3 valida el alfabeto (mayúsculas y espacios internos como decisión interna; §3.5.3.3) |
 | **PAT-13** | Lotes y consistencia de cantidades | **RC** (conteos) + **DC** + **TM** + **PH** | RC: “La separación por lotes es a criterio del empleador… la cantidad de registros de lote… debe coincidir con el dato ‘cantidad de lotes’… (campo 7)… la cantidad de registros de acreditación que contenga cada lote debe coincidir con el dato ‘cantidad del lote’… (campo 5)”. DC: lote único, distinto de `0000`; campo 5 de 3 dígitos. TM: un lote `0001` | **`C*`** para estructura y consistencia de conteos; **decisión interna** para la estrategia de lotes (P-20) | La numeración única y distinta de `0000` surge del DRPS, no de la respuesta. El máximo 999 es geométrico. La estrategia (P-20) fue aprobada internamente el 2026-11-04: lotes consecutivos de hasta 999 pagos, en orden, desde `0001`; el contrato sigue pendiente de homologación bancaria |
 | **PAT-14** | Encoding y fin de línea | **TM únicamente** + **PH** | La consulta 7 preguntó encoding, CRLF/LF y salto final; la respuesta **no los menciona**. TM: ASCII, CRLF entre registros, CRLF final, 606 bytes = 3×200 + 3×2 | **`C` contingente** (sin cambio): solo se cerraría si el banco indica que debe verificarse por ingesta | No se puede presentar como respuesta del banco ni como regla confirmada. Requiere homologación |
 | **PAT-15** | Versión en R0 y R1 | **RC** (remisión) + **DC/TM** (espacios) + **PH** | RC: “Sobre los datos versión y comprobante puede ver DRPS y modelo txt”. DC: R0 “En blanco”; R1 amarillo/espacios. TM: 8 espacios en 189–196 en ambos registros | **`C*`**: 8 espacios | La respuesta escrita no dice “espacios”; se apoya en DRPS + modelo. **Decisión interna aprobada el 2026-11-04** (CP-F7-C2.4-A2.2): 8 espacios en R0/R1. El contrato sigue `C*` y pendiente de homologación bancaria |
@@ -460,7 +460,7 @@ implementación parcial en CP-F7-C2.1.**
 | **PC-09** | PAT-9 | **I** | **`I`** (parcial: alfabeto `C` + decisión interna P-14) | RC: alfabeto qwerty sin Ñ/acentos/signos. DC verde vs TM `a` | `nombre.ts`/`politica.ts`/`validacion.ts`: alfabeto y decisión `DECISION_NOMBRE_PATAGONIA_PRODUCTIVA`; tests `pat9` | **Decisión interna aprobada el 2026-11-04** (A2.6): `APELLIDO NOMBRE` sin truncar; la obligatoriedad sigue pendiente y el contrato no está homologado |
 | **PC-10** | PAT-10 | **I** | **`C`** | RC: `.txt`, `ACREXXXX`, `XXXX` = convenio, envío sin encriptar | Sin cambio de bytes; nombre materializado en CP-F7-D2; tests de nombre | No se fija `2614`; el nombre usa el convenio del perfil |
 | **PC-11** | PAT-11 | **I** | **`C*`** | RC: “no tiene restricciones en cuanto a la modalidad… por archivo… por diseño de registro…” | `aptitud.ts`/`politica.ts`: B.2 admisible; cierra P-03 con aprobación; sin cambio de bytes | Aprobación humana; no autoriza generar ni enviar |
-| **PC-12** | PAT-12 | **I** | **`I`** (parcial: alfabeto `C`) | RC: alfabeto sin signos. DR: ejemplo `HAB.05/00` | `validacion.ts`: alfabeto; sin cambio de catálogo | Texto libre vs catálogo sigue abierto |
+| **PC-12** | PAT-12 | **I** | **`I`** (parcial: alfabeto `C`) | RC: alfabeto sin signos. DR: ejemplo `HAB.05/00` | `validacion.ts`: alfabeto; sin cambio de catálogo. **Aplicada parcialmente en F14-D.3 (30-11-2026, D-100, §3.5.3.3)**; `ISSUES_PATAGONIA['PAT-12']` sigue `INTERPRETACION_PENDIENTE` | Texto libre vs catálogo sigue abierto; mayúsculas y espacios internos son decisión interna |
 | **PC-13** | PAT-13 | **I** | **`C*`** (conteos) + decisión interna (estrategia) | RC: estructura R0 + ≥1 R1 + R2; conteos R0/R1 y R1/R2 deben coincidir. DC: lote único, ≠ `0000` | `loteo.ts`/`politica.ts`: `estrategiaLotesPatagonia()` y validación de conteos; A0 garantiza refs únicas en la fachada; tests `p20` | **Decisión interna aprobada el 2026-11-04** (A2.5): lotes de hasta 999 pagos desde `0001`; no es confirmación bancaria. Homologación pendiente |
 | **PC-14** | PAT-14 | **`C` contingente** | **`C` contingente** (sin cambio) | TM: ASCII, CRLF, CRLF final; la respuesta escrita no lo menciona | Sin cambio; serialización explícita ya existente | Solo homologación o indicación expresa del banco |
 | **PC-15** | PAT-15 | **I** | **`C*`** | RC: “ver DRPS y modelo txt”. DC/TM: 8 espacios | `spec.ts`/`politica.ts`: 8 espacios en 189–196; tests | **Decisión interna aprobada el 2026-11-04** (A2.2); no es confirmación bancaria. Homologación pendiente |
@@ -561,6 +561,42 @@ un golden sintético nuevo, etiquetado **NO HOMOLOGADO**, con SHA-256
 `e55158df1ba4cf74603729e319efcb3af63a5d355aeaf058ccdac41a0d3e78cb` y 1004 bytes.
 La homologación bancaria sigue abierta.
 
+#### 3.5.3.3 PC-12 aplicada parcialmente (F14-D.3, 30-11-2026, D-100)
+
+**Política del concepto R1 (campo 4, posiciones 7–16).** `validarConceptoPatagonia`
+exige `^[A-Z0-9]+( [A-Z0-9]+)*$` con 1 a 10 caracteres. El valor **nunca** se
+transforma (sin `toUpperCase`, transliteración ni recorte): lo que no cumple se
+rechaza tal cual. Es texto libre del operador (paso 5, F14-D.1); no hay catálogo.
+
+| Aspecto | Clase | Tratamiento |
+|---|---|---|
+| Ñ, acentos, comas, puntos, guiones, cedillas, diéresis, apóstrofes y demás caracteres especiales | **Excluidos expresamente** por el banco (PAT-RESP 8, específica del concepto) | Rechazo `CONCEPTO_CARACTER_NO_ADMITIDO` |
+| Mayúsculas `A–Z` únicamente | **Decisión técnica interna** conservadora: el banco dice «letras» sin hablar de caja; todos sus ejemplos están en mayúsculas | Minúsculas se rechazan (`CONCEPTO_CARACTER_NO_ADMITIDO`), no se convierten |
+| Espacios simples internos | **Decisión provisional**: el banco no los menciona; el campo se rellena con espacios y la misma respuesta se aplica a nombres que los requieren | Espacios iniciales, finales o consecutivos → `CONCEPTO_ESPACIOS_INVALIDOS`; solo espacios → `TEXTO_VACIO` |
+| Ejemplo `HAB.05/00` del DRPS | **Contradicción** (§3.5.4 n.º 5) | Prevalece la respuesta escrita; el ejemplo no autoriza signos y se rechaza |
+| Texto libre frente a catálogo | **Pendiente de homologación** | Campo manual; no se inventa catálogo |
+| Longitud 1–10 | Diseño (DC) | `TEXTO_VACIO` / `LONGITUD_EXCEDIDA` |
+
+`ISSUES_PATAGONIA['PAT-12']` sigue `INTERPRETACION_PENDIENTE`: esta política no declara
+confirmado el tratamiento de minúsculas ni de espacios internos.
+
+**Golden regenerados.** El concepto sintético `HAB.05/00` dejó de ser válido y se
+reemplazó por `HAB0500` en los fixtures activos. Los dos golden técnicos y el paquete
+sintético de Patagonia se regeneraron con el mecanismo existente (composición
+`serializarPatagonia` de los tests golden y `prepararDescargaHomologacionSintetica`).
+La comparación byte a byte muestra que solo cambiaron las posiciones 7–16 de cada R1
+(`HAB.05/00 ` → `HAB0500   `); longitud y demás posiciones idénticas.
+
+| Artefacto | Bytes | SHA-256 histórico (concepto `HAB.05/00`, ya no válido) | SHA-256 vigente (F14-D.3) |
+|---|---|---|---|
+| Golden técnico (PAT-2 `NUMERICA`) | 1004 | `36f55f2a0aee04e944c5347ecde62f6c8722418f8b0bca86ebf1a408848a7ade` | `16b7c9148fc87865ac4276b93312be5b150b372abeb9cd649ee3fff6ed389a88` |
+| Golden técnico PAT-2 `ALFANUMERICA` | 1004 | `e55158df1ba4cf74603729e319efcb3af63a5d355aeaf058ccdac41a0d3e78cb` | `dc305a20fd67f6baf0a81daead94d4e31f0be967d98f0f076b5b6996d360eda5` |
+| Paquete sintético Patagonia (F8, `ACREXXXX.TXT`) | 803 | `004140b216b76fc56b7a08ac3edde1524df8e7dd8f860ed7fbabed0ddd671a4d` | `88cad034affe61ddae3f1abcccc6df6b08eceb5422d373c4cc4a5090b80034be` |
+
+Los SHA históricos citados en checkpoints anteriores (§3.5.3.1, §3.5.3.2, docs/05,
+docs/07 e informes F6, F7 y F8) se conservan como registro de lo que era vigente en
+esas fechas; no describen el estado actual.
+
 #### 3.5.4 Contradicciones pendientes (no resueltas en C1)
 
 | # | Contradicción | Fuentes | Tratamiento C1 | Decisión requerida |
@@ -569,7 +605,7 @@ La homologación bancaria sigue abierta.
 | 2 | R2 campo 16: tipo `N` con contenido de espacios | DRPS (`N`, “Espacios”); modelo (93 espacios); RC solo confirma 93 | Se aplica `A`/`SPACE_RIGHT` en CP-F7-C2.2 (PC-01); `CEROS` queda `BLOQUEADA` | Aprobada la representación `A`/`SPACE_RIGHT` en PC-01 |
 | 3 | “Los campos 11, 12, 13 y 14 deben coincidir con el alta” | DR, nota al pie; campo 14 es “Espacios” amarillo | Se conserva como contradicción; la semántica de colores no permite que un campo de espacios “coincida” | Confirmación del banco o decisión documentada |
 | 4 | Apellido y Nombre obligatorio frente a opcional | DRPS: verde; modelo: `a` minúscula | Se registra; PAT-9 sigue parcial en obligatoriedad | Banco o decisión documentada; P-14 quedó resuelta internamente el 04-11-2026 (A2.6) y solo espera homologación |
-| 5 | Concepto: ejemplo con `.` y `/` frente a alfabeto sin signos | DR: `HAB.05/00`; RC: sin puntos ni comas | Se registra; PAT-12 conserva el catálogo abierto | Confirmación del banco |
+| 5 | Concepto: ejemplo con `.` y `/` frente a alfabeto sin signos | DR: `HAB.05/00`; RC: sin puntos ni comas | Se registra; PAT-12 conserva el catálogo abierto. **F14-D.3:** prevalece la respuesta escrita específica del campo (mismo criterio que PAT-5); `HAB.05/00` se rechaza y no autoriza signos | Confirmación del banco (¿ejemplo obsoleto?) |
 | 6 | Número de envío **1–97** frente a **1–70** | RC; documentación previa del aplicativo | La RC prevalece para B.2; “1–70” queda como antecedente | Ninguna para B.2; no se borra la referencia |
 | 7 | Nombre `ACREXXXX.TXT` frente a `BP_AAMMDD_HHMMSS` | RC y DR; convención previa | La RC prevalece para archivo por diseño; la otra queda como antecedente | Ninguna para B.2 |
 | 8 | CRLF y salto final | Modelo (CRLF/CRLF final); RC no los menciona | Solo **TM**; no se atribuye al banco | Homologación o indicación expresa |
@@ -680,7 +716,7 @@ falsificable y un checkpoint posterior.
 | PAT-6 | R0/R1/R2 | Mismo número de empresa; sin default; `2416`/`2614` no hardcodeados |
 | PAT-8 | Tipo de documento | `001` aceptado; `004`, `002`, `003` y `006` conocidos pero `TIPO_DOCUMENTO_NO_CONFIRMADO`; fuera del catálogo, inválido |
 | PAT-10 | Nombre | `ACRE` + convenio del perfil + `.txt`; no `2614` fijo |
-| PAT-12 | Concepto | Alfabeto qwerty; rechazo de Ñ, acentos y signos; catálogo no inventado |
+| PAT-12 | Concepto | Alfabeto qwerty; rechazo de Ñ, acentos y signos; catálogo no inventado (**implementado en F14-D.3**, §3.5.3.3) |
 | PAT-13 | Lotes | Conteos R0/R1 y R1/R2 consistentes; lote `0000` rechazado; estrategia única aprobada (999 pagos, desde `0001`) |
 | PAT-15/16 | Versión y comprobante | 8 espacios; `0000000` solo con legajo ausente; legajo presente inválido bloquea |
 | PAT-17 | R2 campo 8 | Criterio vigente: R2 toma `PAT_CODIGO_BANCO`; `034` es constante de R0 campo 2. `034` en R2 solo como propuesta PC-17 (`C*`), no aplicada ni homologada; ningún cambio en `src/reconciliation/**`; fecha diferida no implementada sin decisión |
@@ -779,7 +815,7 @@ significa “`C` propuesto que requiere aprobación humana explícita”.
 | PAT-9 | Apellido y nombre | Alfabeto qwerty sin Ñ, acentos ni signos. Obligatoriedad contradictoria (verde vs `a`); composición/truncado resueltos internamente | PAT-RESP 6; PAT-DR2; PAT-MODEL | **I** | `I` parcial: alfabeto `C` + decisión interna P-14 (PC-09) | Sí |
 | PAT-10 | Nombre de archivo | `.txt`, `ACREXXXX`, `XXXX` = número de convenio, envío web sin encriptar; `.BPS` es alternativa del aplicativo | PAT-RESP 7; PAT-DR | **I** | `C` (PC-10) | No |
 | PAT-11 | Variante de detalle / modalidad | B.2 es admisible; el convenio no tiene restricción de modalidad. No prueba que el alta esté hecha | PAT-RESP 5; PAT-DR2; PAT-MODEL | **I** | `C*` (PC-11) | Sí |
-| PAT-12 | Caracteres en concepto | Alfabeto qwerty sin signos; el ejemplo `HAB.05/00` del DRPS contradice la respuesta. Texto libre vs catálogo abierto | PAT-RESP 8; PAT-DR2 | **I** | `I` parcial: alfabeto `C` (PC-12) | Sí |
+| PAT-12 | Caracteres en concepto | Alfabeto qwerty sin signos; el ejemplo `HAB.05/00` del DRPS contradice la respuesta. Texto libre vs catálogo abierto. F14-D.3 aplica PC-12 parcial: `A–Z`, `0–9`, espacios simples internos (mayúsculas y espacios: decisión interna) | PAT-RESP 8; PAT-DR2 | **I** | `I` parcial: alfabeto `C` (PC-12, aplicada parcialmente) | Sí |
 | PAT-13 | Loteo | Separación a criterio del empleador; conteos R0/R1 y R1/R2 deben coincidir; lote único ≠ `0000`. Estrategia P-20 resuelta por decisión interna | PAT-RESP 9; PAT-DR2; PAT-MODEL | **I** | `C*` conteos + decisión interna (PC-13) | Sí |
 | PAT-14 | Encoding y fin de línea | ASCII, CRLF y CRLF final solo observados en el modelo; la respuesta escrita no los menciona | PAT-MODEL | **C contingente** | `C contingente` (PC-14) | Sí |
 | PAT-15 | Versión | 8 espacios en R0 y R1; RC remite a DRPS/modelo, no lo dicta | PAT-RESP 3; PAT-DR2; PAT-MODEL | **I** | `C*` (PC-15) | Sí |

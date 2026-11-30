@@ -10,6 +10,7 @@ import {
   crearSpecPatagoniaB2,
   mapearPatagonia,
   resuelto,
+  serializarPatagonia,
   sinResolucion,
   type ErrorMapeoPatagonia,
   type ResultadoMapeoPatagonia,
@@ -81,7 +82,7 @@ describe('mapper Patagonia · estructura y contenido', () => {
     });
     expect(entrada(resultado, 'PAT_R1')).toEqual({
       r1_numeroLote: '0001',
-      r1_concepto: 'HAB.05/00',
+      r1_concepto: 'HAB0500',
       r1_cantidadLote: '1',
       r1_importeLote: '123456',
       r1_fechaAcreditacion: '20261030',
@@ -269,6 +270,48 @@ describe('mapper Patagonia · validaciones de entrada', () => {
         ),
       ),
     ).toContain('TEXTO_VACIO');
+  });
+
+  // F14-D.3 · PC-12 parcial: un concepto fuera de la política bloquea el mapeo en
+  // r1_concepto y no se genera ningún byte (el serializador tampoco produce archivo).
+  it.each([
+    ['HAB.05/00', 'CONCEPTO_CARACTER_NO_ADMITIDO'],
+    ['haberes', 'CONCEPTO_CARACTER_NO_ADMITIDO'],
+    ['AÑO', 'CONCEPTO_CARACTER_NO_ADMITIDO'],
+    ['HAB  05', 'CONCEPTO_ESPACIOS_INVALIDOS'],
+    [' HAB', 'CONCEPTO_ESPACIOS_INVALIDOS'],
+    ['          ', 'TEXTO_VACIO'],
+    ['HABERES 2026', 'LONGITUD_EXCEDIDA'],
+  ] as const)('concepto R1 %j bloquea el mapeo con %s y sin bytes', (concepto, codigo) => {
+    const pagos = [pagoSintetico(0)];
+    const mapeo = mapearPatagonia(
+      perfilPatagonia(),
+      parametrosSinteticos({ concepto }),
+      pagos,
+      politicaSintetica(),
+    );
+    expect(mapeo.ok).toBe(false);
+    expect(errores(mapeo)).toContainEqual({ codigo, campoId: 'r1_concepto' });
+    const archivo = serializarPatagonia(
+      perfilPatagonia(),
+      parametrosSinteticos({ concepto }),
+      pagos,
+      politicaSintetica(),
+    );
+    expect(archivo.ok).toBe(false);
+    expect(archivo).not.toHaveProperty('value');
+  });
+
+  it('concepto R1 válido se escribe tal cual en 7–16 de cada R1, relleno a la derecha', () => {
+    const mapeo = exito(
+      mapearPatagonia(
+        perfilPatagonia(),
+        parametrosSinteticos({ concepto: 'SUELDO 11' }),
+        [pagoSintetico(0)],
+        politicaSintetica(),
+      ),
+    );
+    expect(entrada(mapeo, 'PAT_R1')['r1_concepto']).toBe('SUELDO 11');
   });
 
   it('rechaza campos de cuenta/documento inválidos', () => {

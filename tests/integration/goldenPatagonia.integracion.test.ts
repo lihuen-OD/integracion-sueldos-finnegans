@@ -10,6 +10,7 @@ import {
   inspeccionarPatagonia,
   resuelto,
   serializarPatagonia,
+  validarConceptoPatagonia,
 } from '../../src/banks/patagonia-b2';
 import { politicaSintetica } from '../unit/banks/patagonia-b2/auxiliares';
 import {
@@ -73,8 +74,10 @@ describe('golden técnico sintético Patagonia B.2', () => {
     expect(golden.totalImporteCentavos).toBe('84000050');
   });
 
-  it('conserva el SHA-256 del golden técnico existente sin regenerarlo', () => {
-    expect(golden.sha256).toBe('36f55f2a0aee04e944c5347ecde62f6c8722418f8b0bca86ebf1a408848a7ade');
+  // F14-D.3 (PC-12 parcial): regenerado solo por el concepto R1 `HAB.05/00` → `HAB0500`
+  // (posiciones 7–16 de cada R1). SHA histórico: 36f55f2a…848a7ade (docs/07, D-097).
+  it('fija el SHA-256 del golden técnico regenerado en F14-D.3', () => {
+    expect(golden.sha256).toBe('16b7c9148fc87865ac4276b93312be5b150b372abeb9cd649ee3fff6ed389a88');
     expect(sha256(bytesGolden())).toBe(golden.sha256);
   });
 
@@ -115,6 +118,22 @@ describe('golden técnico sintético Patagonia B.2', () => {
       expect(relleno.every((byte) => byte === 0x20)).toBe(true);
       expect(linea.subarray(196, 200).toString('ascii')).toBe('1234');
     }
+  });
+
+  it('F14-D.3: cada R1 lleva el concepto HAB0500 en 7–16 y cumple la política PC-12 parcial', () => {
+    const bytes = Buffer.from(golden.bytesHex, 'hex');
+    const lineas = bytes.toString('ascii').split('\n');
+    const r1 = lineas.filter((linea) => linea.startsWith('1'));
+    expect(r1).toHaveLength(golden.cantidadLotes);
+    for (const linea of r1) {
+      const concepto = linea.slice(6, 16);
+      expect(concepto).toBe('HAB0500   ');
+      expect(validarConceptoPatagonia(concepto.trimEnd())).toEqual({
+        ok: true,
+        value: 'HAB0500',
+      });
+    }
+    expect(golden.bytesHex).not.toContain(Buffer.from('HAB.05/00', 'ascii').toString('hex'));
   });
 
   it('el inspector independiente revalida estructura, cantidades y totales desde bytes', () => {

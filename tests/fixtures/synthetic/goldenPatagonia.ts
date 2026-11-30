@@ -67,7 +67,7 @@ export function parametrosGoldenPatagonia(
     fechaPresentacion: '20261027',
     fechaAcreditacion: '20261030',
     numeroEnvio: '01',
-    concepto: 'HAB.05/00',
+    concepto: 'HAB0500',
     hipotesisRellenoPat1: 'ESPACIOS',
     hipotesisDependenciaPat2: 'NUMERICA',
     lineSeparator: '\n',

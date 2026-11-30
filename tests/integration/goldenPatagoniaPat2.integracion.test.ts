@@ -57,7 +57,7 @@ const anterior = JSON.parse(
   ),
 ) as GoldenPatagoniaAnterior;
 
-const SHA_ANTERIOR = '36f55f2a0aee04e944c5347ecde62f6c8722418f8b0bca86ebf1a408848a7ade';
+const SHA_ANTERIOR = '16b7c9148fc87865ac4276b93312be5b150b372abeb9cd649ee3fff6ed389a88';
 
 function bytesGolden(): Uint8Array {
   return Uint8Array.from(Buffer.from(golden.bytesHex, 'hex'));

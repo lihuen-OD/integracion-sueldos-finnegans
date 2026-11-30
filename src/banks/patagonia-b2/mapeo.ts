@@ -47,6 +47,7 @@ import {
   validarTipoLiquidacionPatagonia,
   validarVersionPatagonia,
   type ErrorComprobantePatagonia,
+  type ErrorConceptoPatagonia,
   type ErrorDependenciaPatagonia,
   type ErrorDigitosPatagonia,
   type ErrorFechaPatagonia,
@@ -66,6 +67,7 @@ export type CodigoErrorMapeoPatagonia =
   | ErrorFechaPatagonia
   | ErrorNumeroEnvioPatagonia
   | ErrorTextoPatagonia
+  | ErrorConceptoPatagonia
   | ErrorDigitosPatagonia
   | ErrorTipoCuentaPatagonia
   | ErrorTipoDocumentoPatagonia

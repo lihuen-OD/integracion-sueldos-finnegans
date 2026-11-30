@@ -6,6 +6,7 @@ import { describe, expect, it } from 'vitest';
 import {
   esFechaCalendarioValidaPatagonia,
   evaluarParametrosEnvioPatagonia,
+  mensajeEvaluacionCampoParametroEnvio,
   parametrosEnvioPatagoniaIniciales,
   proponerFechaPresentacionPatagonia,
   type ParametrosEnvioCapturadosPatagonia,
@@ -18,7 +19,7 @@ function parametros(
     fechaPresentacion: '20261127',
     fechaAcreditacion: '20261130',
     numeroEnvio: '01',
-    concepto: 'HAB.05/00',
+    concepto: 'HAB0500',
     ...cambios,
   };
 }
@@ -120,14 +121,38 @@ describe('evaluarParametrosEnvioPatagonia', () => {
       evaluarParametrosEnvioPatagonia(parametros({ concepto: '' })).campos.concepto.estado,
     ).toBe('FALTANTE');
     expect(
-      evaluarParametrosEnvioPatagonia(parametros({ concepto: 'HAB.05/00XX' })).campos.concepto,
+      evaluarParametrosEnvioPatagonia(parametros({ concepto: 'HAB0500XXXX' })).campos.concepto,
     ).toEqual({ estado: 'FORMATO_INVALIDO', errorFormato: 'LONGITUD_EXCEDIDA' });
     expect(
       evaluarParametrosEnvioPatagonia(parametros({ concepto: 'SUELDOÑ' })).campos.concepto,
-    ).toEqual({ estado: 'FORMATO_INVALIDO', errorFormato: 'CARACTER_NO_ASCII' });
-    // El validador actual admite el ejemplo del DRPS con signos: es el comportamiento
-    // vigente, no una resolución de la contradicción PAT-12.
+    ).toEqual({ estado: 'FORMATO_INVALIDO', errorFormato: 'CONCEPTO_CARACTER_NO_ADMITIDO' });
+    // F14-D.3 (PC-12 parcial): el ejemplo del DRPS con signos ya no se admite.
+    expect(
+      evaluarParametrosEnvioPatagonia(parametros({ concepto: 'HAB.05/00' })).campos.concepto,
+    ).toEqual({ estado: 'FORMATO_INVALIDO', errorFormato: 'CONCEPTO_CARACTER_NO_ADMITIDO' });
+    expect(
+      evaluarParametrosEnvioPatagonia(parametros({ concepto: 'haberes' })).campos.concepto,
+    ).toEqual({ estado: 'FORMATO_INVALIDO', errorFormato: 'CONCEPTO_CARACTER_NO_ADMITIDO' });
+    expect(
+      evaluarParametrosEnvioPatagonia(parametros({ concepto: 'HAB  05' })).campos.concepto,
+    ).toEqual({ estado: 'FORMATO_INVALIDO', errorFormato: 'CONCEPTO_ESPACIOS_INVALIDOS' });
+    // Solo espacios no es «faltante» (hay texto), pero tampoco es un concepto: TEXTO_VACIO.
+    expect(
+      evaluarParametrosEnvioPatagonia(parametros({ concepto: '   ' })).campos.concepto,
+    ).toEqual({ estado: 'FORMATO_INVALIDO', errorFormato: 'TEXTO_VACIO' });
     expect(evaluarParametrosEnvioPatagonia(parametros()).completos).toBe(true);
+  });
+
+  it.each([
+    ['TEXTO_VACIO', 'No puede quedar vacío ni contener solo espacios.'],
+    [
+      'CONCEPTO_CARACTER_NO_ADMITIDO',
+      'Solo se admiten letras mayúsculas A–Z, números 0–9 y espacios',
+    ],
+    ['CONCEPTO_ESPACIOS_INVALIDOS', 'sin espacios al inicio, al final ni consecutivos'],
+    ['LONGITUD_EXCEDIDA', 'Supera las 10 posiciones del concepto (R1).'],
+  ] as const)('mensaje del concepto para %s', (error, texto) => {
+    expect(mensajeEvaluacionCampoParametroEnvio('FORMATO_INVALIDO', error)).toContain(texto);
   });
 
   it('no declara aptitud: completos solo describe la forma de los cuatro campos', () => {

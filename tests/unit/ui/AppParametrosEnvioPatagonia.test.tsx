@@ -82,14 +82,14 @@ describe('App · parámetros de envío Patagonia (F14-D.1)', () => {
 
     await usuario.type(screen.getByLabelText('Fecha de acreditación'), '20261230');
     await usuario.type(screen.getByLabelText('Número de envío'), '01');
-    await usuario.type(screen.getByLabelText('Concepto del R1'), 'HAB.05/00');
+    await usuario.type(screen.getByLabelText('Concepto del R1'), 'HAB0500');
     await concilacionVisible(usuario);
 
     // La conciliación y los resultados siguen disponibles con los parámetros completos.
     expect(screen.getByTestId('panel-resumen')).toBeInTheDocument();
     expect(screen.getByLabelText('Fecha de acreditación')).toHaveValue('20261230');
     expect(screen.getByLabelText('Número de envío')).toHaveValue('01');
-    expect(screen.getByLabelText('Concepto del R1')).toHaveValue('HAB.05/00');
+    expect(screen.getByLabelText('Concepto del R1')).toHaveValue('HAB0500');
     expect(screen.getByTestId('parametros-envio-resumen')).toHaveTextContent(
       'Los cuatro campos tienen formato válido',
     );

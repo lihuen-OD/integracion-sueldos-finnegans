@@ -219,7 +219,7 @@ const CATALOGO_SINTETICO = Object.freeze({
       fechaPresentacion: '20261027',
       fechaAcreditacion: '20261030',
       numeroEnvio: '01',
-      concepto: 'HAB.05/00',
+      concepto: 'HAB0500',
       hipotesisRellenoPat1: 'ESPACIOS' as const,
       hipotesisDependenciaPat2: 'ALFANUMERICA' as const,
       lineSeparator: '\n' as const,

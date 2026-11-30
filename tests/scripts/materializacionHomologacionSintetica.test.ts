@@ -69,7 +69,7 @@ afterEach(async () => {
 describe('CP-F7-D1-B · preparación y confirmación humana', () => {
   it.each([
     ['BNA', '87d55ec2bdcec1f8ecd22103c95ce78c7d36720ee26db9ef9ea15b6e2011d123', 4 * 200 + 4 * 2],
-    ['PATAGONIA', '004140b216b76fc56b7a08ac3edde1524df8e7dd8f860ed7fbabed0ddd671a4d', 4 * 200 + 3],
+    ['PATAGONIA', '88cad034affe61ddae3f1abcccc6df6b08eceb5422d373c4cc4a5090b80034be', 4 * 200 + 3],
   ] as const)(
     'conserva identidad byte a byte entre el compositor, D1-A y D1-B: %s',
     (banco, sha, cantidadBytes) => {

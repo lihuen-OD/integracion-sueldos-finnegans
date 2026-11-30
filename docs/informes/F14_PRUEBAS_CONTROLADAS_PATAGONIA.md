@@ -2,7 +2,7 @@
 
 **Fecha:** 13-11-2026 (informe original); **actualizado 16-11-2026 con F14-A, 24-11-2026
 con F14-B, F14-C y F14-C.1, 26-11-2026 con F14-C.2, 27-11-2026 con F14-D.1 y
-30-11-2026 con F14-D.2**.
+30-11-2026 con F14-D.2 y F14-D.3**.
 **Rama:** `f14-pruebas-controladas-patagonia`.
 **Base:** `main` @ `221f8d476725177e26bbbd5bd87764819954d827`.
 **Alcance:** análisis, verificación de código y documentación (13-11-2026) más la
@@ -410,6 +410,11 @@ endurecer el alfabeto hasta que el banco responda.
 
 **Estado F14-A.** La vista previa lista `CONCEPTO_R1` como parámetro no evaluado y
 `PAT-12` como requisito de homologación. No muestra conformidad sobre el alfabeto.
+
+**Estado F14-D.3 (30-11-2026).** Con aprobación del usuario se aplica parcialmente
+PC-12: el concepto exige `A–Z`, `0–9` y espacios simples internos (1–10), sin
+transformar. Además se corrige un defecto concreto: el validador anterior aceptaba un
+concepto de solo espacios. PAT-12 sigue `INTERPRETACION_PENDIENTE` (§10.12, D-100).
 
 ### 5.7 PAT-8 y PAT-4/`004`: camino inalcanzable (F14-T7)
 
@@ -1135,6 +1140,40 @@ previa clasifica, sigue los cambios, muestra homologación aparte y no descarga.
 de envío; se usa el rango técnico `01`–`97`), PAT-12 (caracteres admitidos en el
 concepto), PAT-14 (encoding, separador y salto final) y PAT-17 (código del R2 y
 corresponsal) siguen `INTERPRETACION_PENDIENTE`. F14-D.2 no resuelve ninguno.
+
+### 10.12 Validación del concepto R1 (F14-D.3, 30-11-2026)
+
+**Evidencia.** La respuesta escrita 8 del banco, específica del concepto, admite «solo
+letras y números del teclado qwerty en inglés… sin Ñ, sin acentos, ni comas, puntos,
+guiones, cedillas, diéresis, apóstrofes». El DRPS (R1 campo 4, `A`, 7–16, 10) da el
+ejemplo `HAB.05/00`, que contradice esa respuesta. El modelo TXT trae `AAAAAAAAAA`. No
+hay catálogo documentado.
+
+**Política aplicada (PC-12 parcial, D-100).** `validarConceptoPatagonia` exige
+`^[A-Z0-9]+( [A-Z0-9]+)*$`, 1–10, sin normalizar. Detalle y clasificación de cada
+aspecto (excluido por el banco / decisión interna / provisional / contradicción /
+pendiente) en docs/04 §3.5.3.3. Mensajes al operador (paso 5 y vista previa):
+
+| Código | Mensaje |
+|---|---|
+| `TEXTO_VACIO` | No puede quedar vacío ni contener solo espacios. |
+| `CONCEPTO_CARACTER_NO_ADMITIDO` | Solo se admiten letras mayúsculas A–Z, números 0–9 y espacios: sin Ñ, tildes, diéresis, minúsculas ni signos como . / , - o apóstrofes. |
+| `CONCEPTO_ESPACIOS_INVALIDOS` | Los espacios solo pueden ir entre palabras, de a uno: sin espacios al inicio, al final ni consecutivos. |
+| `LONGITUD_EXCEDIDA` | Supera las 10 posiciones del concepto (R1). |
+
+Un campo vacío sigue siendo `FALTANTE` en la captura (F14-D.1). El mapeo rechaza un
+concepto inválido en `r1_concepto` y no se generan bytes. El tipo de liquidación del R2
+no cambia. Las pruebas de F14-D.2 que aceptaban signos ASCII (`SUELDO/11.`) se
+actualizaron a la nueva política.
+
+**Golden.** `HAB.05/00` → `HAB0500` en los fixtures activos; se regeneraron los dos
+golden técnicos y el paquete sintético de Patagonia con el mecanismo existente. Solo
+cambiaron las posiciones 7–16 de cada R1; SHA históricos y vigentes en docs/04
+§3.5.3.3.
+
+**Pendiente de homologación.** Minúsculas, espacios internos, si `HAB.05/00` es un
+ejemplo obsoleto y si el concepto es texto libre o catálogo. PAT-5, PAT-12, PAT-14 y
+PAT-17 siguen `INTERPRETACION_PENDIENTE`.
 
 ---
 

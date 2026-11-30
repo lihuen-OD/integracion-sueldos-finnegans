@@ -1067,8 +1067,14 @@ describe('vistaPreviaPatagonia · F14-D.2 parámetros de envío', () => {
   it.each([
     ['', 'FALTANTE'],
     ['HABERES', 'VALIDO_TECNICO'],
-    ['SUELDO/11.', 'VALIDO_TECNICO'],
+    ['HAB0500', 'VALIDO_TECNICO'],
     ['HABERES 11', 'VALIDO_TECNICO'],
+    // F14-D.3 (PC-12 parcial): signos, minúsculas y espacios mal ubicados son inválidos.
+    ['SUELDO/11.', 'INVALIDO'],
+    ['HAB.05/00', 'INVALIDO'],
+    ['haberes', 'INVALIDO'],
+    ['HAB  05', 'INVALIDO'],
+    ['   ', 'INVALIDO'],
     ['AÑO 2026', 'INVALIDO'],
     ['HABERES°', 'INVALIDO'],
     ['HABERES 2026', 'INVALIDO'],
@@ -1077,6 +1083,22 @@ describe('vistaPreviaPatagonia · F14-D.2 parámetros de envío', () => {
     expect(item.estado).toBe(esperado);
     expect(item.homologacionPendiente).toEqual(['PAT-12']);
     expect(item.advertencia).toContain('R2');
+  });
+
+  it.each([
+    ['HAB.05/00', 'letras mayúsculas A–Z'],
+    ['haberes', 'letras mayúsculas A–Z'],
+    [' HAB', 'sin espacios al inicio'],
+    ['HAB  05', 'ni consecutivos'],
+    ['   ', 'ni contener solo espacios'],
+  ] as const)('concepto R1 %j: la vista previa informa el error correcto', (concepto, texto) => {
+    const vista = vistaCon({ ...VALIDOS, concepto });
+    const item = parametro(vista, 'CONCEPTO_R1');
+    expect(item.detalle).toContain(texto);
+    expect(vista.evaluacionParametrosEnvio?.invalidos).toEqual(['CONCEPTO_R1']);
+    expect(vista.evaluacionParametrosEnvio?.homologacionPendiente.map((i) => i.codigo)).toContain(
+      'PAT-12',
+    );
   });
 
   it('concepto demasiado largo: detalle de longitud del R1', () => {

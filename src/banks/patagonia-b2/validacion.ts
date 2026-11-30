@@ -16,6 +16,12 @@ export type ErrorNumeroEmpresaPatagonia = 'NUMERO_EMPRESA_INVALIDO';
 export type ErrorFechaPatagonia = 'FECHA_INVALIDA';
 export type ErrorNumeroEnvioPatagonia = 'NUMERO_ENVIO_INVALIDO' | 'NUMERO_ENVIO_PROHIBIDO';
 export type ErrorTextoPatagonia = 'TEXTO_VACIO' | 'CARACTER_NO_ASCII' | 'LONGITUD_EXCEDIDA';
+/** F14-D.3 (PC-12 parcial): errores del concepto R1. */
+export type ErrorConceptoPatagonia =
+  | 'TEXTO_VACIO'
+  | 'CONCEPTO_CARACTER_NO_ADMITIDO'
+  | 'CONCEPTO_ESPACIOS_INVALIDOS'
+  | 'LONGITUD_EXCEDIDA';
 export type ErrorDigitosPatagonia = 'DIGITO_INVALIDO' | 'LONGITUD_INVALIDA';
 export type ErrorTipoCuentaPatagonia = 'TIPO_CUENTA_INVALIDO';
 export type ErrorTipoDocumentoPatagonia = 'TIPO_DOCUMENTO_INVALIDO';
@@ -114,9 +120,36 @@ export function validarNumeroEnvioPatagonia(
   return { ok: true, value: numero };
 }
 
-/** Concepto: ASCII imprimible, no vacío y hasta 10 posiciones. PAT-12 sigue abierta. */
-export function validarConceptoPatagonia(concepto: string): Result<string, ErrorTextoPatagonia> {
-  return validarTextoAsciiPatagonia(concepto, 'r1_concepto');
+/**
+ * F14-D.3 · aplicación PARCIAL de PC-12 (PAT-12 sigue `INTERPRETACION_PENDIENTE`).
+ * Alfabeto del concepto R1 (posiciones 7–16, 10 posiciones):
+ * - excluidos EXPRESAMENTE por la respuesta escrita 8 de Banco Patagonia: Ñ, acentos,
+ *   comas, puntos, guiones, cedillas, diéresis, apóstrofes y demás caracteres especiales
+ *   («solo letras y números del teclado qwerty en inglés»);
+ * - decisión técnica interna conservadora: solo MAYÚSCULAS A–Z (el banco no se expidió
+ *   sobre minúsculas; todos sus ejemplos están en mayúsculas);
+ * - decisión provisional: espacios simples internos, sin espacios iniciales, finales ni
+ *   consecutivos (el banco no los menciona; el campo se rellena con espacios).
+ * El ejemplo `HAB.05/00` del DRPS contradice la respuesta escrita y no se toma como
+ * autorización de signos. Texto libre vs catálogo sigue pendiente. El valor NUNCA se
+ * transforma: lo que no cumple se rechaza tal cual.
+ */
+const PATRON_CONCEPTO_PATAGONIA = /^[A-Z0-9]+( [A-Z0-9]+)*$/;
+
+export function validarConceptoPatagonia(concepto: string): Result<string, ErrorConceptoPatagonia> {
+  if (concepto.trim() === '') {
+    return { ok: false, error: 'TEXTO_VACIO' };
+  }
+  if (!/^[A-Z0-9 ]*$/.test(concepto)) {
+    return { ok: false, error: 'CONCEPTO_CARACTER_NO_ADMITIDO' };
+  }
+  if (concepto.length > longitudCampoPatagonia('r1_concepto')) {
+    return { ok: false, error: 'LONGITUD_EXCEDIDA' };
+  }
+  if (!PATRON_CONCEPTO_PATAGONIA.test(concepto)) {
+    return { ok: false, error: 'CONCEPTO_ESPACIOS_INVALIDOS' };
+  }
+  return { ok: true, value: concepto };
 }
 
 export function validarTipoCuentaPatagonia(

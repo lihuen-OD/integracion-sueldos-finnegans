@@ -142,11 +142,19 @@ test.describe('F14-D.1 · parámetros de envío Patagonia B.2 en el paso 5', () 
 
     // Concepto del R1: hasta 10 posiciones, distinto del tipo de liquidación (R2).
     await expect(panel).toContainText('NO es el tipo de liquidación (R2)');
-    await page.getByLabel('Concepto del R1').fill('HAB.05/00XX');
+    await page.getByLabel('Concepto del R1').fill('HAB0500XXXX');
     await expect(page.getByTestId('param-envio-concepto-mensaje')).toContainText(
       'Supera las 10 posiciones',
     );
+    // F14-D.3 (PC-12 parcial): signos y minúsculas se rechazan sin corregirse solos.
     await page.getByLabel('Concepto del R1').fill('HAB.05/00');
+    await expect(page.getByTestId('param-envio-concepto-mensaje')).toContainText(
+      'Solo se admiten letras mayúsculas A–Z, números 0–9 y espacios',
+    );
+    await expect(page.getByLabel('Concepto del R1')).toHaveValue('HAB.05/00');
+    await page.getByLabel('Concepto del R1').fill('HAB  05');
+    await expect(page.getByTestId('param-envio-concepto-mensaje')).toContainText('ni consecutivos');
+    await page.getByLabel('Concepto del R1').fill('HAB0500');
     await page.getByLabel('Fecha de acreditación').fill('20261230');
 
     // Completar los cuatro campos no declara el envío listo.
@@ -178,7 +186,7 @@ test.describe('F14-D.1 · parámetros de envío Patagonia B.2 en el paso 5', () 
 
     await page.getByLabel('Fecha de acreditación').fill('20261230');
     await page.getByLabel('Número de envío').fill('01');
-    await page.getByLabel('Concepto del R1').fill('HAB.05/00');
+    await page.getByLabel('Concepto del R1').fill('HAB0500');
     await expect(page.getByTestId('parametros-envio-resumen')).toContainText(
       'Los cuatro campos tienen formato válido',
     );
@@ -194,7 +202,7 @@ test.describe('F14-D.1 · parámetros de envío Patagonia B.2 en el paso 5', () 
       .click();
     await expect(page.getByLabel('Fecha de acreditación')).toHaveValue('20261230');
     await expect(page.getByLabel('Número de envío')).toHaveValue('01');
-    await expect(page.getByLabel('Concepto del R1')).toHaveValue('HAB.05/00');
+    await expect(page.getByLabel('Concepto del R1')).toHaveValue('HAB0500');
 
     // Los resultados y la vista previa siguen vigentes: la captura no los invalidó.
     await expect(page.getByTestId('panel-resumen')).toBeVisible();

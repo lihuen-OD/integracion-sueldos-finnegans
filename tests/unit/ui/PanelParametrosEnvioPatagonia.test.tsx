@@ -25,7 +25,7 @@ const COMPLETO: ParametrosEnvioCapturadosPatagonia = {
   fechaPresentacion: '20261127',
   fechaAcreditacion: '20261130',
   numeroEnvio: '01',
-  concepto: 'HAB.05/00',
+  concepto: 'HAB0500',
 };
 
 async function reemplazar(
@@ -129,13 +129,27 @@ describe('PanelParametrosEnvioPatagonia · captura', () => {
     const usuario = userEvent.setup();
     render(<PanelConEstado />);
     expect(screen.getByText(/NO es el tipo de liquidación \(R2\)/)).toBeInTheDocument();
-    await reemplazar(usuario, 'Concepto del R1', 'HAB.05/00XX');
+    await reemplazar(usuario, 'Concepto del R1', 'HAB0500XXXX');
     expect(screen.getByTestId('param-envio-concepto-mensaje')).toHaveTextContent(
       'Supera las 10 posiciones',
     );
     await reemplazar(usuario, 'Concepto del R1', 'SUELDOÑ');
-    expect(screen.getByTestId('param-envio-concepto-mensaje')).toHaveTextContent('PAT-12');
+    expect(screen.getByTestId('param-envio-concepto-mensaje')).toHaveTextContent(
+      'Solo se admiten letras mayúsculas A–Z, números 0–9 y espacios',
+    );
+    // F14-D.3: el ejemplo del DRPS con signos no se admite y no se corrige solo.
     await reemplazar(usuario, 'Concepto del R1', 'HAB.05/00');
+    expect(screen.getByTestId('param-envio-concepto-mensaje')).toHaveTextContent(
+      'sin Ñ, tildes, diéresis, minúsculas ni signos',
+    );
+    expect(screen.getByLabelText('Concepto del R1')).toHaveValue('HAB.05/00');
+    await reemplazar(usuario, 'Concepto del R1', 'HAB  05');
+    expect(screen.getByTestId('param-envio-concepto-mensaje')).toHaveTextContent(
+      'sin espacios al inicio, al final ni consecutivos',
+    );
+    // La ayuda declara la política técnica y que PAT-12 sigue pendiente.
+    expect(screen.getByText(/PAT-12 sigue pendiente de homologación/)).toBeInTheDocument();
+    await reemplazar(usuario, 'Concepto del R1', 'HAB0500');
     expect(screen.getByTestId('param-envio-concepto-mensaje')).toHaveTextContent('Formato válido');
   });
 

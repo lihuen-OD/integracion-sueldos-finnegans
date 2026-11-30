@@ -13,6 +13,8 @@
 // - la validación de calendario es un control interno de la interfaz, separado de las
 //   reglas bancarias: `validarFechaPatagonia` sigue siendo solo AAAAMMDD y no cambia;
 // - PAT-5 (rango 01–97), PAT-12 (caracteres del concepto) y PAT-14 siguen pendientes;
+//   F14-D.3 aplica parcialmente PC-12 en `validarConceptoPatagonia` (A–Z, 0–9 y espacios
+//   simples internos) sin cerrar PAT-12;
 // - nada de esto habilita generación: `produccionPatagoniaHabilitada()` no se consulta.
 import {
   validarConceptoPatagonia,
@@ -41,7 +43,8 @@ export type ErrorFormatoParametroEnvio =
   | 'NUMERO_ENVIO_INVALIDO'
   | 'NUMERO_ENVIO_PROHIBIDO'
   | 'TEXTO_VACIO'
-  | 'CARACTER_NO_ASCII'
+  | 'CONCEPTO_CARACTER_NO_ADMITIDO'
+  | 'CONCEPTO_ESPACIOS_INVALIDOS'
   | 'LONGITUD_EXCEDIDA';
 
 export interface EvaluacionCampoParametroEnvio {
@@ -77,9 +80,11 @@ const ETIQUETA_ERROR: Readonly<Record<ErrorFormatoParametroEnvio, string>> = {
   NUMERO_ENVIO_INVALIDO: 'Formato inválido: se esperan exactamente 2 dígitos.',
   NUMERO_ENVIO_PROHIBIDO:
     'Ingresá un número de envío entre 01 y 97. Debe coincidir con el informado en la plataforma de Banco Patagonia.',
-  TEXTO_VACIO: 'No puede quedar vacío.',
-  CARACTER_NO_ASCII:
-    'Solo admite caracteres ASCII imprimibles; ñ, acentos y signos quedan fuera mientras PAT-12 siga abierto.',
+  TEXTO_VACIO: 'No puede quedar vacío ni contener solo espacios.',
+  CONCEPTO_CARACTER_NO_ADMITIDO:
+    'Solo se admiten letras mayúsculas A–Z, números 0–9 y espacios: sin Ñ, tildes, diéresis, minúsculas ni signos como . / , - o apóstrofes.',
+  CONCEPTO_ESPACIOS_INVALIDOS:
+    'Los espacios solo pueden ir entre palabras, de a uno: sin espacios al inicio, al final ni consecutivos.',
   LONGITUD_EXCEDIDA: 'Supera las 10 posiciones del concepto (R1).',
 };
 

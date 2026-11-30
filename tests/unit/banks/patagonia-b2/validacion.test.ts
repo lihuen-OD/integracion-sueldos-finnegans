@@ -2,6 +2,7 @@
 // y con las longitudes tomadas de la spec.
 import { describe, expect, it } from 'vitest';
 import {
+  ISSUES_PATAGONIA,
   TIPO_DOCUMENTO_CONFIRMADO_PATAGONIA,
   longitudCampoPatagonia,
   validarCodigoBancoPatagonia,
@@ -76,11 +77,49 @@ describe('validaciones Patagonia · campos de envío', () => {
     }
   });
 
-  it('concepto admite ASCII imprimible, no vacío y hasta 10', () => {
-    ok(validarConceptoPatagonia('HAB.05/00'));
-    falla(validarConceptoPatagonia(''), 'TEXTO_VACIO');
-    falla(validarConceptoPatagonia('12345678901'), 'LONGITUD_EXCEDIDA');
-    falla(validarConceptoPatagonia('HAB\t05'), 'CARACTER_NO_ASCII');
+  // F14-D.3 · PC-12 parcial: A–Z, 0–9 y espacios simples internos, 1–10 posiciones.
+  // PAT-12 sigue INTERPRETACION_PENDIENTE (mayúsculas y espacios son decisión interna).
+  it.each(['HABERES', 'HAB0500', 'SUELDO 11', 'A', '7', 'HABERES 11', 'ABCDEFGHIJ', 'A B C D E'])(
+    'concepto válido %j se acepta sin transformación',
+    (valor) => {
+      expect(validarConceptoPatagonia(valor)).toEqual({ ok: true, value: valor });
+    },
+  );
+
+  it.each([
+    ['HAB.05/00', 'CONCEPTO_CARACTER_NO_ADMITIDO'],
+    ['HAB-05', 'CONCEPTO_CARACTER_NO_ADMITIDO'],
+    ['HAB,05', 'CONCEPTO_CARACTER_NO_ADMITIDO'],
+    ["HAB'05", 'CONCEPTO_CARACTER_NO_ADMITIDO'],
+    ['HAB_05', 'CONCEPTO_CARACTER_NO_ADMITIDO'],
+    ['AÑO', 'CONCEPTO_CARACTER_NO_ADMITIDO'],
+    ['ACREDITACIÓN', 'CONCEPTO_CARACTER_NO_ADMITIDO'],
+    ['PINGÜINO', 'CONCEPTO_CARACTER_NO_ADMITIDO'],
+    ['haberes', 'CONCEPTO_CARACTER_NO_ADMITIDO'],
+    ['Haberes', 'CONCEPTO_CARACTER_NO_ADMITIDO'],
+    ['HAB\t05', 'CONCEPTO_CARACTER_NO_ADMITIDO'],
+    [' HAB', 'CONCEPTO_ESPACIOS_INVALIDOS'],
+    ['HAB ', 'CONCEPTO_ESPACIOS_INVALIDOS'],
+    ['HAB  05', 'CONCEPTO_ESPACIOS_INVALIDOS'],
+    ['', 'TEXTO_VACIO'],
+    [' ', 'TEXTO_VACIO'],
+    ['          ', 'TEXTO_VACIO'],
+    ['12345678901', 'LONGITUD_EXCEDIDA'],
+    ['HABERES 2026', 'LONGITUD_EXCEDIDA'],
+  ] as const)('concepto inválido %j → %s', (valor, error) => {
+    falla(validarConceptoPatagonia(valor), error);
+  });
+
+  it('el concepto no se normaliza: el valor inválido no se corrige ni se recorta', () => {
+    const entrada = 'haberes';
+    const resultado = validarConceptoPatagonia(entrada);
+    expect(resultado.ok).toBe(false);
+    expect(entrada).toBe('haberes');
+    expect(validarConceptoPatagonia('HABERES')).toEqual({ ok: true, value: 'HABERES' });
+  });
+
+  it('PAT-12 sigue INTERPRETACION_PENDIENTE: la política parcial no cierra el issue', () => {
+    expect(ISSUES_PATAGONIA['PAT-12'].estado).toBe('INTERPRETACION_PENDIENTE');
   });
 });
 
@@ -215,6 +254,20 @@ describe('validaciones Patagonia · nombre, liquidación y versión', () => {
     ok(validarVersionPatagonia(' '.repeat(8)));
     falla(validarVersionPatagonia('123456789'), 'VERSION_INVALIDA');
     falla(validarVersionPatagonia('V\t1'), 'VERSION_INVALIDA');
+  });
+
+  // El validador genérico de texto ASCII sigue exportado y con sus propias ramas; desde
+  // F14-D.3 el concepto R1 usa su política específica y ya no las ejercita.
+  it('texto ASCII imprimible: vacío, carácter fuera de rango, longitud y vacío permitido', () => {
+    falla(validarTextoAsciiPatagonia('', 'r1_concepto'), 'TEXTO_VACIO');
+    expect(validarTextoAsciiPatagonia('', 'r1_concepto', true)).toEqual({ ok: true, value: '' });
+    falla(validarTextoAsciiPatagonia('HAB\t05', 'r1_concepto'), 'CARACTER_NO_ASCII');
+    falla(validarTextoAsciiPatagonia('AÑO', 'r1_concepto'), 'CARACTER_NO_ASCII');
+    falla(validarTextoAsciiPatagonia('12345678901', 'r1_concepto'), 'LONGITUD_EXCEDIDA');
+    expect(validarTextoAsciiPatagonia('HAB.05/00', 'r1_concepto')).toEqual({
+      ok: true,
+      value: 'HAB.05/00',
+    });
   });
 
   it('texto ASCII imprimible no transforma minúsculas', () => {
