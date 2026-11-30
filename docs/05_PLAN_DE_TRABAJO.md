@@ -19,6 +19,17 @@ completar la homologación (D-029).
 | F6 | Banco Patagonia | Sí (PAT-1, PAT-2 y demás `I`) |
 | F7 | Homologación bancaria | Sí (iniciada en CP-F7-0) |
 | F8 | Empaquetado / producción | Sí (requiere F7) |
+| F9 | UI de flujo guiado | No |
+| F10 | Cobertura de selección bancaria con filas reasignadas | No |
+| F11 | Verificación técnica del generador Patagonia | No (documental) |
+| F12 | Verificación y correcciones del generador BNA GT200 | Sí, para homologar |
+| F13 | Homologación BNA | Sí |
+| F14 | Pruebas controladas Patagonia B.2 | Sí, para la prueba de ingesta |
+
+> **Nota (F14-D.7, 30-11-2026).** Las fases F9–F14 se agregan como registro
+> retroactivo a partir de commits e informes del repositorio; no tuvieron plan
+> previo en este documento. Donde el repositorio no documenta el alcance, se
+> indica expresamente.
 
 ## F0 · Análisis y contratos — **cerrada documentalmente**
 
@@ -520,6 +531,46 @@ registrada y autorización interna. Sin ambas, no hay habilitación productiva.
 
 **Salida:** release candidata; **producción solo con aprobación
 bancaria e interna**.
+
+## F9 · UI de flujo guiado — **integrada en `main` (PR #1, merge `221f8d4`, 12-11-2026)**
+
+Rama `f9-ui-flujo-guiado`. Commit principal `4b23e69` (11-11-2026): modernización
+del flujo guiado y correcciones funcionales. Sin informe propio en `docs/informes/`.
+
+## F10 · Cobertura de selección bancaria — **integrada en `main` (PR #1)**
+
+F10-B, commit `1db8e3f` (11-11-2026) en la rama `f9-ui-flujo-guiado`: resuelve la
+cobertura de la selección bancaria para empleados reasignados. Sin informe propio.
+
+## F11 · Verificación técnica del generador Patagonia — **cerrada; integrada en `main` (PR #1)**
+
+Verificación documental sin cambios de código (commit `c52f2e2`). Informe:
+`docs/informes/F11_VERIFICACION_GENERADOR_PATAGONIA.md` (11-11-2026). No homologa.
+
+## F12 · Generador BNA GT200 — **verificado y corregido (F12-B); integrado en `main` (PR #1); NO HOMOLOGADO**
+
+Verificación (`d1d6f53`) y correcciones C-1 a C-5 (`8cf3526`). Informes:
+`docs/informes/F12_VERIFICACION_GENERADOR_BNA_GT200.md`,
+`docs/informes/F12_MATRIZ_RESOLUCION_BNA_GT200.md` y
+`docs/homologacion/BNA_REQUISITOS_PARA_HOMOLOGACION.md` (12-11-2026).
+
+## F13 · Homologación BNA — **estado no documentado en el repositorio**
+
+La rama `f13-homologacion-bna` apunta a `221f8d4` (igual que `main`) y no tiene
+commits propios ni informe en `docs/informes/`. `AGENTS.md` menciona paquetes
+sintéticos externos `../PAQUETE_F13_*` (rutas protegidas). Alcance y resultado:
+pendientes de confirmar con el usuario.
+
+## F14 · Pruebas controladas Patagonia B.2 — **en curso en `f14-pruebas-controladas-patagonia`; NO HOMOLOGADA**
+
+Desde `main` `221f8d4`. Implementados y con commit: F14-A vista previa de solo
+lectura, F14-B diagnóstico de nombres, F14-C/C.1/C.2 nombre bancario alternativo,
+simulación y abreviación, F14-D.1 a D.4 parámetros de envío, evaluación, concepto R1
+y formato físico, y F14-D.6 paquete sintético PAT-14 (`87eb7d4`). F14-D.5 fue una
+auditoría de solo lectura. F14-D.7 prepara la documentación de la primera prueba de
+ingesta (`docs/homologacion/PATAGONIA_REQUISITOS_PARA_HOMOLOGACION.md`). Detalle y
+estado vigente: `docs/informes/F14_PRUEBAS_CONTROLADAS_PATAGONIA.md`. Las compuertas
+productivas siguen en `false`.
 
 ## Ritmo de trabajo
 

@@ -2,15 +2,20 @@
 
 **Fecha:** 13-11-2026 (informe original); **actualizado 16-11-2026 con F14-A, 24-11-2026
 con F14-B, F14-C y F14-C.1, 26-11-2026 con F14-C.2, 27-11-2026 con F14-D.1 y
-30-11-2026 con F14-D.2, F14-D.3, F14-D.4 y F14-D.6**.
+30-11-2026 con F14-D.2, F14-D.3, F14-D.4, F14-D.6 y F14-D.7**.
 **Rama:** `f14-pruebas-controladas-patagonia`.
 **Base:** `main` @ `221f8d476725177e26bbbd5bd87764819954d827`.
 **Alcance:** análisis, verificación de código y documentación (13-11-2026) más la
 implementación de la vista previa técnica de solo lectura F14-A (16-11-2026), el
 diagnóstico de nombres F14-B, el nombre bancario alternativo opcional F14-C, la
 simulación de nombre vacío F14-C.1 y la propuesta automática de abreviación F14-C.2
-(26-11-2026). **No** se generó ningún TXT, **no** se usaron datos reales, **no** se
-abrió la compuerta productiva, **no** se hizo commit, push, PR ni merge.
+(26-11-2026), los parámetros de envío, el concepto R1 y el formato físico F14-D.1 a
+D.4 (27/30-11-2026), el paquete sintético PAT-14 F14-D.6 y la documentación de
+homologación F14-D.7 (30-11-2026). **No** se generó ningún TXT con datos reales,
+**no** se usaron datos reales y **no** se abrió la compuerta productiva. Los subpasos
+implementados tienen commit en esta rama (último: `87eb7d4`, F14-D.6); **no** se hizo
+push, PR ni merge. *(Aclaración F14-D.7: la redacción original de 13-11-2026 decía «no
+se hizo commit», válido solo para aquella fecha.)*
 
 > Este informe **no homologa** Banco Patagonia, **no autoriza producción** y **no**
 > convierte una decisión técnica interna en una confirmación bancaria. La compuerta
@@ -26,13 +31,17 @@ Resumen para retomar (actualizado 30-11-2026). El detalle y el historial complet
 siguen en las secciones 1–10 y los anexos; este bloque no los reemplaza.
 
 - **Último subpaso cerrado:** F14-D.6, paquete sintético Patagonia alineado a la
-  hipótesis PAT-14 (§10.14, D-103): **implementado y verificado** (`npm run verify` y
-  `check:sensitive` en verde); revisión adversarial de Codex R3 aprobada (`approve`, sin
-  hallazgos materiales; cupo adversarial de F14 utilizado) y cierre autorizado por el
-  usuario. F14-D.5 (auditoría de
-  cierre, solo lectura, sin cambios en el repositorio) quedó aprobada y cerrada.
-  **F14-D.7** (consulta y ficha de homologación, más las correcciones documentales
-  generales) no iniciado; requiere instrucción explícita.
+  hipótesis PAT-14 (§10.14, D-103): **implementado, verificado y con commit `87eb7d4`**
+  (`npm run verify` y `check:sensitive` en verde); revisión adversarial de Codex R3
+  aprobada (`approve`, sin hallazgos materiales; cupo adversarial de F14 utilizado).
+  F14-D.5 (auditoría de cierre, solo lectura, sin cambios en el repositorio) quedó
+  aprobada y cerrada.
+- **F14-D.7 cerrado** (§10.15), documental: requisitos y consulta para la primera prueba
+  de ingesta en `docs/homologacion/PATAGONIA_REQUISITOS_PARA_HOMOLOGACION.md` y
+  correcciones de la auditoría F14-D.5. Revisión Codex R2 ejecutada (tres P2 corregidas;
+  cupo R2 de F14: 1 de 3 usado); `npm run verify` en verde; cierre aprobado por el usuario
+  con commit local `docs(patagonia): preparar homologacion bancaria F14-D.7`. Ningún
+  subpaso posterior iniciado; requiere instrucción explícita.
 - **Subpasos implementados:** F14-A vista previa de solo lectura (§10.1–10.5); F14-B
   diagnóstico de nombres (§10.6); F14-C, C.1 y C.2 nombre bancario alternativo,
   simulación de nombre vacío y abreviación (§10.7–10.9); F14-D.1 captura de parámetros
@@ -42,9 +51,11 @@ siguen en las secciones 1–10 y los anexos; este bloque no los reemplaza.
 - **Compuertas productivas:** `produccionPatagoniaHabilitada()` y
   `produccionBnaHabilitada()` siguen en `false`. No se generó TXT con datos reales ni hay
   descarga productiva.
-- **Bloqueos bancarios abiertos (§4.2, §6.1, §10.5):** PAT-6, PAT-7, PAT-8, PAT-10,
+- **Bloqueos bancarios abiertos (§4.2, §6.1, §10.5):** PAT-7, PAT-8, PAT-10,
   PAT-12, PAT-14 (`INTERPRETACION_PENDIENTE`; hipótesis técnica D-101, no confirmada),
-  PAT-17/P-30, canal y acuse, aceptación de datos reales y homologación.
+  PAT-17/P-30, canal y acuse, aceptación de datos reales y homologación. PAT-6 ya no
+  espera respuesta bancaria (el banco confirmó que número de EMPRESA y convenio son el
+  mismo dato); falta el **valor real** de la empresa.
 - **Paquete sintético (§10.14):** desde F14-D.6 usa CRLF + CRLF final (808 bytes, SHA
   `a146d8ad…` registrado en D-103 y docs/04 §3.5.3.4), con la misma fuente única que la
   vista previa; PAT-14 sigue pendiente de homologación bancaria. Los golden técnicos siguen
@@ -90,8 +101,7 @@ siguen en las secciones 1–10 y los anexos; este bloque no los reemplaza.
 6. **Qué deben resolver los bancos antes de una prueba de ingesta.** PAT-7 (catálogo
    vigente), PAT-10 (nombre/extensión/convenio), PAT-12 (alfabeto y texto libre vs
    catálogo), PAT-14 (encoding y fin de línea), PAT-17 (código del R2 y corresponsal),
-   PAT-8 (`004` y documento extranjero), PAT-6 (equivalencia número de EMPRESA/convenio)
-   y, fuera de la matriz, el canal, el acuse, el entorno de prueba y la aceptación de
+   PAT-8 (`004` y documento extranjero) y, fuera de la matriz, el canal, el acuse, el entorno de prueba y la aceptación de
    datos reales.
 7. **Propuesta mínima.** Una **vista previa técnica de solo lectura**, sin bytes, sin
    hash de archivo real, sin nombre de archivo y sin descarga, que reutilice conciliación,
@@ -248,7 +258,7 @@ Notas:
 
 | Dato | Dónde se usa | Formato | Estado |
 |---|---|---|---|
-| `patagonia.numeroEmpresa` | R0 campo 4 y R1/R2 posiciones 197–200 | 1 a 4 dígitos | Perfil v3; PAT-6 abierto sobre si equivale al convenio |
+| `patagonia.numeroEmpresa` | R0 campo 4 y R1/R2 posiciones 197–200 | 1 a 4 dígitos | Perfil v3; equivalencia con el convenio ya respondida (PAT-6, `RC`); falta el valor real de la empresa |
 | Convenio real | Nombre de archivo PAT-10 (`ACREXXXX`) | `XXXX` = convenio | `2416` vs `2614` sin cerrar |
 | Fecha de presentación | R0 campo 5 | `AAAAMMDD`, sin calendario | No capturada; D-065 |
 | Fecha de acreditación | R1 campo 9 | `AAAAMMDD`, sin calendario | No capturada; D-065 |
@@ -312,7 +322,8 @@ Notas:
 - Si el R2 debe llevar `034` siempre o el código de la entidad donde está la cuenta, y el
   tratamiento del corresponsal con fecha diferida (PAT-17/P-30).
 - Si `004` sigue admitido para B.2 y cuál es el código de documento extranjero (PAT-8).
-- Si el número de EMPRESA es el número de convenio (PAT-6).
+- El valor real del número de EMPRESA/convenio (PAT-6: la equivalencia ya fue respondida
+  por el banco; el dato lo aporta la empresa).
 - El canal, el acuse, el entorno de prueba y la aceptación de datos reales.
 
 ---
@@ -584,7 +595,7 @@ ausencia de descarga y de valores sensibles.
 | PAT-12 | Alfabeto exacto de las 10 posiciones; texto libre vs catálogo; contradicción `HAB.05/00` | El concepto del R1 no puede validarse contra una regla cerrada | Banco Patagonia | Respuesta escrita, tabla o ejemplo oficial |
 | PAT-14 | Encoding, CRLF/LF/otro, salto final | Define los bytes de unión; sin esto no hay tamaño ni archivo definitivo | Banco Patagonia | Respuesta escrita o prueba de ingesta |
 | PAT-17 / P-30 | `034` siempre en R2 o código de la entidad; alcance corresponsal y fecha diferida ≥24 h hábiles | La regla actual usa `PAT_CODIGO_BANCO` y congela `034`; la modalidad diferida no está modelada | Banco Patagonia + Empresa | Respuesta escrita o instructivo actualizado |
-| PAT-6 | Si el número de EMPRESA es el número de convenio | Afecta el perfil y el nombre PAT-10 | Banco Patagonia + Empresa | Respuesta escrita |
+| PAT-6 | ~~Si el número de EMPRESA es el número de convenio~~ **Respondida** (PAT-RESP 4: son el mismo dato). Falta solo el valor real | Afecta el perfil y el nombre PAT-10 | Empresa | Configuración real del perfil |
 | Canal y acuse | Quién recibe, por qué vía, qué comprobante devuelve, si hay entorno de prueba | Sin canal no hay prueba de ingesta; el envío web sin encriptar no alcanza como proceso | Banco Patagonia | Instructivo, contacto y acuse |
 | Datos reales | Si el banco acepta una nómina real para la prueba y bajo qué condiciones | D-092 permite datos reales solo localmente; falta la autorización del banco | Banco Patagonia + Empresa | Respuesta escrita y acuerdo de tratamiento |
 | Validación del archivo | Si el banco devuelve errores por registro o solo acepta/rechaza | Sin feedback no se puede cerrar PAT-12/PAT-14/PAT-17 | Banco Patagonia | Instructivo o respuesta |
@@ -886,7 +897,8 @@ editable. Los E2E usan XLSX y perfiles sintéticos y no generan ni descargan TXT
 La vista previa no habilita la generación ni la descarga. Para materializar y enviar un
 archivo siguen abiertos, como mínimo: PAT-7 (catálogo del R2), PAT-10 (nombre de archivo),
 PAT-12 (concepto del R1), PAT-14 (encoding y separadores), PAT-17 (código de banco y
-corresponsal), PAT-8 (tipos de documento), PAT-6 (número de EMPRESA), la homologación
+corresponsal), PAT-8 (tipos de documento), el valor real del número de EMPRESA (PAT-6,
+equivalencia ya respondida), la homologación
 bancaria y el canal/acuse. La compuerta `produccionPatagoniaHabilitada()` sigue en
 `false`.
 
@@ -1306,6 +1318,45 @@ de marcador `ACREXXXX.TXT`: **no** debe enviarse al banco hasta que F14-D.7 conf
 acepta datos ficticios, el canal y el acuse, y el usuario lo autorice. Las compuertas
 productivas siguen en `false`.
 
+**Cierre (nota F14-D.7).** F14-D.6 quedó cerrada con el commit `87eb7d4`, después de la
+revisión adversarial Codex R3 (`approve`, sin hallazgos materiales) y `npm run verify`
+en verde. D-103 se conserva como registro histórico.
+
+### 10.15 Documentación para la primera prueba de ingesta (F14-D.7, 30-11-2026)
+
+**Alcance.** Solo documentación; sin cambios de código, bytes, golden ni compuertas. No
+se contactó al banco ni se envió ningún archivo.
+
+**Documento nuevo.** `docs/homologacion/PATAGONIA_REQUISITOS_PARA_HOMOLOGACION.md`:
+objetivo de la prueba, datos verificados del paquete sintético (`ACREXXXX.TXT`, 4 × 200,
+808 bytes, ASCII sin BOM, CRLF + CRLF final, SHA `a146d8ad…`), lo ya respondido por el
+banco, consulta consolidada (nueve preguntas prioritarias y seis secundarias sobre
+PAT-5/7/8/9/12/17), borrador de comunicación no enviado, condiciones de presentación,
+ficha técnica y checklist de envío humano.
+
+**Correcciones de la auditoría F14-D.5.**
+
+| # | Inconsistencia | Corrección |
+|---|---|---|
+| 1 | Selección explícita de tipo de liquidación descrita como no implementada | docs/04 §3.5.2 (PAT-7), §3.5.5 y §4; P-09 en docs/07 §2.2. Implementada: BNA B1/B2, Patagonia C2–C5 (catálogo provisional) |
+| 2 | PAT-14 «C contingente» en la columna de vigencia | docs/04 §3.5.3 (PC-14) y §6.2: vigente `I`; `C` contingente queda solo como propuesta |
+| 3 | F9–F14 ausentes en docs/05 | Registro retroactivo F9–F14; F13 sin evidencia en el repositorio, a confirmar |
+| 4 | Encabezado y anexos de este informe desactualizados | Encabezado, Estado vigente y anexos B y C |
+| 5 | PAT-6 como pendiente de respuesta bancaria | Estado vigente, resumen (punto 6), §3.2, §4.2, §6.1 y §10.5: equivalencia respondida; falta el valor real |
+| 6 | docs/04 §7 punto 3 anterior a C2.0 | Actualizado a la compuerta implementada en C2.0 |
+
+**Observaciones abiertas (no corregidas).** El nombre `ACREXXXX.TXT` es un marcador y no
+sigue la regla `ACRE` + convenio; las fechas ficticias del paquete ya son pasadas. Ambas
+quedan como preguntas al banco (§2.1 del documento nuevo); cambiarlas altera bytes y SHA y
+requiere decisión del usuario.
+
+**Revisión Codex R2 (`/codex:review --scope working-tree`).** Tres observaciones P2,
+corregidas en el documento de homologación: (1) PAT-17 distingue respuesta del banco,
+código vigente (`PAT_CODIGO_BANCO`), propuesta PC-17 no aplicada y estado `I` (§3.1.1);
+(2) el checklist separa la consulta inicial, sin TXT ni autorización previa, de la
+autorización para presentar un archivo; (3) la verificación de integridad distingue
+paquete vigente, renombrado y regenerado, con manifiesto propio por variante (§6.1).
+
 ---
 
 ## Anexo A — Conteo de registros esperados
@@ -1362,10 +1413,15 @@ el salto final no están confirmados. Desde F14-D.4 la vista previa muestra un t
 | `tests/integration/vistaPreviaPatagonia.integracion.test.ts` | Integración con `conciliarCorrida` y validación vigente |
 | `tests/e2e/f14-vista-previa-patagonia.spec.ts` | Recorrido E2E sintético de la vista previa y de la dependencia editable |
 | `src/run/preparacionDescargaHomologacionSintetica.ts` | Descarga exclusivamente sintética |
+| `src/run/parametrosEnvioPatagonia.ts`, `src/ui/PanelParametrosEnvioPatagonia.tsx` | Captura y validación de parámetros de envío y concepto R1 (F14-D.1–D.3) |
+| `src/run/formatoFisicoPatagonia.ts` | Simulación del formato físico y fuente única de separadores PAT-14 (F14-D.4, F14-D.6) |
+| `src/run/composicionHomologacionSintetica.ts` | Paquete sintético Patagonia (`ACREXXXX.TXT`, 808 bytes) |
+| `tests/integration/paqueteSinteticoPatagoniaPat14.integracion.test.ts` | Bytes, SHA y separadores del paquete PAT-14 |
+| `docs/homologacion/PATAGONIA_REQUISITOS_PARA_HOMOLOGACION.md` | Consulta, ficha técnica y checklist de la prueba de ingesta (F14-D.7) |
 | `docs/informes/F11_VERIFICACION_GENERADOR_PATAGONIA.md` | Evidencia de PAT-1/3/7/9/10/12/14/17 |
 | `docs/03_DATOS_Y_MAESTRO.md` | Contrato del maestro y campos `PAT_*` |
 | `docs/04_CONTRATOS_BANCARIOS.md` | Matriz PAT y estados contractuales |
-| `docs/07_DECISIONES_Y_PENDIENTES.md` | D-065, D-066, D-086, D-090, D-092, D-093, D-095, D-096 |
+| `docs/07_DECISIONES_Y_PENDIENTES.md` | D-065, D-066, D-086, D-090, D-092, D-093, D-095, D-096, D-100, D-101, D-103 |
 | `docs/06_PRUEBAS_Y_SEGURIDAD.md` | Política de datos reales y guardrails |
 
 ---
@@ -1396,16 +1452,30 @@ el salto final no están confirmados. Desde F14-D.4 la vista previa muestra un t
   métricas `propuestas`/`importePropuesta`; el panel muestra el bloque de propuestas. No
   se toca la spec, el serializador, la política productiva, `src/banks/**` ni Banco
   Nación.
+- **Parámetros de envío F14-D.1/D.2 (27/30-11-2026, `40a0d83`, `d81d1d3`):**
+  `src/run/parametrosEnvioPatagonia.ts` y `src/ui/PanelParametrosEnvioPatagonia.tsx`;
+  evaluación en `vistaPreviaPatagonia.ts` y su panel.
+- **Concepto R1 F14-D.3 (30-11-2026, `609b553`, D-100):** `validacion.ts`, `mapeo.ts`;
+  concepto sintético `HAB0500`; regeneración de los dos golden técnicos y del paquete
+  sintético (SHA en docs/04 §3.5.3.3).
+- **Formato físico F14-D.4 (30-11-2026, `a4355e2`, D-101):**
+  `src/run/formatoFisicoPatagonia.ts`, simulación sin bytes en la vista previa.
+- **Paquete PAT-14 F14-D.6 (30-11-2026, `87eb7d4`, D-103):** fuente única de separadores;
+  paquete sintético Patagonia 803 → 808 bytes; golden técnicos sin cambios.
+- **Documentación F14-D.7 (30-11-2026, sin commit):** documento de homologación Patagonia
+  y correcciones de §10.15.
 - **Editor del maestro:** `PAT_CODIGO_DEPENDENCIA` pasó a `CAMPOS_EDITABLES_MAESTRO`
   con validación alfanumérica 1–15 en `src/domain/maestro.ts`.
 - **Etiquetas:** «Concepto de pago» se reemplazó por «Tipo de liquidación (R2)» en
   Patagonia.
-- **Contratos, specs y goldens:** sin cambios. `produccionPatagoniaHabilitada()`, la
-  spec, el serializador y la conciliación no se tocaron.
+- **Contratos, specs y goldens:** sin cambios hasta F14-C.2. F14-D.3 regeneró los golden
+  técnicos por el concepto R1 (D-100) y F14-D.6 el paquete sintético (D-103).
+  `produccionPatagoniaHabilitada()`, el serializador y la conciliación no se tocaron.
 - **Banco Nación:** sin cambios.
 - **Datos reales:** ninguno. Todas las pruebas usan fixtures sintéticos.
-- **TXT:** ninguno; no se generó ni se descargó ningún archivo real.
-- **Git:** no se hizo commit, push, PR ni merge. `main` no se modificó.
+- **TXT:** ninguno con datos reales; solo el paquete sintético.
+- **Git:** commits locales por subpaso en la rama (último `87eb7d4`); F14-D.7 sin commit.
+  No se hizo push, PR ni merge. `main` no se modificó.
 - **Documentación:** este informe, `docs/03` §B.1 y §B.4, `docs/04` §3.4.1 y §6.2, y
   `docs/07` (D-066, D-096, D-097, D-098 y D-099).
 

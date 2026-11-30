@@ -411,7 +411,7 @@ Reglas de precedencia:
 | **PAT-4** | R2 campo 12, provincia si no aplica | **RC** (regla general) + **DC** + **TM** (`00`) + **PH** | RC: “en blanco los datos que el cliente puede no detallar en el archivo, pero cuyo campo debe completar con espacios o 0 según corresponda al tipo de campo”. DC: campo 12 `N`, 83–84, blanco/opcional. TM: `00` | **`C*`**: `00` cuando no corresponda provincia, por regla de colores + tipo numérico | **Decisión interna aprobada el 2026-11-04** (CP-F7-C2.4-A2.4): `00` cuando el tipo no exige provincia; con tipo `004` se usa solo el dato válido del maestro y un valor inválido bloquea. El contrato sigue `C*` y pendiente de homologación bancaria |
 | **PAT-5** | Número de envío | **RC** + **DC** + **PH** | RC: “El número de envío debe ser un número entre 1 y 97… puede reutilizar los números de envío siempre que no utilice el mismo número para dos archivos distintos… el mismo día… debe coincidir con el número de envío informado en la web”. DC: R0 campo 6 distinto de `99`; R1 campo 8 igual | **`C`**: rango **01–97**, `00` y `99` fuera; el número del archivo debe coincidir con el informado en la web | La respuesta no repite “R0 y R1 iguales”, pero habla de un único número del archivo y el modelo lo usa en ambos. La referencia previa “1 a 70” queda como antecedente, no como regla vigente |
 | **PAT-6** | Número de EMPRESA y convenio | **RC** + **DC** + **TM** (valor `2614`) + **DE** (convenio real) + **PH** | RC: “Número de Empresa y convenio son lo mismo, el dato es obligatorio para cualquiera de los formatos de envío…”. DC: R0 campos 4/14, R1 campo 11 y R2 campo 17 llevan el mismo valor | **`C`** (equivalencia) + **dato del perfil** (valor real): un único identificador, obligatorio, tomado del perfil | `2614` es el valor del modelo; `2416` aparece en el texto de la consulta. **Ninguno se fija como valor productivo**: falta la configuración real de la empresa |
-| **PAT-7** | Anexo III, tipo de liquidación | **RC** (no responde) + **DR** + **PH** | RC: “Informar tipo de documento 001” se refiere al campo 10, no al campo 15. DR: R2 campo 15 remite al Anexo III; `006`/`007` solo en DR, `005` Becas solo en XL | **`I`** (sin cambio contractual). C1 adopta PAT-DR solo como catálogo técnico provisional: `001/002/003/004/006/007/009`; excluye `005` | Ningún código está confirmado específicamente para este campo ni homologado. P-09 no está implementada; P-10 tiene selección explícita B1/B2, sin extracción automática. La adopción provisional no abre producción |
+| **PAT-7** | Anexo III, tipo de liquidación | **RC** (no responde) + **DR** + **PH** | RC: “Informar tipo de documento 001” se refiere al campo 10, no al campo 15. DR: R2 campo 15 remite al Anexo III; `006`/`007` solo en DR, `005` Becas solo en XL | **`I`** (sin cambio contractual). C1 adopta PAT-DR solo como catálogo técnico provisional: `001/002/003/004/006/007/009`; excluye `005` | Ningún código está confirmado específicamente para este campo ni homologado. P-09: la selección explícita por descripción exacta y destino está implementada (Patagonia C2–C5, catálogo provisional; aclaración F14-D.7, §4); P-10 tiene selección explícita B1/B2, sin extracción automática. La adopción provisional no abre producción |
 | **PAT-8** | Anexo I, tipo de documento | **RC** (`001`) + **DR** (catálogo) + **PH** | RC: “Informar tipo de documento 001”. DR: Anexo I incluye `004` CÉDULA DE IDENTIDAD (SOLO PARA EXTRANJEROS); PAT-XL lo omite | **`C` limitado a `001`** + **`I` residual para `004`/extranjero** | La respuesta solo confirma `001`. `004` no se habilita hasta confirmación; el generador debe rechazarlo, no adivinarlo |
 | **PAT-9** | Apellido y Nombre, campo 7 | **RC** (alfabeto) + **DC/TM** (contradicción) + **DE** (P-14) + **PH** | RC: “el sistema solo admite datos con letras y números del teclado qwerty en inglés, ningún carácter especia [sic], es decir, sin Ñ, sin acentos, ni comas, puntos, guiones, cejillas, diéresis, apostrofes, etc.”. DC: campo verde/obligatorio. TM: `aaaaaaaaaaaaaaaaaaaa` (minúscula = opcional) | **`C`** solo para el alfabeto; **`I`** para obligatoriedad; **decisión interna** para composición, orden, separador y truncado (P-14). F14-C.1 (24-11-2026) documenta que la **representación** de 35–54 con 20 espacios está respaldada por la notación escrita del banco (`a` no informado = espacios), pero **no** la obligatoriedad: se usa solo como **simulación** no productiva en la vista previa | DRPS verde vs modelo `a`: contradicción de obligatoriedad no resuelta. **Decisión interna aprobada el 2026-11-04** (CP-F7-C2.4-A2.6): `APELLIDO NOMBRE`, un espacio, extremos recortados, espacios internos colapsados, mayúsculas sin tildes/diéresis, `Ñ`→`N`, sin truncamiento y rechazo de vacío, caracteres no admitidos o más de 20. F14-C.1 **no cambia** el estado: no hay regla productiva de campo vacío, no se trunca ni se abrevia y la simulación no habilita generación. F14-C.2 agrega una **propuesta automática de abreviación con palabras completas**, también provisional y sin valor contractual: no se aplica al maestro, no reemplaza el alternativo manual y no convierte la aceptación bancaria en homologada. El contrato sigue pendiente de homologación bancaria |
 | **PAT-10** | Nombre del archivo | **RC** + **DR** + **PH** | RC: “debe ser un archivo .txt, el nombre del archivo deb ser ACREXXXX, (donde XXXX, debe ser reemplazado por el número de convenio de la empresa)… admite el envío al banco a través de la web sin requerir encriptamiento”. DR: R0/R1 “archivo ACREXXXX.TXT” | **`C`**: `.txt`, nombre `ACREXXXX`, `XXXX` = número de convenio | No responde encoding, CRLF/LF ni salto final. La convención `BP_AAMMDD_HHMMSS` queda como antecedente, no como nombre vigente para archivo por diseño |
@@ -462,7 +462,7 @@ implementación parcial en CP-F7-C2.1.**
 | **PC-11** | PAT-11 | **I** | **`C*`** | RC: “no tiene restricciones en cuanto a la modalidad… por archivo… por diseño de registro…” | `aptitud.ts`/`politica.ts`: B.2 admisible; cierra P-03 con aprobación; sin cambio de bytes | Aprobación humana; no autoriza generar ni enviar |
 | **PC-12** | PAT-12 | **I** | **`I`** (parcial: alfabeto `C`) | RC: alfabeto sin signos. DR: ejemplo `HAB.05/00` | `validacion.ts`: alfabeto; sin cambio de catálogo. **Aplicada parcialmente en F14-D.3 (30-11-2026, D-100, §3.5.3.3)**; `ISSUES_PATAGONIA['PAT-12']` sigue `INTERPRETACION_PENDIENTE` | Texto libre vs catálogo sigue abierto; mayúsculas y espacios internos son decisión interna |
 | **PC-13** | PAT-13 | **I** | **`C*`** (conteos) + decisión interna (estrategia) | RC: estructura R0 + ≥1 R1 + R2; conteos R0/R1 y R1/R2 deben coincidir. DC: lote único, ≠ `0000` | `loteo.ts`/`politica.ts`: `estrategiaLotesPatagonia()` y validación de conteos; A0 garantiza refs únicas en la fachada; tests `p20` | **Decisión interna aprobada el 2026-11-04** (A2.5): lotes de hasta 999 pagos desde `0001`; no es confirmación bancaria. Homologación pendiente |
-| **PC-14** | PAT-14 | **`C` contingente** | **`C` contingente** (sin cambio) | TM: ASCII, CRLF, CRLF final; la respuesta escrita no lo menciona | Sin cambio; serialización explícita ya existente. F14-D.4 (D-101): la vista previa simula ASCII sin BOM + CRLF + CRLF final como hipótesis propuesta, sin bytes | Solo homologación o indicación expresa del banco |
+| **PC-14** | PAT-14 | **I** | **`C` contingente** (sin cambio) | TM: ASCII, CRLF, CRLF final; la respuesta escrita no lo menciona | Sin cambio; serialización explícita ya existente. F14-D.4 (D-101): la vista previa simula ASCII sin BOM + CRLF + CRLF final como hipótesis propuesta, sin bytes | Solo homologación o indicación expresa del banco |
 | **PC-15** | PAT-15 | **I** | **`C*`** | RC: “ver DRPS y modelo txt”. DC/TM: 8 espacios | `spec.ts`/`politica.ts`: 8 espacios en 189–196; tests | **Decisión interna aprobada el 2026-11-04** (A2.2); no es confirmación bancaria. Homologación pendiente |
 | **PC-16** | PAT-16 | **I** | **`C*`** | RC: `n` opcional → ceros. TM: `nnnnnnn` | `mapeo.ts`/`politica.ts`/`validacion.ts`: `0000000` solo con legajo `null`; legajo presente inválido bloquea; tests `pat16` | **Decisión interna aprobada el 2026-11-04** (A2.3); no es confirmación bancaria. Homologación pendiente |
 | **PC-17** | PAT-17 | **I** | **`C*` propuesto (no aplicado)**: `034` en R2 + requisito nuevo | RC: “siempre… 034”; fecha diferida y ≥24 hs hábiles para corresponsal | Propuesta para `mapeo.ts`/`validacion.ts`: `034` en R2; el criterio vigente usa `PAT_CODIGO_BANCO` y R0 conserva `034`; **no** tocar conciliación | PAT-17 sigue `I`; D-086 congelada; alcance corresponsal es decisión empresarial; homologación pendiente; no se toca `src/reconciliation/**` |
@@ -646,7 +646,7 @@ no está homologado ni autorizado para enviarse al banco sin una decisión poste
 | Composición del nombre (P-14) | Resuelta internamente | El banco solo confirma el alfabeto; la composición, normalización y rechazo por longitud se decidieron internamente | Decisión interna 04-11-2026 (A2.6); homologación bancaria pendiente |
 | Estrategia de lotes (P-20) | Resuelta internamente | El banco delega la separación en el empleador; solo exige consistencia de conteos | Decisión interna 04-11-2026 (A2.5); homologación bancaria pendiente |
 | Catálogo Anexo III (PAT-7) | Abierto contractualmente | PAT-DR es referencia técnica provisional; no hay respuesta específica ni homologación | Consulta/homologación bancaria |
-| Mapeo bancario (P-09) | Diseño aprobado; no implementado | Empresa/RRHH debe decidir concepto por descripción exacta y destino | A2.7-C2 o posterior, sin defaults |
+| Mapeo bancario (P-09) | Selección explícita implementada (BNA B1/B2; Patagonia C2–C5, catálogo provisional); el concepto real lo elige RRHH en cada corrida (aclaración F14-D.7) | Empresa/RRHH debe decidir concepto por descripción exacta y destino | A2.7-C2 o posterior, sin defaults |
 | Clasificación interna (P-10) | Resuelta funcionalmente | B1/B2 usan selección explícita; extracción automática no aprobada | Sin extracción ni inferencia |
 | Convenio real y número de empresa | Pendiente | `2416` y `2614` son referencias documentales; falta la configuración de la empresa | Antes de materializar |
 | Altas A.2 y datos por empleado (P-04) | Pendiente | Es información de la empresa y del alta bancaria | Antes de generar |
@@ -752,7 +752,7 @@ Un fixture contractual nuevo solo se agrega si es 100 % sintético, aporta
 valor, pasa `check:sensitive` y cuenta con aprobación explícita (D-091). No se
 modifica el golden técnico existente.
 
-## 4. Mapeo de liquidaciones a códigos bancarios — DISEÑO APROBADO, IMPLEMENTACIÓN PENDIENTE (D-026, D-095)
+## 4. Mapeo de liquidaciones a códigos bancarios — DISEÑO APROBADO; SELECCIÓN EXPLÍCITA IMPLEMENTADA, SIN CONFIRMACIÓN BANCARIA (D-026, D-095)
 
 La muestra de Finnegans contiene las clasificaciones Agrario, Comercio,
 Directivos y Liq. Final. **No se infiere** a qué identificador de préstamo BNA
@@ -770,7 +770,16 @@ agrupación y debe diseñarse una selección más granular. La empresa/RRHH
 confirma el concepto real; la herramienta conserva referencias e importes y
 no modifica los datos originales.
 
-P-09 sigue **sin implementar**. P-10 está resuelta funcionalmente por la
+**Estado vigente (aclaración F14-D.7, 30-11-2026).** La selección explícita de
+P-09 **está implementada** para ambos bancos: Banco Nación elige el identificador
+de haberes (`0000`/`0003`) por descripción exacta (CP-F7-BNA-B1/B2;
+`src/run/seleccionIdentificadorHaberesBna.ts`) y Patagonia elige el tipo de
+liquidación del R2 sobre el catálogo provisional de D-095 (CP-F7-C2.4-A2.7-C2 a
+C5; `src/run/seleccionLiquidacionPatagonia.ts`, `PanelTipoLiquidacionPatagonia`).
+No hay defaults ni reutilización entre importaciones; RRHH confirma el concepto
+real en cada corrida. La implementación no confirma PAT-7 ni abre producción.
+El texto “P-09 sigue sin implementar” de A2.7-C1 quedó superado.
+P-10 está resuelta funcionalmente por la
 clasificación explícita B1/B2, no por extracción automática. Una descripción
 sin mapeo bancario aprobado continúa bloqueando la generación del destino
 correspondiente.
@@ -842,7 +851,7 @@ significa “`C` propuesto que requiere aprobación humana explícita”.
 | PAT-11 | Variante de detalle / modalidad | B.2 es admisible; el convenio no tiene restricción de modalidad. No prueba que el alta esté hecha | PAT-RESP 5; PAT-DR2; PAT-MODEL | **I** | `C*` (PC-11) | Sí |
 | PAT-12 | Caracteres en concepto | Alfabeto qwerty sin signos; el ejemplo `HAB.05/00` del DRPS contradice la respuesta. Texto libre vs catálogo abierto. F14-D.3 aplica PC-12 parcial: `A–Z`, `0–9`, espacios simples internos (mayúsculas y espacios: decisión interna) | PAT-RESP 8; PAT-DR2 | **I** | `I` parcial: alfabeto `C` (PC-12, aplicada parcialmente) | Sí |
 | PAT-13 | Loteo | Separación a criterio del empleador; conteos R0/R1 y R1/R2 deben coincidir; lote único ≠ `0000`. Estrategia P-20 resuelta por decisión interna | PAT-RESP 9; PAT-DR2; PAT-MODEL | **I** | `C*` conteos + decisión interna (PC-13) | Sí |
-| PAT-14 | Encoding y fin de línea | ASCII, CRLF y CRLF final solo observados en el modelo; la respuesta escrita no los menciona. Hipótesis propuesta (D-101) usada en la simulación F14-D.4 y, desde F14-D.6 (D-103), en el paquete sintético Patagonia (808 bytes, §3.5.3.4); los golden técnicos siguen en LF sin final | PAT-MODEL | **C contingente** | `C contingente` (PC-14) | Sí |
+| PAT-14 | Encoding y fin de línea | ASCII, CRLF y CRLF final solo observados en el modelo; la respuesta escrita no los menciona. Hipótesis propuesta (D-101) usada en la simulación F14-D.4 y, desde F14-D.6 (D-103), en el paquete sintético Patagonia (808 bytes, §3.5.3.4); los golden técnicos siguen en LF sin final. **Vigente `I`** (`ISSUES_PATAGONIA['PAT-14']`); `C` contingente es solo la propuesta y no equivale a homologación (aclaración F14-D.7) | PAT-MODEL | **I** | `C contingente` (PC-14) | Sí |
 | PAT-15 | Versión | 8 espacios en R0 y R1; RC remite a DRPS/modelo, no lo dicta | PAT-RESP 3; PAT-DR2; PAT-MODEL | **I** | `C*` (PC-15) | Sí |
 | PAT-16 | Comprobante no informado | Ceros solo con legajo ausente, por la notación `n`; legajo presente inválido bloquea; combinación de RC, DRPS y modelo | PAT-RESP 3; PAT-DR2; PAT-MODEL | **I** | `C*` (PC-16) | Sí |
 | PAT-17 | Código de banco del R2 | Criterio vigente: R2 toma `PAT_CODIGO_BANCO`; PAT-DR no fija `034` y el `034` constante es de R0 campo 2. La respuesta 10 sostiene `034` en R2 y agrega fecha diferida ≥24 horas hábiles para corresponsal; PC-17 (`034` en R2) es propuesta `C*` no aplicada ni homologada. D-086 congelada; no se toca conciliación | PAT-RESP 10; PAT-DR; PAT-MODEL | **I** | `C*` `034` + requisito nuevo (PC-17), pendiente | Sí |
@@ -869,11 +878,13 @@ significa “`C` propuesto que requiere aprobación humana explícita”.
     puede quedar `LIQUIDACION_SIN_MAPEO` **BLOQUEANTE** en la conciliación
     (docs/03 §E.2 regla 14, D-026/D-037). Es una incidencia por fila, no
     un `ContractStatus` de la spec y no se duplica en `aptitudBna`.
-3.  **Homologación/autorización (propuesta C2):** un estado contractual
-    resuelto no es autorización de producción. La fachada Patagonia deberá
-    exigir una autorización explícita con evidencia registrada; sin ella
-    devolverá `HOMOLOGACION_PATAGONIA_PENDIENTE` aunque no queden `B`. No se
-    implementa en C1.
+3.  **Homologación/autorización (implementada en C2.0, §3.5.6):** un estado
+    contractual resuelto no es autorización de producción.
+    `produccionPatagoniaHabilitada()` (`src/banks/patagonia-b2/autorizacion.ts`)
+    devuelve `false` por construcción y la fachada devuelve
+    `HOMOLOGACION_PATAGONIA_PENDIENTE` sin bytes aunque no queden `B`. La
+    habilitación (fila 3 de §3.5.6) no está implementada. *Texto anterior a C2.0
+    (“propuesta C2… No se implementa en C1”) superado; aclaración F14-D.7.*
 
 ## 8. Homologación (F7)
 
