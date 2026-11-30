@@ -177,15 +177,12 @@ Estas prohibiciones son instruccionales. Los controles técnicos son
 
 ## Política Codex
 
--   Permitido: **condicionado**. El usuario autorizó Codex para el código
-    del proyecto (30-11-2026), pero las revisiones solo se permiten
-    cuando la información sensible (datos reales, respaldos,
-    `references/`, credenciales) esté **efectivamente aislada** mediante
-    un control técnico verificado con señuelos. Hoy Codex puede leer
-    cualquier archivo del usuario: la condición **no se cumple**.
--   Mientras no se cumpla, `codex@openai-codex` permanece desactivado en
-    `.claude/settings.json`. Reactivarlo requiere evidencia del control
-    de aislamiento y decisión documentada del usuario en `docs/07`.
+-   Permitido: **colaboración selectiva**. El usuario habilitó Codex
+    para el código del proyecto (30-11-2026, D-102) con conocimiento de
+    que no existe aislamiento técnico de lectura: Codex puede leer
+    cualquier archivo local del usuario. El riesgo residual queda
+    aceptado por el usuario; las exclusiones de abajo siguen vigentes.
+-   `codex@openai-codex` habilitado en `.claude/settings.json`.
 -   El diff y los archivos sin seguimiento no ignorados se envían a
     OpenAI.
 -   Rol: auditor de solo lectura y segunda opinión técnica. Claude es el
@@ -196,8 +193,13 @@ Estas prohibiciones son instruccionales. Los controles técnicos son
     `src/banks/`, `src/run/` y guardrails.
 -   Los comandos de revisión los ejecuta el usuario; Claude solo los
     recomienda. Rescue y Transfer restringidos; Review Gate desactivado.
--   Antes de cada revisión: working tree sin archivos sin seguimiento
-    ajenos al cambio (`git status --short --untracked-files=all`).
+-   Antes de cada revisión, comprobar que el material sensible no
+    autorizado quede fuera del alcance efectivo de la revisión:
+    working tree sin archivos sin seguimiento ajenos al cambio
+    (`git status --short --untracked-files=all`); diff y archivos sin
+    seguimiento sin rutas prohibidas ni datos reales
+    (`git diff --name-only`, `npm run check:sensitive`). Si la
+    comprobación falla, no recomendar la revisión.
 -   Excluido siempre: `references/`, datos reales, respaldos,
     credenciales, rutas prohibidas. Estas exclusiones y el sandbox de
     solo lectura de Codex son instruccionales o parciales: no aíslan la
