@@ -13,6 +13,7 @@
 // confirmada por el banco.
 import {
   crearRegistrosPatagonia,
+  type ConfiguracionTecnicaPatagonia,
   type LotePropuestoPatagonia,
   type ResolucionPatagonia,
 } from '../banks/patagonia-b2';
@@ -26,16 +27,35 @@ export interface HipotesisFormatoFisicoPatagonia {
   readonly separadorFinal: boolean;
 }
 
+/** Separadores PAT-14 con la forma que exige `crearSpecPatagoniaB2` (sin defaults). */
+export type SeparadoresPat14Patagonia = Pick<
+  ConfiguracionTecnicaPatagonia,
+  'lineSeparator' | 'trailingSeparator'
+>;
+
+/**
+ * FUENTE ÚNICA de la hipótesis técnica PAT-14 (D-101, D-103): CRLF entre registros y CRLF
+ * después del último, como el modelo TXT recibido del banco. La consumen la vista previa
+ * (spec de solo lectura) y el paquete sintético Patagonia; no es un default del motor, de la
+ * spec ni del serializador. Es una hipótesis de homologación, NO una regla confirmada:
+ * PAT-14 sigue INTERPRETACION_PENDIENTE.
+ */
+export const SEPARADORES_PAT14_PROPUESTOS_PATAGONIA: SeparadoresPat14Patagonia = Object.freeze({
+  lineSeparator: '\r\n',
+  trailingSeparator: true,
+});
+
 /**
  * Hipótesis propuesta (aprobada por el usuario el 30-11-2026): coincide con el modelo TXT
- * recibido del banco. Es una hipótesis de homologación, NO una regla confirmada.
+ * recibido del banco. Es una hipótesis de homologación, NO una regla confirmada. Los
+ * separadores se derivan de `SEPARADORES_PAT14_PROPUESTOS_PATAGONIA`.
  */
 export const HIPOTESIS_FORMATO_FISICO_PROPUESTA_PATAGONIA: HipotesisFormatoFisicoPatagonia =
   Object.freeze({
     encoding: 'ASCII',
     bom: false,
-    separador: 'CRLF',
-    separadorFinal: true,
+    separador: SEPARADORES_PAT14_PROPUESTOS_PATAGONIA.lineSeparator === '\r\n' ? 'CRLF' : 'LF',
+    separadorFinal: SEPARADORES_PAT14_PROPUESTOS_PATAGONIA.trailingSeparator,
   });
 
 /** Longitud por registro leída de la spec canónica (R0, R1 y R2 miden lo mismo). */

@@ -2,7 +2,7 @@
 
 **Fecha:** 13-11-2026 (informe original); **actualizado 16-11-2026 con F14-A, 24-11-2026
 con F14-B, F14-C y F14-C.1, 26-11-2026 con F14-C.2, 27-11-2026 con F14-D.1 y
-30-11-2026 con F14-D.2, F14-D.3 y F14-D.4**.
+30-11-2026 con F14-D.2, F14-D.3, F14-D.4 y F14-D.6**.
 **Rama:** `f14-pruebas-controladas-patagonia`.
 **Base:** `main` @ `221f8d476725177e26bbbd5bd87764819954d827`.
 **Alcance:** análisis, verificación de código y documentación (13-11-2026) más la
@@ -25,21 +25,32 @@ abrió la compuerta productiva, **no** se hizo commit, push, PR ni merge.
 Resumen para retomar (actualizado 30-11-2026). El detalle y el historial completo
 siguen en las secciones 1–10 y los anexos; este bloque no los reemplaza.
 
-- **Último subpaso cerrado:** F14-D.4, simulación del formato físico del TXT (§10.13,
-  commit `a4355e2`). **F14-D.5 no iniciado**; requiere instrucción explícita.
+- **Último subpaso cerrado:** F14-D.6, paquete sintético Patagonia alineado a la
+  hipótesis PAT-14 (§10.14, D-103): **implementado y verificado** (`npm run verify` y
+  `check:sensitive` en verde); revisión adversarial de Codex R3 aprobada (`approve`, sin
+  hallazgos materiales; cupo adversarial de F14 utilizado) y cierre autorizado por el
+  usuario. F14-D.5 (auditoría de
+  cierre, solo lectura, sin cambios en el repositorio) quedó aprobada y cerrada.
+  **F14-D.7** (consulta y ficha de homologación, más las correcciones documentales
+  generales) no iniciado; requiere instrucción explícita.
 - **Subpasos implementados:** F14-A vista previa de solo lectura (§10.1–10.5); F14-B
   diagnóstico de nombres (§10.6); F14-C, C.1 y C.2 nombre bancario alternativo,
   simulación de nombre vacío y abreviación (§10.7–10.9); F14-D.1 captura de parámetros
   de envío (§10.10); F14-D.2 evaluación en la vista previa (§10.11); F14-D.3 concepto
-  R1 (§10.12); F14-D.4 formato físico (§10.13).
-- **Compuerta productiva:** `produccionPatagoniaHabilitada()` sigue en `false`. No se
-  generó TXT con datos reales ni hay descarga productiva.
+  R1 (§10.12); F14-D.4 formato físico (§10.13, commit `a4355e2`); F14-D.6 paquete
+  sintético PAT-14 (§10.14).
+- **Compuertas productivas:** `produccionPatagoniaHabilitada()` y
+  `produccionBnaHabilitada()` siguen en `false`. No se generó TXT con datos reales ni hay
+  descarga productiva.
 - **Bloqueos bancarios abiertos (§4.2, §6.1, §10.5):** PAT-6, PAT-7, PAT-8, PAT-10,
   PAT-12, PAT-14 (`INTERPRETACION_PENDIENTE`; hipótesis técnica D-101, no confirmada),
   PAT-17/P-30, canal y acuse, aceptación de datos reales y homologación.
-- **Pendiente señalado en §10.13:** el paquete sintético y los golden usan LF sin salto
-  final; deben revisarse (bytes y SHA) antes de cualquier prueba de ingesta, en una
-  etapa posterior.
+- **Paquete sintético (§10.14):** desde F14-D.6 usa CRLF + CRLF final (808 bytes, SHA
+  `a146d8ad…` registrado en D-103 y docs/04 §3.5.3.4), con la misma fuente única que la
+  vista previa; PAT-14 sigue pendiente de homologación bancaria. Los golden técnicos siguen
+  deliberadamente en LF sin final. Que el paquete siga la hipótesis **no** lo convierte
+  en un archivo homologado ni autorizado para enviarse: falta saber si el banco acepta
+  empresa, cuentas y fechas ficticias (F14-D.7).
 
 ---
 
@@ -1249,6 +1260,51 @@ pendiente, sin botones ni descargas; conciliación, nombres e importes intactos.
 Windows-1252), separador de registros (CRLF o LF) y si el salto después del último
 registro es obligatorio, opcional o no admitido. PAT-14 sigue `INTERPRETACION_PENDIENTE`
 (`C` contingente, D-090).
+
+### 10.14 Paquete sintético Patagonia alineado a la hipótesis PAT-14 (F14-D.6, 30-11-2026)
+
+**Decisión (D-103, usuario).** Reemplazar la variante sintética Patagonia `VALIDA` y
+cambiar **solo** su configuración de separadores a la hipótesis de D-101; mantener
+intactos los golden técnicos, Banco Nación, el motor, la spec, el serializador y las
+compuertas. Sin variantes nuevas.
+
+**Implementación.** `src/run/formatoFisicoPatagonia.ts` exporta la fuente única
+`SEPARADORES_PAT14_PROPUESTOS_PATAGONIA` (`lineSeparator: '\r\n'`,
+`trailingSeparator: true`, inmutable); de ella se derivan
+`HIPOTESIS_FORMATO_FISICO_PROPUESTA_PATAGONIA` (simulación), la configuración técnica de
+la vista previa y los parámetros del paquete en `composicionHomologacionSintetica.ts`. La
+divergencia señalada en §10.13 (vista previa CRLF, paquete LF) desaparece. El paquete se
+genera con el mecanismo existente; `crearSpecPatagoniaB2` sigue sin defaults.
+
+**Bytes.**
+
+| | Antes (F14-D.3) | Después (F14-D.6) |
+|---|---|---|
+| Separadores | LF, sin final | CRLF, con CRLF final |
+| Registros | 4 × 200 (R0, R1, R2, R2) | 4 × 200 (idénticos) |
+| Tamaño | 803 = 4 × 200 + 3 | 808 = 4 × 200 + 4 × 2 |
+| SHA-256 | `88cad034affe61ddae3f1abcccc6df6b08eceb5422d373c4cc4a5090b80034be` | `a146d8adae02e82ec6f2f13038fa85c61428d25b7bf751e372fbc0b66fbb04f9` |
+
+Sin BOM, ASCII imprimible, 4 CRLF sin LF ni CR sueltos. Convertir CRLF a LF y quitar el
+separador final reproduce byte a byte el paquete anterior y su SHA: no cambió ningún
+importe, cuenta, identificador ni registro sintético. El paquete BNA conserva 808 bytes y
+`87d55ec2…`; los golden técnicos conservan LF sin final, 1004 bytes y sus SHA (docs/04
+§3.5.3.3).
+
+**Pruebas.** Nuevo `tests/integration/paqueteSinteticoPatagoniaPat14.integracion.test.ts`
+(fuente única e inmutable, vista previa = simulación = paquete, tamaño simulado igual a
+los bytes, 4 × 200, sin BOM, ASCII, CRLF sin mezcla y final, SHA vigente, reconstrucción
+del paquete anterior, descarga sintética con los mismos bytes y `productivo`/`homologado`
+en `false`, BNA intacto, compuertas en `false`). Actualizados a 808 bytes y al SHA nuevo:
+preparación de descarga (integración), D1-A, materialización D1-B, panel de descarga (UI)
+y E2E de descarga sintética. Los golden se siguen verificando en
+`formatoFisicoPatagonia.integracion.test.ts` y en los tests golden, sin cambios.
+
+**Lo que no cambia.** PAT-14 sigue `INTERPRETACION_PENDIENTE`. El paquete continúa siendo
+100 % sintético (empresa `1234`, cuentas, dependencia y fechas ficticias) y con el nombre
+de marcador `ACREXXXX.TXT`: **no** debe enviarse al banco hasta que F14-D.7 confirme si
+acepta datos ficticios, el canal y el acuse, y el usuario lo autorice. Las compuertas
+productivas siguen en `false`.
 
 ---
 

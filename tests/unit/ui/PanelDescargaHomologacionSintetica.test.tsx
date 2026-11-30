@@ -74,7 +74,7 @@ describe('PanelDescargaHomologacionSintetica', () => {
     expect(nombre).toBe('ACREXXXX.TXT');
     expect(mime).toBe('text/plain;charset=us-ascii');
     expect(createHash('sha256').update(bytes).digest('hex')).toBe(
-      '88cad034affe61ddae3f1abcccc6df6b08eceb5422d373c4cc4a5090b80034be',
+      'a146d8adae02e82ec6f2f13038fa85c61428d25b7bf751e372fbc0b66fbb04f9',
     );
     expect(screen.queryByTestId('vista-previa-sintetica')).not.toBeInTheDocument();
     expect(screen.getByTestId('diagnostico-sintetico')).toHaveTextContent(

@@ -29,8 +29,8 @@ describe('CP-F8-C · preparación browser-safe de descargas sintéticas', () => 
     [
       'PATAGONIA',
       NOMBRE_ARCHIVO_PATAGONIA_SINTETICO,
-      '88cad034affe61ddae3f1abcccc6df6b08eceb5422d373c4cc4a5090b80034be',
-      4 * 200 + 3,
+      'a146d8adae02e82ec6f2f13038fa85c61428d25b7bf751e372fbc0b66fbb04f9',
+      4 * 200 + 4 * 2,
     ],
   ] as const)(
     'prepara %s con nombre, inspección y SHA exactos',

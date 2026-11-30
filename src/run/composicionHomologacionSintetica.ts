@@ -45,6 +45,7 @@ import {
   type ResultadoConciliacion,
 } from '../reconciliation';
 import { conFinnegans, nuevaCorrida, type EstadoCorrida } from './corrida';
+import { SEPARADORES_PAT14_PROPUESTOS_PATAGONIA } from './formatoFisicoPatagonia';
 import {
   coberturaPagosBna,
   pagosBnaDesdeConciliacion,
@@ -222,8 +223,10 @@ const CATALOGO_SINTETICO = Object.freeze({
       concepto: 'HAB0500',
       hipotesisRellenoPat1: 'ESPACIOS' as const,
       hipotesisDependenciaPat2: 'ALFANUMERICA' as const,
-      lineSeparator: '\n' as const,
-      trailingSeparator: false,
+      // PAT-14 / D-103 (F14-D.6): misma fuente única que la vista previa (CRLF + CRLF final,
+      // observados en el modelo TXT del banco). Hipótesis técnica, no homologación.
+      lineSeparator: SEPARADORES_PAT14_PROPUESTOS_PATAGONIA.lineSeparator,
+      trailingSeparator: SEPARADORES_PAT14_PROPUESTOS_PATAGONIA.trailingSeparator,
     }),
   }),
 });

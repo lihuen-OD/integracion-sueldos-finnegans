@@ -166,7 +166,7 @@ describe('CP-F7-D1-A · composición Patagonia 034 exclusivamente sintética', (
       'PAT_R2',
       'PAT_R2',
     ]);
-    expect(resultado.bytes).toHaveLength(4 * 200 + 3);
+    expect(resultado.bytes).toHaveLength(4 * 200 + 4 * 2);
 
     const r2 = resultado.inspeccion.registros.filter(
       (registro) => registro.registroId === 'PAT_R2',

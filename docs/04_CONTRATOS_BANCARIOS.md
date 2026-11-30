@@ -167,7 +167,7 @@ posiciones 24–117 y 118–200.
 | El `034` fijo corresponde a R0 campo 2. En R2 campo 8, PAT-DR define “Código del banco donde está radicada la cuenta de acreditación” y **no fija `034`**; el criterio técnico vigente toma el dato de `PAT_CODIGO_BANCO`. La respuesta escrita 10 sostiene que el código sería siempre `034` y agrega, para banco corresponsal, modalidad "fecha diferida" y acreditación ≥24 horas hábiles posteriores a la presentación. Esa respuesta es evidencia de PAT-17, no una regla homologada: PAT-17 sigue `INTERPRETACION_PENDIENTE`, D-086 está congelada y PC-17 (`034` en R2) es una propuesta C2 pendiente de aprobación y homologación | PAT-RESP respuesta 10; PAT-DR p.8–9 | R0 `034`: C; R2 campo 8: **I** (PAT-17; D-086 congelada; PC-17 propuesta `C*` no homologada) |
 | Altas, bajas y acreditaciones van en archivos separados | PAT-DR p.1 | C |
 | Archivos de prueba a BPSUELDO@bancopatagonia.com.ar para validación | PAT-DR p.1 | C |
-| Encoding y fin de línea | PAT-MODEL: ASCII, CRLF y CRLF final | **I** (PAT-14; observación del modelo, no confirmación escrita). F14-D.4 (D-101): hipótesis técnica propuesta ASCII sin BOM + CRLF + CRLF final, solo para la simulación de la vista previa; no obligatoria ni confirmada |
+| Encoding y fin de línea | PAT-MODEL: ASCII, CRLF y CRLF final | **I** (PAT-14; observación del modelo, no confirmación escrita). F14-D.4 (D-101): hipótesis técnica propuesta ASCII sin BOM + CRLF + CRLF final, usada en la simulación de la vista previa y, desde F14-D.6 (D-103), en el paquete sintético Patagonia (fuente única); no obligatoria ni confirmada |
 
 #### Registro 0 — Cabecera general (PAT-DR p.8)
 
@@ -591,11 +591,36 @@ La comparación byte a byte muestra que solo cambiaron las posiciones 7–16 de 
 |---|---|---|---|
 | Golden técnico (PAT-2 `NUMERICA`) | 1004 | `36f55f2a0aee04e944c5347ecde62f6c8722418f8b0bca86ebf1a408848a7ade` | `16b7c9148fc87865ac4276b93312be5b150b372abeb9cd649ee3fff6ed389a88` |
 | Golden técnico PAT-2 `ALFANUMERICA` | 1004 | `e55158df1ba4cf74603729e319efcb3af63a5d355aeaf058ccdac41a0d3e78cb` | `dc305a20fd67f6baf0a81daead94d4e31f0be967d98f0f076b5b6996d360eda5` |
-| Paquete sintético Patagonia (F8, `ACREXXXX.TXT`) | 803 | `004140b216b76fc56b7a08ac3edde1524df8e7dd8f860ed7fbabed0ddd671a4d` | `88cad034affe61ddae3f1abcccc6df6b08eceb5422d373c4cc4a5090b80034be` |
+| Paquete sintético Patagonia (F8, `ACREXXXX.TXT`) | 803 | `004140b216b76fc56b7a08ac3edde1524df8e7dd8f860ed7fbabed0ddd671a4d` | `88cad034affe61ddae3f1abcccc6df6b08eceb5422d373c4cc4a5090b80034be` (histórico desde F14-D.6, §3.5.3.4) |
 
 Los SHA históricos citados en checkpoints anteriores (§3.5.3.1, §3.5.3.2, docs/05,
 docs/07 e informes F6, F7 y F8) se conservan como registro de lo que era vigente en
 esas fechas; no describen el estado actual.
+
+#### 3.5.3.4 Paquete sintético Patagonia alineado a la hipótesis PAT-14 (F14-D.6, 30-11-2026, D-103)
+
+**Cambio.** El paquete sintético Patagonia `VALIDA` (`ACREXXXX.TXT`) pasa de LF sin
+separador final a la hipótesis técnica PAT-14 de D-101: ASCII sin BOM, registros de 200,
+CRLF entre registros y CRLF después del último. Los separadores salen de una **fuente
+única**, `SEPARADORES_PAT14_PROPUESTOS_PATAGONIA` (`src/run/formatoFisicoPatagonia.ts`),
+que consumen la vista previa y el compositor sintético. No es un default del motor, de la
+spec ni del serializador: `crearSpecPatagoniaB2` sigue exigiendo separadores explícitos.
+
+| Artefacto | Bytes | SHA-256 histórico (LF sin final, F14-D.3) | SHA-256 vigente (CRLF + CRLF final, F14-D.6) |
+|---|---|---|---|
+| Paquete sintético Patagonia (`ACREXXXX.TXT`) | 803 → 808 | `88cad034affe61ddae3f1abcccc6df6b08eceb5422d373c4cc4a5090b80034be` | `a146d8adae02e82ec6f2f13038fa85c61428d25b7bf751e372fbc0b66fbb04f9` |
+
+**Comparación de bytes.** 4 registros (R0, R1, R2, R2) de 200; 4 CRLF, sin LF ni CR
+sueltos, CRLF final, sin BOM, ASCII imprimible: 808 = 4 × 200 + 4 × 2. Convertir CRLF a LF
+y quitar el separador final reconstruye byte a byte el paquete anterior de 803 bytes
+(SHA `88cad034…`): los registros, importes, cuentas e identificadores sintéticos no
+cambian; solo los separadores.
+
+**Sin cambios.** Golden técnicos (siguen LF sin final, 1004 bytes, SHA de §3.5.3.3), sus
+fixtures, el paquete BNA (808 bytes, `87d55ec2…`), el motor, la spec, el serializador, el
+inspector y las compuertas (`false`). PAT-14 sigue `INTERPRETACION_PENDIENTE`
+(`C` contingente, D-090): el paquete representa una hipótesis, no una regla confirmada, y
+no está homologado ni autorizado para enviarse al banco sin una decisión posterior.
 
 #### 3.5.4 Contradicciones pendientes (no resueltas en C1)
 
@@ -817,7 +842,7 @@ significa “`C` propuesto que requiere aprobación humana explícita”.
 | PAT-11 | Variante de detalle / modalidad | B.2 es admisible; el convenio no tiene restricción de modalidad. No prueba que el alta esté hecha | PAT-RESP 5; PAT-DR2; PAT-MODEL | **I** | `C*` (PC-11) | Sí |
 | PAT-12 | Caracteres en concepto | Alfabeto qwerty sin signos; el ejemplo `HAB.05/00` del DRPS contradice la respuesta. Texto libre vs catálogo abierto. F14-D.3 aplica PC-12 parcial: `A–Z`, `0–9`, espacios simples internos (mayúsculas y espacios: decisión interna) | PAT-RESP 8; PAT-DR2 | **I** | `I` parcial: alfabeto `C` (PC-12, aplicada parcialmente) | Sí |
 | PAT-13 | Loteo | Separación a criterio del empleador; conteos R0/R1 y R1/R2 deben coincidir; lote único ≠ `0000`. Estrategia P-20 resuelta por decisión interna | PAT-RESP 9; PAT-DR2; PAT-MODEL | **I** | `C*` conteos + decisión interna (PC-13) | Sí |
-| PAT-14 | Encoding y fin de línea | ASCII, CRLF y CRLF final solo observados en el modelo; la respuesta escrita no los menciona. Hipótesis propuesta (D-101) usada solo en la simulación F14-D.4; el paquete sintético y los golden siguen en LF sin final | PAT-MODEL | **C contingente** | `C contingente` (PC-14) | Sí |
+| PAT-14 | Encoding y fin de línea | ASCII, CRLF y CRLF final solo observados en el modelo; la respuesta escrita no los menciona. Hipótesis propuesta (D-101) usada en la simulación F14-D.4 y, desde F14-D.6 (D-103), en el paquete sintético Patagonia (808 bytes, §3.5.3.4); los golden técnicos siguen en LF sin final | PAT-MODEL | **C contingente** | `C contingente` (PC-14) | Sí |
 | PAT-15 | Versión | 8 espacios en R0 y R1; RC remite a DRPS/modelo, no lo dicta | PAT-RESP 3; PAT-DR2; PAT-MODEL | **I** | `C*` (PC-15) | Sí |
 | PAT-16 | Comprobante no informado | Ceros solo con legajo ausente, por la notación `n`; legajo presente inválido bloquea; combinación de RC, DRPS y modelo | PAT-RESP 3; PAT-DR2; PAT-MODEL | **I** | `C*` (PC-16) | Sí |
 | PAT-17 | Código de banco del R2 | Criterio vigente: R2 toma `PAT_CODIGO_BANCO`; PAT-DR no fija `034` y el `034` constante es de R0 campo 2. La respuesta 10 sostiene `034` en R2 y agrega fecha diferida ≥24 horas hábiles para corresponsal; PC-17 (`034` en R2) es propuesta `C*` no aplicada ni homologada. D-086 congelada; no se toca conciliación | PAT-RESP 10; PAT-DR; PAT-MODEL | **I** | `C*` `034` + requisito nuevo (PC-17), pendiente | Sí |

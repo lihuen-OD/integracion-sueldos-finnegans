@@ -71,6 +71,7 @@ import {
   type ParametrosEnvioCapturadosPatagonia,
 } from './parametrosEnvioPatagonia';
 import {
+  SEPARADORES_PAT14_PROPUESTOS_PATAGONIA,
   simularFormatoFisicoPatagonia,
   type HipotesisFormatoFisicoPatagonia,
   type SimulacionFormatoFisicoPatagonia,
@@ -88,12 +89,14 @@ export type {
  * separadores coinciden con la hipótesis propuesta (CRLF y CRLF final, observados en el
  * modelo TXT del banco); solo sirven para construir la spec, la vista previa nunca produce
  * bytes y la hipótesis no está confirmada. `crearSpecPatagoniaB2` sigue sin defaults.
+ * F14-D.6: los separadores salen de la fuente única `SEPARADORES_PAT14_PROPUESTOS_PATAGONIA`,
+ * la misma que usa el paquete sintético Patagonia.
  */
 export const CONFIGURACION_TECNICA_VISTA_PREVIA_PATAGONIA: ConfiguracionTecnicaPatagonia = {
   hipotesisRellenoPat1: 'ESPACIOS',
   hipotesisDependenciaPat2: 'ALFANUMERICA',
-  lineSeparator: '\r\n',
-  trailingSeparator: true,
+  lineSeparator: SEPARADORES_PAT14_PROPUESTOS_PATAGONIA.lineSeparator,
+  trailingSeparator: SEPARADORES_PAT14_PROPUESTOS_PATAGONIA.trailingSeparator,
 };
 
 /** Hipótesis física de la simulación, derivada de la misma configuración (fuente única). */
