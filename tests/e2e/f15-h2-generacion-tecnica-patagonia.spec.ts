@@ -110,7 +110,10 @@ function insumosEscenarioB(): Insumos {
   };
 }
 
-/** Prepara, confirma y descarga; devuelve las dos descargas (TXT y manifiesto). */
+/**
+ * Prepara, confirma y descarga: el TXT con la confirmación (una sola descarga por clic) y el
+ * manifiesto con un clic explícito separado (R2 #4 P2). Devuelve ambas descargas.
+ */
 async function descargarTecnico(page: Page): Promise<{ txt: Download; manifiesto: Download }> {
   const descargas: Download[] = [];
   page.on('download', (descarga) => {
@@ -121,6 +124,12 @@ async function descargarTecnico(page: Page): Promise<{ txt: Download; manifiesto
   await expect(page.getByTestId('descargar-tecnico-patagonia')).toBeDisabled();
   await page.getByTestId('confirmar-revision-tecnico-patagonia').check();
   await page.getByTestId('descargar-tecnico-patagonia').click();
+  await expect.poll(() => descargas.length).toBe(1);
+  await expect(page.getByTestId('entregado-tecnico-patagonia')).toBeVisible();
+  // Ninguna segunda descarga automática.
+  await page.waitForTimeout(300);
+  expect(descargas).toHaveLength(1);
+  await page.getByTestId('descargar-manifiesto-tecnico-patagonia').click();
   await expect.poll(() => descargas.length).toBe(2);
   const [txt, manifiesto] = descargas as [Download, Download];
   return { txt, manifiesto };
@@ -160,7 +169,7 @@ test.describe('F15-H2 · generación técnica Patagonia desde Excel compatibles'
     expect(datos.nombreArchivo).toBe(txt.suggestedFilename());
     expect(bytes.byteLength).toBe(datos.cantidadBytes);
     expect(sha256(bytes)).toBe(datos.sha256);
-    await expect(page.getByTestId('tecnico-patagonia-sha256')).toHaveText(datos.sha256);
+    await expect(page.getByTestId('entregado-tecnico-patagonia-sha256')).toHaveText(datos.sha256);
     expect(datos).toMatchObject({
       productivo: false,
       aptoParaPresentacionBancaria: false,

@@ -27,10 +27,10 @@ Resumen para retomar (actualizado 01-12-2026).
   corregido, §7.9). `npm run verify` en verde tras la última corrección. **La corrección del P2
   de la R2 #3 no tuvo revisión Codex posterior**: Codex no aprobó H1. Sin interfaz de descarga
   general (H2/H3).
-- **Subpaso en curso: H2** (R2, descarga técnica general Patagonia, §8): implementado, con
-  **commit local para la revisión** (§8.7), **no cerrado**: pendiente de la R2 #4 con
-  `/codex:review --base 7e60ce6` (H1 completo, incluida la corrección §7.9, + H2). H2 no se
-  considera aprobado antes de esa revisión. **No iniciar H3 sin instrucción explícita.**
+- **H2 cerrado localmente y condicionado** (R2, descarga técnica general Patagonia, §8): la
+  R2 #4 (`/codex:review --base 7e60ce6`) encontró **dos P2** en H2, corregidos (§8.8) e
+  incluidos en un commit local de corrección (§8.9) **sin revisión Codex posterior**: Codex no
+  aprobó H2. La R2 #5 debe revisarlos junto con H3.
 - **Compuertas productivas:** ambas en `false`; D-106 prohíbe modificarlas o reutilizarlas
   con otro significado (§2).
 - **Revisión de H0:** `/codex:review --scope working-tree` ejecutada por el usuario (R2 1 de 3):
@@ -38,8 +38,8 @@ Resumen para retomar (actualizado 01-12-2026).
   (§6.1). Sus correcciones entraron en el diff de la revisión adversarial de H1, cuyos dos
   hallazgos no se refieren a la documentación de H0.
 - **Cupo Codex de F15:** ampliado a **5 R2** por autorización expresa del responsable
-  (01-12-2026, D-106, §5). R2 **3 de 5** usadas (H0; correcciones R3 de H1; corrección
-  final de H1), **2** disponibles; adversarial R3 **1 de 1** usada (H1). Distribución en §5.
+  (01-12-2026, D-106, §5). R2 **4 de 5** usadas (H0; correcciones R3 de H1; corrección
+  final de H1; H1+H2), **1** disponible (sin contar ninguna revisión no ejecutada); adversarial R3 **1 de 1** usada (H1). Distribución en §5.
 - **Pendientes bancarios:** §3 (sin cambios de estado en H0, salvo la corrección documental
   de BNA-1, que ya era `CONFIRMADA` en el código desde F12-B).
 
@@ -501,7 +501,7 @@ working tree esté limpio. Si la R2 #4 encuentra un defecto en H1, se corrige an
 
 ---
 
-## 8. H2 — descarga técnica general Patagonia (01-12-2026; R2; commit local para revisión, no cerrado)
+## 8. H2 — descarga técnica general Patagonia (01-12-2026; R2; cierre local condicionado, §8.9)
 
 ### 8.1 Alcance
 
@@ -539,8 +539,9 @@ F8 ni F14-E.
   `AbortController` por operación, abortado por «Cancelar» o por el cleanup.
 - Tras `await autorizarDescargaTecnica(...)`, el panel descarta la operación si caducó (ticket,
   señal o revisión) y, si no, llama a `entregar(descargar)` sin `await` intermedio; `descargar`
-  invoca `downloadBlob` para el TXT y el manifiesto del mismo archivo. Uso único: tras la
-  entrega no se ofrece otra descarga.
+  invoca `downloadBlob` solo para el TXT y conserva el `Blob` del manifiesto de esa misma
+  entrega, que se descarga con un clic separado (§8.8). Uso único: tras la entrega no se
+  ofrece otra descarga del TXT.
 - La preparación y los avisos están atados a sus insumos: un cambio los retira de la vista.
 
 ### 8.4 Reglas bancarias y advertencias
@@ -557,7 +558,7 @@ en el manifiesto.
 
 ### 8.5 Pruebas
 
-- **Unitarias del panel (13):** Excel no registrados → preparación, confirmación obligatoria,
+- **Unitarias del panel (13 en H2; 18 tras §8.8):** Excel no registrados → preparación, confirmación obligatoria,
   descarga de TXT + manifiesto con SHA y tamaño coincidentes, descarga única; el control lee
   entrada y revisión vigentes y se aborta al desmontar; error bloqueante (hallazgo global) y
   parámetros inválidos sin generar; parámetros cambiados durante la preparación; cambio de
@@ -600,3 +601,75 @@ con `/codex:review --base 7e60ce6` (opción verificada en el plugin instalado) y
 revisión Codex hasta ahora), y todo H2. Si la revisión encuentra defectos, se corrigen sobre
 este commit y se registran; el cierre de H1 (§7.10) y el de H2 quedan sujetos a su resultado.
 Sin push, PR ni merge.
+
+### 8.8 Revisión R2 #4 y corrección de dos P2 (01-12-2026)
+
+`/codex:review --base 7e60ce6` ejecutada por el usuario (R2 **4 de 5** de F15) sobre
+`7e60ce6...054bbb0` (H1 completo, incluida la corrección §7.9, + H2): **dos hallazgos P2** en
+`src/ui/PanelGeneracionTecnicaPatagonia.tsx`. La revisión **no** aprueba H2. Ambos se
+corrigieron sin commit y **sin revisión Codex posterior**; ningún hallazgo se refirió a H1.
+
+**P2 — entrega parcial del manifiesto.** *Causa:* `descargar` iniciaba dos descargas
+programáticas seguidas (TXT y manifiesto) dentro de un mismo clic; un navegador puede permitir
+la primera y bloquear la segunda, y el panel anunciaba ambas como iniciadas. *Decisión:* se
+descartó el ZIP y se adoptaron **clics explícitos separados**. `fflate` (dependencia directa
+aprobada, D-039) permitiría empaquetar sin agregar dependencias, pero: (1) `src/run` no puede
+importar paquetes externos ni `src/export` (`eslint.guardrails.js`, regla `run/destino-permitido`),
+por lo que el núcleo no puede armar el ZIP sin cambiar los guardrails; (2) la interfaz solo
+recibe `Blob`, cuya lectura es asíncrona, y armar el ZIP después rompería la regla de no
+esperar entre la verificación final y la descarga; (3) exponer bytes a la UI revertiría la
+corrección R3 MEDIUM; (4) un serializador ZIP propio en el núcleo agregaría un formato nuevo en
+la ruta crítica. *Corrección:* `entregar(descargar)` inicia **una** descarga (el TXT) y conserva
+el `Blob` del manifiesto recibido en esa misma entrega; el panel muestra «TXT técnico
+solicitado al navegador» (nombre, bytes, SHA-256) con «Descargar manifiesto» (clic explícito,
+repetible, mismo `Blob`, sin regenerar la corrida ni depender de su vigencia, porque describe ese
+TXT por nombre y SHA). Los mensajes dicen «se solicitó al navegador la descarga», sin afirmar
+que el archivo se guardó. El núcleo H1 no cambia.
+
+**P2 — operación asíncrona sin limpieza.** *Causa:* `preparar` y `confirmar` no capturaban
+rechazos de `generarArchivoTecnico` ni de `autorizarDescargaTecnica` (p. ej. Web Crypto): la
+operación quedaba registrada y el panel, ocupado. *Corrección:* `try`/`catch`/`finally` en ambas;
+`finally` siempre retira la operación propia (y la señal de aborto); solo una operación vigente
+(mismo ticket y revisión, no abortada) informa un error genérico, sin el texto del error; una
+caducada no toca el estado. Si falla la autorización no se entregó nada y la misma preparación
+queda disponible para reintentar a mano. Si falla `entregar` (p. ej. el navegador lanza al
+iniciar la descarga), la entrega de un solo uso ya se consumió: se retira la preparación y se
+pide preparar de nuevo, sin reintento automático.
+
+**Pruebas.** Unitarias del panel 18 (5 nuevas y el flujo normal reescrito): TXT con una única
+descarga por clic, manifiesto con clic separado y repetible (mismo `Blob`) aun tras cambiar
+parámetros, SHA y tamaño coincidentes con el manifiesto; falla de Web Crypto al preparar
+(panel liberado, aviso sin datos, reintento correcto); falla durante la autorización (panel
+liberado, reintento descarga una sola vez); preparación y autorización obsoletas que fallan no
+modifican el estado vigente; falla del navegador al iniciar la descarga (sin reintento
+automático). Se mantienen cancelación, desmontaje y cambios de vigencia. Guardrail ajustado: el
+callback de `entregar` descarga solo el TXT, las únicas llamadas a `downloadBlob` son la del
+TXT y la del manifiesto conservado, y el panel no construye `Blob`. E2E: el TXT llega con la
+confirmación y sin segunda descarga automática; el manifiesto con su botón. E2E de F14-E sin
+cambios y en verde.
+
+**Riesgo residual.** El manifiesto requiere un segundo clic del operador (la interfaz lo indica
+y lo mantiene disponible hasta cerrar). La entrega del TXT sigue sujeta a la política de
+descargas del navegador; la app no puede comprobar que el archivo se guardó.
+
+**Situación metodológica.** Cupos: R2 4 de 5 y R3 1 de 1; queda una R2, prevista para H3. Las
+correcciones de §8.8 no tienen revisión Codex posterior. Opciones: (a) cerrar H2 con commit
+local condicionado a que la R2 #5 cubra estas correcciones junto con H3 (rango desde
+`054bbb0`, o desde `7e60ce6` si se quiere todo F15); (b) usar ahora la R2 #5 sobre estas
+correcciones, lo que deja H3 sin revisión R2. La decisión es del usuario.
+
+### 8.9 Cierre local condicionado de H2 (01-12-2026)
+
+**Decisión del responsable:** opción (a) de §8.8. Cerrar H2 con un commit local de corrección,
+**condicionado** a que la R2 #5 revise las dos correcciones P2 de §8.8 junto con todo H3.
+
+**Comprobaciones previas al commit.** Rama `f15-generacion-tecnica-general`, HEAD `054bbb0`;
+siete archivos modificados, todos de §8.8 (panel Patagonia, su prueba unitaria, guardrail,
+E2E de H2, docs/06, docs/07 y este informe); sin archivos sin seguimiento ni rutas protegidas
+(golden, SHA, fixtures sintéticos, `references/`, datos reales). `npm run verify` en verde:
+2172 tests, 45 E2E, `check:sensitive` sin hallazgos.
+
+**Hechos registrados.** (1) Los dos P2 de la R2 #4 están corregidos y probados. (2) **No
+tienen revisión Codex posterior**: Codex no aprobó H2. (3) El commit no es aprobación
+independiente ni homologación bancaria. (4) La R2 #5 (última del cupo de F15) debe cubrir las
+correcciones de §8.8 y H3. Compuertas productivas en `false`.

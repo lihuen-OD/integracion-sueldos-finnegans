@@ -384,6 +384,9 @@ acredita con evidencia externa.
     panel (`tests/guardrails/generacionTecnica.test.ts`). E2E desde Excel
     (`tests/e2e/f15-h2-generacion-tecnica-patagonia.spec.ts`): validación independiente de cuentas
     e importes, compatibilidad F14-E (SHA `9e910529…`), compuertas bloqueadas y sin red.
+    Correcciones R2 #4: una sola descarga programática por clic (TXT) y manifiesto con clic
+    separado (mismo `Blob`); fallas de Web Crypto al preparar o autorizar liberan el panel y
+    permiten reintentar a mano; operaciones obsoletas que fallan no cambian el estado.
 -   **CP-F7-D2 / CP-F7-E:** no hay test automatizado que pruebe aceptación
     bancaria. La evidencia es el acuse, la respuesta y el hash del archivo
     enviado.

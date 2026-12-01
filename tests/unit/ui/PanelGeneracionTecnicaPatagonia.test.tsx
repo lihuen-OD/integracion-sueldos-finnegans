@@ -49,6 +49,9 @@ vi.mock('../../../src/ui/orquestacion', async (importOriginal) => {
 
 import { PanelGeneracionTecnicaPatagonia } from '../../../src/ui/PanelGeneracionTecnicaPatagonia';
 
+// Identificador con forma de CUIL armado en ejecución (sintético, D-042).
+const IDENTIFICADOR_SINTETICO = ['20', '31415926', '5'].join('');
+
 let CORRIDA: EstadoCorrida;
 
 beforeAll(async () => {
@@ -126,24 +129,46 @@ async function confirmarYDescargar(usuario: ReturnType<typeof userEvent.setup>) 
 }
 
 describe('PanelGeneracionTecnicaPatagonia · flujo normal', () => {
-  it('Excel no registrados: prepara, exige confirmación y descarga TXT + manifiesto una sola vez', async () => {
-    const { usuario } = await prepararResumen(CORRIDA);
+  it('Excel no registrados: prepara, exige confirmación, descarga el TXT una vez y el manifiesto con un clic separado', async () => {
+    const { usuario, vista } = await prepararResumen(CORRIDA);
     const nombre = screen.getByTestId('tecnico-patagonia-nombre').textContent;
     expect(nombre).toMatch(/^PRUEBA_TECNICA_NO_HOMOLOGADA_PATAGONIA_B2_[0-9A-F]{12}\.TXT$/);
     expect(screen.getByTestId('tecnico-patagonia-etiqueta')).toHaveTextContent(
       'PENDIENTE DE HOMOLOGACION',
     );
     expect(screen.getByTestId('tecnico-patagonia-pagos')).toHaveTextContent('5 pagos');
+    const shaResumen = screen.getByTestId('tecnico-patagonia-sha256').textContent;
     // Sin la confirmación explícita, la descarga no está habilitada.
     expect(screen.getByTestId('descargar-tecnico-patagonia')).toBeDisabled();
 
+    // R2 #4 P2: una única descarga programática por clic (el TXT).
     await confirmarYDescargar(usuario);
     await waitFor(() => {
-      expect(mocks.downloadBlob).toHaveBeenCalledTimes(2);
+      expect(mocks.downloadBlob).toHaveBeenCalledTimes(1);
     });
     const [txt, nombreTxt] = mocks.downloadBlob.mock.calls[0] as [Blob, string];
-    const [manifiestoBlob, nombreManifiesto] = mocks.downloadBlob.mock.calls[1] as [Blob, string];
     expect(nombreTxt).toBe(nombre);
+    expect(screen.getByTestId('diagnostico-tecnico-patagonia')).toHaveTextContent(
+      'Se solicitó al navegador la descarga',
+    );
+    // Descarga única: el resumen preparado se retira y no hay otra descarga del TXT.
+    expect(screen.queryByTestId('resumen-tecnico-patagonia')).toBeNull();
+    expect(screen.queryByTestId('descargar-tecnico-patagonia')).toBeNull();
+    expect(screen.getByTestId('entregado-tecnico-patagonia-sha256')).toHaveTextContent(shaResumen);
+
+    // El manifiesto se recupera con un clic explícito, aunque cambien los parámetros, y es el
+    // mismo Blob de la entrega (repetible, sin regenerar la corrida).
+    vista.rerender(
+      <PanelGeneracionTecnicaPatagonia
+        estado={CORRIDA}
+        parametros={parametros({ numeroEnvio: '09' })}
+      />,
+    );
+    await usuario.click(screen.getByTestId('descargar-manifiesto-tecnico-patagonia'));
+    await usuario.click(screen.getByTestId('descargar-manifiesto-tecnico-patagonia'));
+    expect(mocks.downloadBlob).toHaveBeenCalledTimes(3);
+    const [manifiestoBlob, nombreManifiesto] = mocks.downloadBlob.mock.calls[1] as [Blob, string];
+    expect(mocks.downloadBlob.mock.calls[2]?.[0]).toBe(manifiestoBlob);
     expect(nombreManifiesto).toBe(`${nombre.replace(/\.TXT$/, '')}.MANIFIESTO.json`);
 
     const bytes = await leerBlob(txt);
@@ -156,21 +181,16 @@ describe('PanelGeneracionTecnicaPatagonia · flujo normal', () => {
     };
     expect(bytes.byteLength).toBe(manifiesto.cantidadBytes);
     expect(await calcularHuella(bytes)).toBe(manifiesto.sha256);
-    expect(screen.getByTestId('tecnico-patagonia-sha256')).toHaveTextContent(manifiesto.sha256);
+    expect(manifiesto.sha256).toBe(shaResumen);
     expect(manifiesto).toMatchObject({
       nombreArchivo: nombre,
       productivo: false,
       aptoParaPresentacionBancaria: false,
     });
 
-    // Descarga única: no se ofrece otra descarga del mismo archivo.
-    expect(screen.queryByTestId('descargar-tecnico-patagonia')).toBeNull();
-    expect(screen.getByTestId('diagnostico-tecnico-patagonia')).toHaveTextContent(
-      'Descarga técnica iniciada',
-    );
     await usuario.click(screen.getByTestId('cerrar-tecnico-patagonia'));
-    expect(screen.queryByTestId('resumen-tecnico-patagonia')).toBeNull();
-    expect(mocks.downloadBlob).toHaveBeenCalledTimes(2);
+    expect(screen.queryByTestId('entregado-tecnico-patagonia')).toBeNull();
+    expect(mocks.downloadBlob).toHaveBeenCalledTimes(3);
   });
 
   it('el control de vigencia lee la entrada y la revisión vigentes y se aborta al desmontar', async () => {
@@ -327,5 +347,110 @@ describe('PanelGeneracionTecnicaPatagonia · vigencia durante operaciones asínc
     );
     expect(screen.queryByTestId('resumen-tecnico-patagonia')).toBeNull();
     expect(mocks.downloadBlob).not.toHaveBeenCalled();
+  });
+});
+
+describe('PanelGeneracionTecnicaPatagonia · fallas asíncronas (R2 #4 P2)', () => {
+  it('una falla de Web Crypto al preparar libera el panel, informa sin detalles y permite reintentar', async () => {
+    const digest = vi
+      .spyOn(globalThis.crypto.subtle, 'digest')
+      .mockRejectedValueOnce(new Error(`falla simulada con dato ${IDENTIFICADOR_SINTETICO}`));
+    const usuario = userEvent.setup();
+    render(<PanelGeneracionTecnicaPatagonia estado={CORRIDA} parametros={parametros()} />);
+    await usuario.click(screen.getByTestId('preparar-tecnico-patagonia'));
+    const aviso = await screen.findByTestId('diagnostico-tecnico-patagonia');
+    expect(aviso).toHaveTextContent('error interno');
+    expect(aviso).not.toHaveTextContent(IDENTIFICADOR_SINTETICO);
+    expect(screen.queryByTestId('tecnico-patagonia-ocupado')).toBeNull();
+    expect(screen.getByTestId('preparar-tecnico-patagonia')).toBeEnabled();
+    expect(digest).toHaveBeenCalled();
+
+    // Reintento manual: prepara normalmente.
+    await usuario.click(screen.getByTestId('preparar-tecnico-patagonia'));
+    expect(await screen.findByTestId('resumen-tecnico-patagonia')).toBeVisible();
+    expect(mocks.downloadBlob).not.toHaveBeenCalled();
+  });
+
+  it('una falla durante la autorización libera la interfaz y el reintento descarga una sola vez', async () => {
+    const { usuario } = await prepararResumen(CORRIDA);
+    vi.spyOn(globalThis.crypto.subtle, 'digest').mockRejectedValueOnce(new Error('falla'));
+    await confirmarYDescargar(usuario);
+    expect(await screen.findByTestId('diagnostico-tecnico-patagonia')).toHaveTextContent(
+      'error interno',
+    );
+    expect(mocks.downloadBlob).not.toHaveBeenCalled();
+    expect(screen.queryByTestId('tecnico-patagonia-ocupado')).toBeNull();
+    // Nada se entregó: la misma preparación sigue disponible y el reintento es explícito.
+    expect(screen.getByTestId('descargar-tecnico-patagonia')).toBeEnabled();
+    await usuario.click(screen.getByTestId('descargar-tecnico-patagonia'));
+    await waitFor(() => {
+      expect(mocks.downloadBlob).toHaveBeenCalledTimes(1);
+    });
+    expect(screen.queryByTestId('descargar-tecnico-patagonia')).toBeNull();
+  });
+
+  it('una preparación obsoleta que falla no modifica el estado vigente', async () => {
+    let fallar: () => void = () => undefined;
+    mocks.puertaGenerar = new Promise<void>((_resolve, reject) => {
+      fallar = () => {
+        reject(new Error('falla tardía'));
+      };
+    });
+    const usuario = userEvent.setup();
+    const vista = render(
+      <PanelGeneracionTecnicaPatagonia estado={CORRIDA} parametros={parametros()} />,
+    );
+    await usuario.click(screen.getByTestId('preparar-tecnico-patagonia'));
+    vista.rerender(
+      <PanelGeneracionTecnicaPatagonia
+        estado={CORRIDA}
+        parametros={parametros({ numeroEnvio: '04' })}
+      />,
+    );
+    await act(async () => {
+      fallar();
+      await new Promise((resolve) => setTimeout(resolve, 50));
+    });
+    expect(screen.queryByTestId('diagnostico-tecnico-patagonia')).toBeNull();
+    expect(screen.queryByTestId('resumen-tecnico-patagonia')).toBeNull();
+    expect(screen.getByTestId('preparar-tecnico-patagonia')).toBeEnabled();
+  });
+
+  it('una autorización obsoleta que falla no modifica el estado vigente', async () => {
+    let fallar: () => void = () => undefined;
+    mocks.puertaAutorizar = new Promise<void>((_resolve, reject) => {
+      fallar = () => {
+        reject(new Error('falla tardía'));
+      };
+    });
+    const { usuario, vista } = await prepararResumen(CORRIDA);
+    await confirmarYDescargar(usuario);
+    await waitFor(() => {
+      expect(mocks.controles).toHaveLength(1);
+    });
+    const nuevos = parametros({ numeroEnvio: '05' });
+    vista.rerender(<PanelGeneracionTecnicaPatagonia estado={CORRIDA} parametros={nuevos} />);
+    await act(async () => {
+      fallar();
+      await new Promise((resolve) => setTimeout(resolve, 50));
+    });
+    expect(screen.queryByTestId('diagnostico-tecnico-patagonia')).toBeNull();
+    expect(mocks.downloadBlob).not.toHaveBeenCalled();
+    expect(screen.getByTestId('preparar-tecnico-patagonia')).toBeEnabled();
+  });
+
+  it('si el navegador falla al iniciar la descarga, no se reintenta solo y exige preparar de nuevo', async () => {
+    mocks.downloadBlob.mockImplementationOnce(() => {
+      throw new Error('descarga bloqueada');
+    });
+    const { usuario } = await prepararResumen(CORRIDA);
+    await confirmarYDescargar(usuario);
+    expect(await screen.findByTestId('diagnostico-tecnico-patagonia')).toHaveTextContent(
+      'No se pudo confirmar que el navegador iniciara la descarga',
+    );
+    expect(mocks.downloadBlob).toHaveBeenCalledTimes(1);
+    expect(screen.queryByTestId('resumen-tecnico-patagonia')).toBeNull();
+    expect(screen.queryByTestId('entregado-tecnico-patagonia')).toBeNull();
+    expect(screen.queryByTestId('tecnico-patagonia-ocupado')).toBeNull();
   });
 });

@@ -123,15 +123,21 @@ describe('F15-H2 · el panel Patagonia descarga solo por el contrato de H1', () 
     }
   });
 
-  it('la descarga ocurre dentro de entregar(descargar), sin await en el callback', () => {
+  it('el TXT se descarga solo dentro de entregar(descargar), sin await en el callback', () => {
     const texto = leer(RUTA);
     const inicio = texto.indexOf('.entregar(');
     const fin = texto.indexOf('});', inicio);
     const callback = texto.slice(inicio, fin);
     expect(callback).toMatch(/downloadBlob\(contenido\.txt/);
-    expect(callback).toMatch(/downloadBlob\(contenido\.manifiesto/);
     expect(callback).not.toMatch(/\bawait\b|\.then\(|setTimeout/);
-    // La única llamada a downloadBlob del panel está dentro de ese callback.
-    expect(texto.match(/downloadBlob\(/g)).toHaveLength(2);
+    // R2 #4 P2: una sola descarga programática por entrega; el manifiesto se descarga con un
+    // clic separado usando el MISMO Blob recibido en la entrega (sin regenerarlo).
+    expect(callback).not.toMatch(/downloadBlob\(contenido\.manifiesto/);
+    const llamadas = texto.match(/downloadBlob\([^)]*\)/g) ?? [];
+    expect(llamadas).toEqual([
+      'downloadBlob(contenido.txt, contenido.nombreTxt)',
+      'downloadBlob(entregado.manifiesto, entregado.nombreManifiesto)',
+    ]);
+    expect(texto).not.toMatch(/new Blob\(/);
   });
 });

@@ -2,8 +2,9 @@
 // cargada, con cualquier par de Excel compatibles (sin lista de huellas). La UI no decide
 // reglas bancarias ni toca bytes: prepara con `generarArchivoTecnico` y descarga solo a través
 // de `autorizarDescargaTecnica`, aportando el control de vigencia (entrada y revisión leídas
-// en cada llamada, `AbortSignal` de cancelación/desmontaje). La descarga se inicia dentro de
-// `entregar(descargar)`, sin esperas intermedias. El archivo es técnico: pendiente de
+// en cada llamada, `AbortSignal` de cancelación/desmontaje). La descarga del TXT se inicia
+// dentro de `entregar(descargar)`, sin esperas intermedias; el manifiesto de esa entrega se
+// descarga con un clic separado (R2 #4). Las fallas asíncronas liberan el panel. El archivo es técnico: pendiente de
 // homologación, sin garantía de aceptación bancaria; la app no envía archivos ni paga.
 import { useLayoutEffect, useRef, useState } from 'react';
 import { downloadBlob } from '../export/download';
@@ -73,9 +74,24 @@ interface Preparacion {
   readonly insumos: Insumos;
   readonly revision: number;
   readonly archivo: ArchivoTecnicoGenerado;
-  /** Tras entregar TXT y manifiesto, la descarga no se reactiva. */
-  readonly descargado: boolean;
 }
+
+/**
+ * TXT ya entregado al navegador (R2 #4 P2): se conserva el `Blob` del manifiesto recibido en
+ * la MISMA entrega (no se regenera ni se recalcula la corrida) para descargarlo con un clic
+ * explícito separado, repetible. No depende de la vigencia de la corrida: describe ese TXT
+ * (nombre, SHA-256, bytes), que ya no puede volver a descargarse sin una preparación nueva.
+ */
+interface Entregado {
+  readonly nombreTxt: string;
+  readonly sha256: string;
+  readonly cantidadBytes: number;
+  readonly manifiesto: Blob;
+  readonly nombreManifiesto: string;
+}
+
+const MENSAJE_ERROR_INTERNO =
+  'No se pudo completar la operación por un error interno de verificación. No se descargó ningún archivo. Podés intentarlo de nuevo.';
 
 function entradaDe(insumos: Insumos): EntradaGeneracionTecnica {
   return { banco: BANCO, corrida: insumos.estado, parametros: insumos.parametros };
@@ -86,6 +102,7 @@ export function PanelGeneracionTecnicaPatagonia({
   parametros,
 }: PropsPanelGeneracionTecnicaPatagonia) {
   const [preparacion, setPreparacion] = useState<Preparacion | null>(null);
+  const [entregado, setEntregado] = useState<Entregado | null>(null);
   const [confirmada, setConfirmada] = useState(false);
   const [aviso, setAviso] = useState<{
     readonly insumos: Insumos;
@@ -130,6 +147,11 @@ export function PanelGeneracionTecnicaPatagonia({
     setOperacion((enCurso) => (enCurso?.ticket === propio ? null : enCurso));
   }
 
+  /** Una operación sigue vigente si es la última acción y los insumos no cambiaron. */
+  function operacionVigente(propio: number, revisionInicial: number): boolean {
+    return propio === ticket.current && revisionInicial === revision.current;
+  }
+
   async function preparar(): Promise<void> {
     const insumos: Insumos = { estado, parametros };
     const revisionInicial = revision.current;
@@ -137,28 +159,30 @@ export function PanelGeneracionTecnicaPatagonia({
     setPreparacion(null);
     setConfirmada(false);
     setAviso(null);
-    const resultado = await generarArchivoTecnico(entradaDe(insumos));
-    terminar(propio);
-    if (propio !== ticket.current || revisionInicial !== revision.current) return;
+    let resultado: Awaited<ReturnType<typeof generarArchivoTecnico>>;
+    try {
+      resultado = await generarArchivoTecnico(entradaDe(insumos));
+    } catch {
+      // R2 #4 P2: una falla (p. ej. Web Crypto) no deja el panel ocupado. Solo la operación
+      // vigente informa, sin el texto del error; una caducada no toca el estado.
+      if (operacionVigente(propio, revisionInicial)) {
+        setAviso({ insumos, texto: MENSAJE_ERROR_INTERNO, detalle: null });
+      }
+      return;
+    } finally {
+      terminar(propio);
+    }
+    if (!operacionVigente(propio, revisionInicial)) return;
     if (resultado.estado === 'RECHAZADO') {
       setAviso({ insumos, texto: mensajeRechazo(resultado.codigo), detalle: resultado.detalle });
       return;
     }
-    setPreparacion(
-      Object.freeze({ insumos, revision: revisionInicial, archivo: resultado, descargado: false }),
-    );
+    setPreparacion(Object.freeze({ insumos, revision: revisionInicial, archivo: resultado }));
   }
 
   async function confirmar(): Promise<void> {
     const elegida = actual;
-    if (
-      elegida === null ||
-      elegida.descargado ||
-      !confirmada ||
-      elegida.revision !== revision.current
-    ) {
-      return;
-    }
+    if (elegida === null || !confirmada || elegida.revision !== revision.current) return;
     const propio = iniciar(elegida.insumos);
     setAviso(null);
     const aborto = new AbortController();
@@ -169,17 +193,21 @@ export function PanelGeneracionTecnicaPatagonia({
       revisionEsperada: elegida.revision,
       senal: aborto.signal,
     };
-    const autorizacion = await autorizarDescargaTecnica(elegida.archivo, control);
-    terminar(propio);
-    if (abortoDescarga.current === aborto) abortoDescarga.current = null;
-    // Operación caducada (cancelada, desmontada, otra acción u otros insumos): sin efectos.
-    if (
-      propio !== ticket.current ||
-      aborto.signal.aborted ||
-      elegida.revision !== revision.current
-    ) {
+    let autorizacion: Awaited<ReturnType<typeof autorizarDescargaTecnica>>;
+    try {
+      autorizacion = await autorizarDescargaTecnica(elegida.archivo, control);
+    } catch {
+      // Nada se entregó: la preparación sigue disponible para reintentar a mano.
+      if (operacionVigente(propio, elegida.revision) && !aborto.signal.aborted) {
+        setAviso({ insumos: elegida.insumos, texto: MENSAJE_ERROR_INTERNO, detalle: null });
+      }
       return;
+    } finally {
+      terminar(propio);
+      if (abortoDescarga.current === aborto) abortoDescarga.current = null;
     }
+    // Operación caducada (cancelada, desmontada, otra acción u otros insumos): sin efectos.
+    if (!operacionVigente(propio, elegida.revision) || aborto.signal.aborted) return;
     if (autorizacion.estado === 'NO_AUTORIZADA') {
       setPreparacion(null);
       setAviso({
@@ -190,12 +218,31 @@ export function PanelGeneracionTecnicaPatagonia({
       return;
     }
     // Sin `await` entre la autorización y la entrega: `entregar` revalida en este mismo turno
-    // e inicia ambas descargas solo si la corrida, los parámetros y la revisión siguen iguales.
-    const entrega = autorizacion.entregar((contenido: ContenidoDescargaTecnica) => {
-      downloadBlob(contenido.txt, contenido.nombreTxt);
-      downloadBlob(contenido.manifiesto, contenido.nombreManifiesto);
-    });
-    if (entrega.estado === 'NO_ENTREGADA') {
+    // y, si sigue vigente, inicia UNA descarga (el TXT). El manifiesto de esa misma entrega se
+    // conserva para un clic explícito separado (R2 #4 P2: dos descargas programáticas
+    // seguidas pueden ser bloqueadas parcialmente por el navegador).
+    const recibido: { manifiesto: { readonly blob: Blob; readonly nombre: string } | null } = {
+      manifiesto: null,
+    };
+    let entrega: ReturnType<typeof autorizacion.entregar>;
+    try {
+      entrega = autorizacion.entregar((contenido: ContenidoDescargaTecnica) => {
+        recibido.manifiesto = { blob: contenido.manifiesto, nombre: contenido.nombreManifiesto };
+        downloadBlob(contenido.txt, contenido.nombreTxt);
+      });
+    } catch {
+      // La entrega es de un solo uso y ya se consumió; no se reintenta automáticamente.
+      setPreparacion(null);
+      setAviso({
+        insumos: elegida.insumos,
+        texto:
+          'No se pudo confirmar que el navegador iniciara la descarga. Si la necesitás, prepará el archivo nuevamente.',
+        detalle: null,
+      });
+      return;
+    }
+    const manifiesto = recibido.manifiesto;
+    if (entrega.estado === 'NO_ENTREGADA' || manifiesto === null) {
       setPreparacion(null);
       setAviso({
         insumos: elegida.insumos,
@@ -205,16 +252,36 @@ export function PanelGeneracionTecnicaPatagonia({
       });
       return;
     }
-    setPreparacion(Object.freeze({ ...elegida, descargado: true }));
+    setPreparacion(null);
+    setConfirmada(false);
+    setEntregado(
+      Object.freeze({
+        nombreTxt: autorizacion.nombreArchivo,
+        sha256: autorizacion.sha256,
+        cantidadBytes: autorizacion.cantidadBytes,
+        manifiesto: manifiesto.blob,
+        nombreManifiesto: manifiesto.nombre,
+      }),
+    );
     setAviso({
       insumos: elegida.insumos,
-      texto: `Descarga técnica iniciada: ${autorizacion.nombreArchivo} y su manifiesto.`,
+      texto: `Se solicitó al navegador la descarga de ${autorizacion.nombreArchivo}. Descargá también su manifiesto con el botón correspondiente.`,
+      detalle: null,
+    });
+  }
+
+  function descargarManifiesto(): void {
+    // Clic explícito: el mismo `Blob` recibido en la entrega del TXT, sin regenerarlo.
+    if (entregado === null) return;
+    downloadBlob(entregado.manifiesto, entregado.nombreManifiesto);
+    setAviso({
+      insumos: { estado, parametros },
+      texto: `Se solicitó al navegador la descarga de ${entregado.nombreManifiesto}.`,
       detalle: null,
     });
   }
 
   function cancelar(): void {
-    if (actual?.descargado) return;
     ticket.current += 1;
     abortoDescarga.current?.abort();
     abortoDescarga.current = null;
@@ -228,13 +295,12 @@ export function PanelGeneracionTecnicaPatagonia({
     });
   }
 
-  function cerrar(): void {
-    if (!actual?.descargado) return;
-    setPreparacion(null);
-    setConfirmada(false);
+  function cerrarEntregado(): void {
+    if (entregado === null) return;
+    setEntregado(null);
     setAviso({
-      insumos: actual.insumos,
-      texto: `Resumen cerrado. La descarga de ${actual.archivo.nombreArchivo} ya fue solicitada al navegador.`,
+      insumos: { estado, parametros },
+      texto: `Se cerró el detalle de ${entregado.nombreTxt}; su descarga ya había sido solicitada al navegador.`,
       detalle: null,
     });
   }
@@ -356,46 +422,76 @@ export function PanelGeneracionTecnicaPatagonia({
             </dd>
           </dl>
 
-          {!actual.descargado && (
-            <label className="mt-4 flex items-start gap-2 text-sm text-slate-800">
-              <input
-                type="checkbox"
-                className="mt-1"
-                data-testid="confirmar-revision-tecnico-patagonia"
-                checked={confirmada}
-                disabled={ocupado}
-                onChange={(evento) => {
-                  setConfirmada(evento.target.checked);
-                }}
-              />
-              <span>
-                Revisé destino, totales, cantidades, fechas y excepciones. Entiendo que es un
-                archivo técnico pendiente de homologación, sin garantía de aceptación bancaria, y
-                que la aplicación no envía archivos ni ejecuta pagos.
-              </span>
-            </label>
-          )}
+          <label className="mt-4 flex items-start gap-2 text-sm text-slate-800">
+            <input
+              type="checkbox"
+              className="mt-1"
+              data-testid="confirmar-revision-tecnico-patagonia"
+              checked={confirmada}
+              disabled={ocupado}
+              onChange={(evento) => {
+                setConfirmada(evento.target.checked);
+              }}
+            />
+            <span>
+              Revisé destino, totales, cantidades, fechas y excepciones. Entiendo que es un archivo
+              técnico pendiente de homologación, sin garantía de aceptación bancaria, y que la
+              aplicación no envía archivos ni ejecuta pagos.
+            </span>
+          </label>
 
           <div className="mt-3 flex flex-wrap gap-2">
-            {actual.descargado ? (
-              <Boton data-testid="cerrar-tecnico-patagonia" onClick={cerrar}>
-                Cerrar resumen
-              </Boton>
-            ) : (
-              <>
-                <Boton
-                  variante="primario"
-                  data-testid="descargar-tecnico-patagonia"
-                  disabled={ocupado || !confirmada}
-                  onClick={() => void confirmar()}
-                >
-                  Confirmar y descargar TXT y manifiesto
-                </Boton>
-                <Boton data-testid="cancelar-tecnico-patagonia" onClick={cancelar}>
-                  Cancelar
-                </Boton>
-              </>
-            )}
+            <Boton
+              variante="primario"
+              data-testid="descargar-tecnico-patagonia"
+              disabled={ocupado || !confirmada}
+              onClick={() => void confirmar()}
+            >
+              Confirmar y descargar TXT
+            </Boton>
+            <Boton data-testid="cancelar-tecnico-patagonia" onClick={cancelar}>
+              Cancelar
+            </Boton>
+          </div>
+        </div>
+      )}
+
+      {entregado !== null && (
+        <div
+          className="mt-4 rounded-xl border border-slate-300 bg-white p-4 text-sm shadow-sm"
+          data-testid="entregado-tecnico-patagonia"
+        >
+          <h4 className="font-semibold text-marca-950">TXT técnico solicitado al navegador</h4>
+          <dl className="mt-2 grid gap-x-4 gap-y-1 sm:grid-cols-[10rem_1fr]">
+            <dt className="font-medium text-slate-600">Archivo</dt>
+            <dd className="break-all" data-testid="entregado-tecnico-patagonia-nombre">
+              {entregado.nombreTxt}
+            </dd>
+            <dt className="font-medium text-slate-600">Bytes</dt>
+            <dd>{String(entregado.cantidadBytes)}</dd>
+            <dt className="font-medium text-slate-600">SHA-256</dt>
+            <dd
+              className="font-mono text-xs break-all"
+              data-testid="entregado-tecnico-patagonia-sha256"
+            >
+              {entregado.sha256}
+            </dd>
+          </dl>
+          <p className="mt-2 text-slate-700">
+            El manifiesto de este TXT se descarga por separado. No se puede volver a descargar el
+            mismo TXT sin preparar el archivo nuevamente.
+          </p>
+          <div className="mt-3 flex flex-wrap gap-2">
+            <Boton
+              variante="primario"
+              data-testid="descargar-manifiesto-tecnico-patagonia"
+              onClick={descargarManifiesto}
+            >
+              Descargar manifiesto
+            </Boton>
+            <Boton data-testid="cerrar-tecnico-patagonia" onClick={cerrarEntregado}>
+              Cerrar
+            </Boton>
           </div>
         </div>
       )}
