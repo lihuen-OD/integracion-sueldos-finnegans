@@ -354,6 +354,27 @@ acredita con evidencia externa.
     conservada, identidad, legajo, banco, descripción), pagos alterados antes del serializador,
     decisiones del operador; carreras de la UI (cambio de corrida o parámetros y desmontaje
     durante la confirmación o la preparación) y manifiesto disponible tras descargar el TXT.
+-   **F15-H1 (núcleo de generación técnica, D-106):** correspondencia registro ↔ pago sobre
+    bytes para ambos bancos (`tests/integration/correspondenciaRegistroPago.integracion.test.ts`):
+    importes, cuentas/CBU, identidades y registros completos intercambiados con el mismo total
+    —que el inspector acepta— se rechazan en el campo exacto; lotes múltiples; diagnósticos sin
+    valores. Generación técnica (`generacionTecnica.integracion.test.ts`): corridas no
+    registradas A y B (la ruta F14-E las rechaza), manifiesto y SHA, nombre de prueba,
+    privacidad del manifiesto, corridas inválidas, independencia entre bancos (error de datos de
+    un banco; bloqueo global), instantánea obsoleta y compuertas en `false`. Equivalencia byte a
+    byte con `generarPatagonia`/`generarBna` (compuertas simuladas abiertas solo en el test) y
+    con F14-E (`9e910529…`) (`generacionTecnicaEquivalencia.integracion.test.ts`). Guardrail de
+    separación técnica/compuertas (`tests/guardrails/generacionTecnica.test.ts`) y unitarios de
+    ramas (`tests/unit/banks/*/correspondencia.test.ts`). Correcciones R3
+    (`generacionTecnicaIntegridad.integracion.test.ts`): identificadores sintéticos en campos
+    libres no aparecen en manifiesto, archivo ni rechazos; los bytes verificados son los del
+    `Blob` entregado aunque se muten copias durante la verificación. Corrección R2 (vigencia):
+    cambios de corrida, perfil, parámetros, revisión de la interfaz o desmontaje durante la
+    preparación o entre la autorización y la entrega impiden la descarga. Corrección R2 #3
+    (hallazgos del maestro): otra lectura con la misma huella de archivo y los mismos
+    registros pero otros hallazgos (bloqueantes o no) invalida la preparación en ambos bancos,
+    antes o durante la autorización; el manifiesto publica solo su huella. Los golden técnicos
+    no cambian.
 -   **CP-F7-D2 / CP-F7-E:** no hay test automatizado que pruebe aceptación
     bancaria. La evidencia es el acuse, la respuesta y el hash del archivo
     enviado.

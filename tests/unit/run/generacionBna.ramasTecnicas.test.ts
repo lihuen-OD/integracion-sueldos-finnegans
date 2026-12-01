@@ -17,6 +17,9 @@ import { evidenciaSeleccionBnaSintetica } from '../../fixtures/synthetic/selecci
 const estado = vi.hoisted(() => ({
   aptitud: null as AptitudBna | null,
   produccionHabilitada: false,
+  // F15-H1: permite simular una política defectuosa que deriva la cuenta del R2 desde el
+  // CBU de la EMPRESA (prohibido por BNA-2); la correspondencia debe rechazarla.
+  entidadDesdeEmpresa: false,
 }));
 
 const bnaReal =
@@ -37,8 +40,9 @@ vi.mock('../../../src/banks/bna', async (importOriginal) => {
     documento: () => actual.resuelto({ claseDocumento: '1', tipoDocumento: '02' }),
     cbuCuenta: (pago) => actual.resuelto(pago.cbu),
     sucursalEmpresa: (perfil) => actual.resuelto(String(perfil.cbuEmpresa).slice(3, 7)),
-    entidadSucursal: (perfil) => {
-      const cbu = String(perfil.cbuEmpresa);
+    // C-3 vigente: entidad y sucursal desde el CBU del beneficiario.
+    entidadSucursal: (perfil, pago) => {
+      const cbu = String(estado.entidadDesdeEmpresa ? perfil.cbuEmpresa : pago.cbu);
       return actual.resuelto({ entidad: `0${cbu.slice(0, 3)}`, sucursal: cbu.slice(3, 7) });
     },
     identificadorPrestamo: () => actual.resuelto('0000'),
@@ -63,6 +67,7 @@ const { inspeccionarBna, serializarBna } = await import('../../../src/banks/bna'
 
 beforeEach(() => {
   estado.aptitud = null;
+  estado.entidadDesdeEmpresa = false;
   // La compuerta real está cerrada por construcción; estos tests ejercitan las ramas
   // técnicas posteriores y por eso la abren SOLO en el mock de tests.
   estado.produccionHabilitada = false;
@@ -112,6 +117,19 @@ describe('pipeline técnico de la fachada con aptitud/política mockeadas en tes
     }
     expect(vi.mocked(serializarBna)).toHaveBeenCalledTimes(1);
     expect(vi.mocked(inspeccionarBna)).toHaveBeenCalledTimes(1);
+  });
+
+  it('F15-H1: una cuenta del R2 que no es el CBU del beneficiario no devuelve archivo', () => {
+    estado.produccionHabilitada = true;
+    estado.entidadDesdeEmpresa = true;
+    const resultado = generarBna(entrada());
+    expect(resultado.estado).toBe('CORRESPONDENCIA_BNA_FALLIDA');
+    if (resultado.estado === 'CORRESPONDENCIA_BNA_FALLIDA') {
+      const codigos = new Set(resultado.errores.map((error) => error.codigo));
+      expect(codigos.has('CUENTA_NO_CORRESPONDE')).toBe(true);
+      expect(resultado.errores.every((error) => error.indicePago !== undefined)).toBe(true);
+    }
+    expect('bytes' in resultado).toBe(false);
   });
 
   it('SERIALIZACION_FALLIDA no devuelve bytes ni inspecciona', () => {

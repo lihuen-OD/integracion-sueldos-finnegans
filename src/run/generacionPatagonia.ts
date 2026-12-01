@@ -48,9 +48,12 @@ import {
   serializarPatagonia,
   validarComprobantePatagonia,
   validarTipoDocumentoFlujoConfirmadoPatagonia,
+  verificarCorrespondenciaPatagonia,
 } from '../banks/patagonia-b2';
 import type {
   AptitudPatagonia,
+  CorrespondenciaPatagonia,
+  ErrorCorrespondenciaPatagonia,
   ErrorComprobantePatagonia,
   ErrorConstruccionNombrePatagonia,
   ErrorInspeccionPatagonia,
@@ -304,12 +307,24 @@ export interface InspeccionFallidaPatagonia {
   readonly pendienteHomologacion: true;
 }
 
+/**
+ * F15-H1 (D-106): los bytes no corresponden, registro por registro, a los pagos de la
+ * corrida (aunque los totales coincidan). Nunca se devuelve el archivo.
+ */
+export interface CorrespondenciaFallidaPatagonia {
+  readonly estado: 'CORRESPONDENCIA_PATAGONIA_FALLIDA';
+  readonly errores: readonly ErrorCorrespondenciaPatagonia[];
+  readonly pendienteHomologacion: true;
+}
+
 export interface GeneradoPatagonia {
   readonly estado: 'GENERADO';
   /** Bytes en memoria. La fachada no crea Blob, no descarga y no escribe archivos. */
   readonly bytes: Uint8Array;
   readonly totales: TotalesPatagonia;
   readonly inspeccion: InspeccionPatagonia;
+  /** F15-H1: correspondencia registro ↔ pago verificada sobre los bytes. */
+  readonly correspondencia: CorrespondenciaPatagonia;
   readonly separador: '\n' | '\r\n';
   readonly trailingSeparator: boolean;
   readonly pendienteHomologacion: true;
@@ -375,11 +390,35 @@ export type EvaluacionTecnicaPatagonia = AptoTecnicamentePatagonia | ResultadoNo
 export type EvaluacionGeneracionPatagonia =
   ListoTecnicamentePatagonia | ResultadoNoGeneradoPatagonia;
 
-export type ResultadoGeneracionPatagonia =
-  | GeneradoPatagonia
-  | ResultadoNoGeneradoPatagonia
+/** Fallas posibles después de una evaluación lista (serializar, inspeccionar, corresponder). */
+export type MaterializacionFallidaPatagonia =
+  | MapeoNoResueltoPatagonia
   | SerializacionFallidaPatagonia
-  | InspeccionFallidaPatagonia;
+  | InspeccionFallidaPatagonia
+  | CorrespondenciaFallidaPatagonia;
+
+export type ResultadoGeneracionPatagonia =
+  GeneradoPatagonia | ResultadoNoGeneradoPatagonia | MaterializacionFallidaPatagonia;
+
+/**
+ * F15-H1 (D-106): evaluación de la generación TÉCNICA. Mismos controles que la evaluación
+ * productiva salvo la compuerta de producción, que no se consulta ni se modifica.
+ */
+export type EvaluacionGeneracionTecnicaPatagonia =
+  ListoTecnicamentePatagonia | ResultadoNoAptoPatagonia;
+
+/**
+ * F15-H1: archivo de generación técnica. Agrega los pagos y la aptitud de la MISMA
+ * evaluación que produjo los bytes, para que el manifiesto no recalcule nada aparte.
+ */
+export interface GeneradoTecnicoPatagonia extends GeneradoPatagonia {
+  readonly pagos: readonly PagoPatagonia[];
+  readonly aptitud: AptitudPatagonia;
+}
+
+/** F15-H1: resultado de la generación técnica; nunca es homologación ni producción. */
+export type ResultadoGeneracionTecnicaPatagonia =
+  GeneradoTecnicoPatagonia | ResultadoNoAptoPatagonia | MaterializacionFallidaPatagonia;
 
 /**
  * Entrada pública productiva. No admite política, aptitud, serializer ni inspector:
@@ -1283,17 +1322,15 @@ function puntosDeErrores(
 }
 
 /**
- * Genera bytes solo si la evaluación está técnicamente lista. Después de serializar
- * inspecciona de forma independiente; si falla, no devuelve archivo. No descarga.
+ * Núcleo único de bytes Patagonia (F15-H1). Recibe una evaluación ya lista y serializa con
+ * su política exacta, inspecciona los bytes de forma independiente y verifica la
+ * correspondencia registro ↔ pago. La usan `generarPatagonia` (detrás de la compuerta
+ * productiva) y `generarTecnicoPatagonia` (generación técnica, D-106): ambos caminos
+ * producen exactamente los mismos bytes para la misma evaluación. No descarga.
  */
-export function generarPatagonia(
-  entrada: EntradaGeneracionPatagonia,
-): ResultadoGeneracionPatagonia {
-  const evaluacion = evaluarGeneracionPatagonia(entrada);
-  if (evaluacion.estado !== 'LISTO_TECNICAMENTE') {
-    return evaluacion;
-  }
-
+function materializarPatagonia(
+  evaluacion: ListoTecnicamentePatagonia,
+): GeneradoPatagonia | MaterializacionFallidaPatagonia {
   const archivo = serializarPatagonia(
     evaluacion.perfil,
     evaluacion.parametros,
@@ -1330,13 +1367,79 @@ export function generarPatagonia(
     };
   }
 
+  const correspondencia = verificarCorrespondenciaPatagonia(archivo.value.bytes, {
+    perfil: evaluacion.perfil,
+    parametros: evaluacion.parametros,
+    pagos: evaluacion.pagos,
+    politica: evaluacion.politica,
+  });
+  if (!correspondencia.ok) {
+    return {
+      estado: 'CORRESPONDENCIA_PATAGONIA_FALLIDA',
+      errores: correspondencia.error,
+      pendienteHomologacion: true,
+    };
+  }
+
   return {
     estado: 'GENERADO',
     bytes: archivo.value.bytes,
     totales: archivo.value.totales,
     inspeccion: inspeccion.value,
+    correspondencia: correspondencia.value,
     separador: evaluacion.parametros.lineSeparator,
     trailingSeparator: evaluacion.parametros.trailingSeparator,
     pendienteHomologacion: true,
   };
+}
+
+/**
+ * Genera bytes solo si la evaluación está técnicamente lista y la compuerta productiva lo
+ * permite. Después de serializar inspecciona de forma independiente y verifica la
+ * correspondencia registro ↔ pago; si algo falla, no devuelve archivo. No descarga.
+ */
+export function generarPatagonia(
+  entrada: EntradaGeneracionPatagonia,
+): ResultadoGeneracionPatagonia {
+  const evaluacion = evaluarGeneracionPatagonia(entrada);
+  if (evaluacion.estado !== 'LISTO_TECNICAMENTE') {
+    return evaluacion;
+  }
+  return materializarPatagonia(evaluacion);
+}
+
+/**
+ * F15-H1 (D-106): evaluación de generación técnica. Recorre exactamente los mismos controles
+ * que `evaluarGeneracionPatagonia` (configuración, PAT-2, conciliación, readiness, contrato,
+ * PAT-8, cobertura, loteo, datos, nombres y política) pero NO consulta la compuerta
+ * productiva: la generación técnica tiene su propio control y nunca equivale a homologación
+ * ni a autorización de producción. No modifica `produccionPatagoniaHabilitada()`.
+ */
+export function evaluarGeneracionTecnicaPatagonia(
+  entrada: EntradaGeneracionPatagonia,
+): EvaluacionGeneracionTecnicaPatagonia {
+  const preparacion = prepararEvaluacionTecnica(entrada);
+  if (preparacion.estado === 'NO_APTA') {
+    return preparacion.resultado;
+  }
+  return completarEvaluacionTecnica(preparacion);
+}
+
+/**
+ * F15-H1 (D-106): bytes de generación técnica, con el mismo núcleo que `generarPatagonia`
+ * (serializador, inspector y correspondencia). El resultado sigue `pendienteHomologacion`.
+ * No crea Blob ni descarga: la capa de corrida agrega manifiesto e instantánea.
+ */
+export function generarTecnicoPatagonia(
+  entrada: EntradaGeneracionPatagonia,
+): ResultadoGeneracionTecnicaPatagonia {
+  const evaluacion = evaluarGeneracionTecnicaPatagonia(entrada);
+  if (evaluacion.estado !== 'LISTO_TECNICAMENTE') {
+    return evaluacion;
+  }
+  const resultado = materializarPatagonia(evaluacion);
+  if (resultado.estado !== 'GENERADO') {
+    return resultado;
+  }
+  return { ...resultado, pagos: evaluacion.pagos, aptitud: evaluacion.aptitud };
 }

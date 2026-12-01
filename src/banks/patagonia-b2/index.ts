@@ -181,3 +181,11 @@ export type {
   InspeccionPatagonia,
   LoteInspeccionadoPatagonia,
 } from './inspeccion';
+
+export { verificarCorrespondenciaPatagonia } from './correspondencia';
+export type {
+  CodigoErrorCorrespondenciaPatagonia,
+  CorrespondenciaPatagonia,
+  EntradaCorrespondenciaPatagonia,
+  ErrorCorrespondenciaPatagonia,
+} from './correspondencia';

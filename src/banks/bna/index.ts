@@ -95,3 +95,11 @@ export type {
   ErrorInspeccionBna,
   InspeccionBna,
 } from './inspeccion';
+
+export { verificarCorrespondenciaBna } from './correspondencia';
+export type {
+  CodigoErrorCorrespondenciaBna,
+  CorrespondenciaBna,
+  EntradaCorrespondenciaBna,
+  ErrorCorrespondenciaBna,
+} from './correspondencia';

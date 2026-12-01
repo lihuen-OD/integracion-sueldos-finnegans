@@ -918,7 +918,7 @@ significa “`C` propuesto que requiere aprobación humana explícita”.
     `HOMOLOGACION_BNA_PENDIENTE` sin bytes. Ninguna de las dos compuertas recibe
     argumentos ni consulta el estado de los issues: siguen cerradas aunque la
     condición 7 se cumpla.
-4.  **Generación técnica (F15, D-106; diseño aprobado, no implementado en H0).**
+4.  **Generación técnica (F15, D-106; núcleo implementado en F15-H1, sin interfaz).**
     Se distinguen tres conceptos: **generación técnica** (construir un TXT desde una
     corrida válida, con validaciones, inspección y manifiesto), **homologación
     bancaria** (el banco acepta el archivo y sus reglas) y **presentación operativa**
@@ -933,6 +933,16 @@ significa “`C` propuesto que requiere aprobación humana explícita”.
     `docs/homologacion/BNA_REQUISITOS_PARA_HOMOLOGACION.md`), sin cambiar los golden
     históricos. La regla conocida de Patagonia (`ACRE` + número de convenio, `.txt`)
     sigue documentada en PAT-10 y no se afirma que el nombre de prueba sea aceptado.
+    **F15-H1:** `src/run/generacionTecnica.ts` genera desde cualquier corrida válida sin
+    lista de huellas, recalculando la conciliación; los bytes salen del mismo núcleo que
+    `generar*` (`materializarPatagonia`/`materializarBna`: serializador, inspector y
+    correspondencia registro ↔ pago, `src/banks/*/correspondencia.ts`), sin consultar las
+    compuertas. El núcleo compartido agrega a `generar*` el control de correspondencia, que
+    solo puede rechazar; para entradas válidas los bytes no cambian (equivalencia probada).
+    Nombre de prueba: `PRUEBA_TECNICA_NO_HOMOLOGADA_<BANCO>_<SHA12>.TXT`. El manifiesto
+    no publica campos de texto libre (solo su huella) y el único contenido descargable es el
+    `Blob` verificado y vigente que entrega `autorizarDescargaTecnica` (correcciones R3 y R2,
+    informe F15 §7.7 y §7.8).
 
 ## 8. Homologación (F7)
 

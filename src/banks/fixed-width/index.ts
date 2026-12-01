@@ -46,5 +46,7 @@ export type {
 
 export { inspeccionarArchivo } from './inspector';
 
+export { campoDeSpec, representacionCruda } from './correspondencia';
+
 export { hallarBloqueosGeneracion } from './aptitud';
 export type { BloqueoGeneracion } from './aptitud';

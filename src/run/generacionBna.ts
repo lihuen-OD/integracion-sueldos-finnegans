@@ -33,6 +33,7 @@ import {
   inspeccionarBna,
   produccionBnaHabilitada,
   serializarBna,
+  verificarCorrespondenciaBna,
 } from '../banks/bna';
 import {
   politicaBnaDesdeResolucionIdentificadorHaberesBna,
@@ -45,6 +46,8 @@ import { lineasBancariasEfectivasDeConciliacion } from './lineasBancariasEfectiv
 import type {
   AptitudBna,
   BnaIssueId,
+  CorrespondenciaBna,
+  ErrorCorrespondenciaBna,
   ErrorInspeccionBna,
   ErrorSerializacionBna,
   InspeccionBna,
@@ -212,12 +215,24 @@ export interface InspeccionFallidaBna {
   readonly pendienteHomologacion: true;
 }
 
+/**
+ * F15-H1 (D-106): los bytes no corresponden, registro por registro, a los pagos de la
+ * corrida (aunque los totales coincidan). Nunca se devuelve el archivo.
+ */
+export interface CorrespondenciaFallidaBna {
+  readonly estado: 'CORRESPONDENCIA_BNA_FALLIDA';
+  readonly errores: readonly ErrorCorrespondenciaBna[];
+  readonly pendienteHomologacion: true;
+}
+
 export interface GeneradoBna {
   readonly estado: 'GENERADO';
   /** Bytes en memoria. La fachada no crea Blob, no descarga y no escribe archivos. */
   readonly bytes: Uint8Array;
   readonly totales: TotalesBna;
   readonly inspeccion: InspeccionBna;
+  /** F15-H1: correspondencia registro ↔ pago verificada sobre los bytes. */
+  readonly correspondencia: CorrespondenciaBna;
   readonly separador: '\n' | '\r\n';
   readonly trailingSeparator: boolean;
   readonly pendienteHomologacion: true;
@@ -247,8 +262,35 @@ export interface ListoTecnicamenteBna {
 
 export type EvaluacionGeneracionBna = ListoTecnicamenteBna | ResultadoNoGeneradoBna;
 
+/** Fallas posibles después de una evaluación lista (serializar, inspeccionar, corresponder). */
+export type MaterializacionFallidaBna =
+  MapeoNoResueltoBna | SerializacionFallidaBna | InspeccionFallidaBna | CorrespondenciaFallidaBna;
+
 export type ResultadoGeneracionBna =
-  GeneradoBna | ResultadoNoGeneradoBna | SerializacionFallidaBna | InspeccionFallidaBna;
+  GeneradoBna | ResultadoNoGeneradoBna | MaterializacionFallidaBna;
+
+/** Estados que impiden continuar sin consultar la compuerta de autorización. */
+export type ResultadoNoAptoBna = Exclude<ResultadoNoGeneradoBna, HomologacionPendienteBna>;
+
+/**
+ * F15-H1 (D-106): evaluación de la generación TÉCNICA. Mismos controles que la evaluación
+ * productiva salvo la compuerta de producción, que no se consulta ni se modifica.
+ */
+export type EvaluacionGeneracionTecnicaBna = ListoTecnicamenteBna | ResultadoNoAptoBna;
+
+/**
+ * F15-H1: archivo de generación técnica. Agrega los pagos, la aptitud y la cobertura de la
+ * MISMA evaluación que produjo los bytes, para que el manifiesto no recalcule nada aparte.
+ */
+export interface GeneradoTecnicoBna extends GeneradoBna {
+  readonly pagos: readonly PagoBna[];
+  readonly aptitud: AptitudBna;
+  readonly cobertura: CoberturaPagosBna;
+}
+
+/** F15-H1: resultado de la generación técnica; nunca es homologación ni producción. */
+export type ResultadoGeneracionTecnicaBna =
+  GeneradoTecnicoBna | ResultadoNoAptoBna | MaterializacionFallidaBna;
 
 /**
  * Entrada pública productiva. No admite política, aptitud, serializer ni inspector:
@@ -642,6 +684,36 @@ function configuracionIncompleta(
  * contra el conjunto asignado y, al final, la compuerta independiente de autorización.
  */
 export function evaluarGeneracionBna(entrada: EntradaGeneracionBna): EvaluacionGeneracionBna {
+  const evaluacion = evaluarGeneracionTecnicaBna(entrada);
+  if (evaluacion.estado !== 'LISTO_TECNICAMENTE') {
+    return evaluacion;
+  }
+
+  // Compuerta independiente de homologación/autorización. No se deriva del contrato,
+  // del perfil, de los parámetros ni de ninguna propiedad de la entrada, y se evalúa
+  // al final para conservar el diagnóstico de contrato, cobertura y política. Aun con
+  // el contrato y la política resueltos, impide `LISTO_TECNICAMENTE` y, por lo tanto,
+  // `GENERADO`.
+  if (!produccionBnaHabilitada()) {
+    return {
+      estado: 'HOMOLOGACION_BNA_PENDIENTE',
+      motivo: 'HOMOLOGACION_BNA_PENDIENTE',
+      pendienteHomologacion: true,
+    };
+  }
+  return evaluacion;
+}
+
+/**
+ * F15-H1 (D-106): evaluación de generación técnica. Recorre exactamente los mismos controles
+ * que `evaluarGeneracionBna` (configuración, conciliación, readiness, contrato, cobertura y
+ * política) en el mismo orden, pero NO consulta la compuerta productiva, que en la
+ * evaluación productiva es el último paso. La generación técnica tiene su propio control y
+ * nunca equivale a homologación ni a autorización de producción.
+ */
+export function evaluarGeneracionTecnicaBna(
+  entrada: EntradaGeneracionBna,
+): EvaluacionGeneracionTecnicaBna {
   const { perfil, conciliacion, parametros } = entrada;
   const perfilCompatible = perfil !== null && esPerfilCompatibleBna(perfil) ? perfil : null;
   const motivos: MotivoConfiguracionBna[] = [];
@@ -791,19 +863,6 @@ export function evaluarGeneracionBna(entrada: EntradaGeneracionBna): EvaluacionG
     };
   }
 
-  // Compuerta independiente de homologación/autorización. No se deriva del contrato,
-  // del perfil, de los parámetros ni de ninguna propiedad de la entrada, y se evalúa
-  // al final para conservar el diagnóstico de contrato, cobertura y política. Aun con
-  // el contrato y la política resueltos, impide `LISTO_TECNICAMENTE` y, por lo tanto,
-  // `GENERADO`.
-  if (!produccionBnaHabilitada()) {
-    return {
-      estado: 'HOMOLOGACION_BNA_PENDIENTE',
-      motivo: 'HOMOLOGACION_BNA_PENDIENTE',
-      pendienteHomologacion: true,
-    };
-  }
-
   return {
     estado: 'LISTO_TECNICAMENTE',
     perfil: perfilBna,
@@ -827,15 +886,15 @@ function puntosDeErrores(errores: readonly ErrorSerializacionBna[]): readonly Pu
 }
 
 /**
- * Genera bytes solo si la evaluación está técnicamente lista. Después de serializar
- * inspecciona de forma independiente; si falla, no devuelve archivo. No descarga.
+ * Núcleo único de bytes BNA (F15-H1). Recibe una evaluación ya lista y serializa con su
+ * política exacta, inspecciona los bytes de forma independiente y verifica la
+ * correspondencia registro ↔ pago. La usan `generarBna` (detrás de la compuerta productiva)
+ * y `generarTecnicoBna` (generación técnica, D-106): ambos caminos producen exactamente los
+ * mismos bytes para la misma evaluación. No descarga.
  */
-export function generarBna(entrada: EntradaGeneracionBna): ResultadoGeneracionBna {
-  const evaluacion = evaluarGeneracionBna(entrada);
-  if (evaluacion.estado !== 'LISTO_TECNICAMENTE') {
-    return evaluacion;
-  }
-
+function materializarBna(
+  evaluacion: ListoTecnicamenteBna,
+): GeneradoBna | MaterializacionFallidaBna {
   const archivo = serializarBna(
     evaluacion.perfil,
     evaluacion.parametros,
@@ -870,13 +929,63 @@ export function generarBna(entrada: EntradaGeneracionBna): ResultadoGeneracionBn
     };
   }
 
+  const correspondencia = verificarCorrespondenciaBna(archivo.value.bytes, {
+    perfil: evaluacion.perfil,
+    parametros: evaluacion.parametros,
+    pagos: evaluacion.pagos,
+    politica: evaluacion.politica,
+  });
+  if (!correspondencia.ok) {
+    return {
+      estado: 'CORRESPONDENCIA_BNA_FALLIDA',
+      errores: correspondencia.error,
+      pendienteHomologacion: true,
+    };
+  }
+
   return {
     estado: 'GENERADO',
     bytes: archivo.value.bytes,
     totales: archivo.value.totales,
     inspeccion: inspeccion.value,
+    correspondencia: correspondencia.value,
     separador: evaluacion.parametros.lineSeparator,
     trailingSeparator: evaluacion.parametros.trailingSeparator,
     pendienteHomologacion: true,
+  };
+}
+
+/**
+ * Genera bytes solo si la evaluación está técnicamente lista y la compuerta productiva lo
+ * permite. Después de serializar inspecciona de forma independiente y verifica la
+ * correspondencia registro ↔ pago; si algo falla, no devuelve archivo. No descarga.
+ */
+export function generarBna(entrada: EntradaGeneracionBna): ResultadoGeneracionBna {
+  const evaluacion = evaluarGeneracionBna(entrada);
+  if (evaluacion.estado !== 'LISTO_TECNICAMENTE') {
+    return evaluacion;
+  }
+  return materializarBna(evaluacion);
+}
+
+/**
+ * F15-H1 (D-106): bytes de generación técnica, con el mismo núcleo que `generarBna`
+ * (serializador, inspector y correspondencia). El resultado sigue `pendienteHomologacion`.
+ * No crea Blob ni descarga: la capa de corrida agrega manifiesto e instantánea.
+ */
+export function generarTecnicoBna(entrada: EntradaGeneracionBna): ResultadoGeneracionTecnicaBna {
+  const evaluacion = evaluarGeneracionTecnicaBna(entrada);
+  if (evaluacion.estado !== 'LISTO_TECNICAMENTE') {
+    return evaluacion;
+  }
+  const resultado = materializarBna(evaluacion);
+  if (resultado.estado !== 'GENERADO') {
+    return resultado;
+  }
+  return {
+    ...resultado,
+    pagos: evaluacion.pagos,
+    aptitud: evaluacion.aptitud,
+    cobertura: evaluacion.cobertura,
   };
 }

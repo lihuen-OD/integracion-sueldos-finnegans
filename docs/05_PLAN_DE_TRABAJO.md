@@ -584,12 +584,14 @@ abre las compuertas productivas; cada archivo queda **pendiente de homologación
 | Hito | Alcance | Riesgo | Criterio de salida |
 |---|---|---|---|
 | H0 | D-106, fase e hitos, inventario de dependencias de compuertas, corrección BNA-1, pendientes bancarios. Solo documentación | R2 documental | Revisión del usuario; `/codex:review` ejecutada (R2 1 de 3, dos P2 corregidos); correcciones incluidas en la revisión adversarial de H1 |
-| H1 | Núcleo compartido de generación técnica (control separado de las compuertas), manifiesto común, correspondencia registro↔pago sobre bytes, instantánea inmutable y vigencia | R3 | Tests de equivalencia byte a byte, intercambio de importes con igual total, datos obsoletos, compuertas en `false`; `npm run verify`; `/codex:adversarial-review` |
+| H1 | Núcleo compartido de generación técnica (control separado de las compuertas), manifiesto común, correspondencia registro↔pago sobre bytes, instantánea inmutable y vigencia. **Cerrado localmente (01-12-2026), condicionado:** la corrección del P2 de la R2 #3 se revisa en la R2 #4 junto con H2 (informe F15 §7.10) | R3 | Tests de equivalencia byte a byte, intercambio de importes con igual total, datos obsoletos, compuertas en `false`; `npm run verify`; `/codex:adversarial-review` (R3 1 de 1) y `/codex:review` (R2 #2 y #3) |
 | H2 | Descarga general Patagonia desde cualquier Excel compatible; F14-E como regresión; escenario sintético nuevo | R2 | Integración, integridad, descarga, negativos y E2E desde Excel; `npm run verify`; `/codex:review` |
 | H3 | Parámetros, vista previa y descarga general BNA con el mismo núcleo; escenario sintético | R2 | Ídem H2 para BNA; independencia entre bancos; `/codex:review` |
 | H4 | Correcciones, pruebas finales, docs/06, informe y cierre | según cambios | `npm run verify`; cobertura de correcciones a decidir antes de H2 (no queda R2 reservada) |
 
 Cupo Codex de F15: ≤ 3 R2 y ≤ 1 R3 (D-106), sin trasladar cupos de F14 ni aplicar D-105.
+Ampliado el 01-12-2026 por autorización expresa del responsable a ≤ 5 R2 (R3 sigue ≤ 1;
+no retroactivo, solo F15; D-106).
 Detalle y estado vigente: `docs/informes/F15_GENERACION_TECNICA_GENERAL.md`.
 
 ## Ritmo de trabajo

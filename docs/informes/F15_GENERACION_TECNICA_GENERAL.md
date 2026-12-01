@@ -17,20 +17,27 @@
 
 Resumen para retomar (actualizado 01-12-2026).
 
-- **Subpaso en curso:** **H0** (documental): implementado, **pendiente de revisión del
-  usuario y sin commit**. Cambios: D-106 y P-05 en docs/07 §1/§2.2 y §5; fase F15 en
-  docs/05; corrección de BNA-1 y §7 punto 4 en docs/04; notas de vigencia en docs/02, docs/03 y docs/06; este informe; fila del mapa en
-  `AGENTS.md`. Sin cambios de código, golden, contratos de bytes ni compuertas.
-- **Siguiente:** H1 (núcleo compartido, R3). **No iniciar sin instrucción explícita.**
+- **H0 cerrado** con commit local `7e60ce6` (documental; R2 1 de 3 usada, dos P2 corregidos).
+- **H1 cerrado localmente y condicionado** (R3, núcleo de generación técnica, §7; commit
+  local, §7.10): la corrección del P2 de la R2 #3 debe revisarse en la R2 #4 junto con H2.
+  Revisiones Codex de H1 (ejecutadas por el usuario): adversarial R3 (1 de 1,
+  `needs-attention`: HIGH y MEDIUM, corregidos, §7.7) y `/codex:review` R2 sobre esas
+  correcciones (R2 #2: un P2 de vigencia de la corrida durante la descarga, corregido, §7.8) y
+  `/codex:review` R2 #3 sobre esa corrección (un P2: la instantánea omitía `maestro.hallazgos`,
+  corregido, §7.9). `npm run verify` en verde tras la última corrección. **La corrección del P2
+  de la R2 #3 no tuvo revisión Codex posterior**: Codex no aprobó H1. Sin interfaz de descarga
+  general (H2/H3).
+- **Siguiente:** H2 (Patagonia), solo con instrucción explícita. La R2 #4 debe cubrir H1 y H2
+  con `--base 7e60ce6` (§7.10). **No iniciar H2 sin instrucción explícita.**
 - **Compuertas productivas:** ambas en `false`; D-106 prohíbe modificarlas o reutilizarlas
   con otro significado (§2).
 - **Revisión de H0:** `/codex:review --scope working-tree` ejecutada por el usuario (R2 1 de 3):
   dos P2 documentales en docs/04 (§7 punto 1 y §2.2 campos 9–11 de R2 BNA), **corregidas**
-  (§6.1). Las correcciones **no** recibieron otra revisión independiente posterior; entran en
-  el diff acumulado de la revisión adversarial de H1, que **todavía no se realizó** y deberá
-  comprobar también la coherencia de D-106 y de sus dependencias documentales (docs/02,
-  docs/03, docs/04, docs/05, docs/06, docs/07 y este informe).
-- **Cupo Codex de F15:** R2 1 de 3 usada (H0); adversarial R3 0 de 1. Reserva en §5.
+  (§6.1). Sus correcciones entraron en el diff de la revisión adversarial de H1, cuyos dos
+  hallazgos no se refieren a la documentación de H0.
+- **Cupo Codex de F15:** ampliado a **5 R2** por autorización expresa del responsable
+  (01-12-2026, D-106, §5). R2 **3 de 5** usadas (H0; correcciones R3 de H1; corrección
+  final de H1), **2** disponibles; adversarial R3 **1 de 1** usada (H1). Distribución en §5.
 - **Pendientes bancarios:** §3 (sin cambios de estado en H0, salvo la corrección documental
   de BNA-1, que ya era `CONFIRMADA` en el código desde F12-B).
 
@@ -138,6 +145,17 @@ F15 se declara homologado.
   decide cómo cubrirlas (por ejemplo, una sola R2 sobre H2+H3 y la restante para
   correcciones). Cada revisión cubre el diff acumulado desde la
   anterior, de modo que las correcciones de una revisión quedan dentro de la siguiente.
+- **Ampliación del cupo R2 (01-12-2026, autorización expresa del responsable; D-106):**
+  máximo de F15 **5 R2** (antes 3); usadas 2, disponibles 3; R3 adversarial 1 de 1, sin
+  cambios. *Justificación técnica:* F15 incorpora generación técnica general de archivos
+  bancarios para BNA y Patagonia con controles críticos de integridad y privacidad; las
+  revisiones ya detectaron defectos reales (§6.1, §7.7, §7.8) y el cupo inicial no alcanzaba
+  para revisar las correcciones antes de cerrar cada hito. *Distribución prevista:* R2 #3
+  corrección final de H1 (§7.8); R2 #4 H2 Patagonia; R2 #5 H3 Nación. Es una ampliación
+  explícita para el alcance real de F15 (excepción prevista en la regla global de cupos),
+  fijada antes de consumir revisiones adicionales: **no** reinicia cupos, **no** es
+  retroactiva y **no** se aplica a otras fases ni proyectos. Los demás controles de
+  `AGENTS.md` §Política Codex no cambian.
 - Si una corrección queda sin revisión por falta de cupo, se detiene el trabajo y se
   informa; no se aplica una excepción por analogía.
 - Antes de cada revisión: working tree sin archivos ajenos, `git diff --name-only` sin
@@ -180,3 +198,301 @@ Sin cambios de código, tests, golden, fixtures, contratos de bytes ni compuerta
   habilitación) donde BNA-1 figuraba como abierta o bloqueante. El registro histórico del
   CP-F7-0-B en docs/03 no se reescribe.
 - Sin cambios de código ni de decisiones bancarias; compuertas en `false`.
+
+## 7. H1 — núcleo de generación técnica (01-12-2026; R3; sin commit)
+
+### 7.1 Arquitectura
+
+| Pieza | Ubicación | Qué hace |
+|---|---|---|
+| Correspondencia genérica | `src/banks/fixed-width/correspondencia.ts` | `campoDeSpec` y `representacionCruda`: valor RAW de ancho completo según el relleno declarado en la spec. Sin semántica bancaria |
+| Correspondencia Patagonia | `src/banks/patagonia-b2/correspondencia.ts` | Relee los bytes con el parser F4 y compara R0, cada R1 (lote: cantidad e importe calculados desde los pagos) y cada R2 con su pago, en orden, campo por campo (14 por R2) |
+| Correspondencia BNA | `src/banks/bna/correspondencia.ts` | Igual para R1/R2/R3 GT200 (12 campos por R2) y reconstruye el CBU completo desde entidad + sucursal + DV + bloque 2 (BNA-2) |
+| Núcleo de bytes | `materializarPatagonia` / `materializarBna` en `src/run/generacion*.ts` | Serializa, inspecciona y verifica correspondencia. Lo comparten `generar*` (detrás de la compuerta) y `generarTecnico*` |
+| Evaluación técnica | `evaluarGeneracionTecnica*` en `src/run/generacion*.ts` | Mismos controles que la evaluación productiva, sin consultar la compuerta |
+| Conciliación de corrida | `src/run/conciliacionCorrida.ts` | Trasladada desde `src/ui/orquestacion.ts` (que la reexporta) para que la generación recalcule la conciliación sin depender de la UI |
+| Orquestador | `src/run/generacionTecnica.ts` | `generarArchivoTecnico` (por banco), instantánea, manifiesto común, SHA-256, nombre de prueba, registro privado de bytes; contrato único de descarga para H2/H3: `autorizarDescargaTecnica` (integridad + vigencia, §7.8); `copiaBytesArchivoTecnico` solo para inspección y pruebas |
+
+### 7.2 Separación entre generación técnica y compuertas
+
+- `produccionPatagoniaHabilitada()` y `produccionBnaHabilitada()` **no cambian** (siguen sin
+  parámetros y devolviendo `false`) y no se reutilizan con otro significado.
+- `generarPatagonia`/`generarBna` siguen detrás de su compuerta, con la misma precedencia
+  (Patagonia: después de la preparación; BNA: al final). La única diferencia es que su núcleo
+  ahora también verifica la correspondencia registro ↔ pago, que solo puede **rechazar**.
+- La generación técnica no importa ni consulta las compuertas (guardrail
+  `tests/guardrails/generacionTecnica.test.ts`), no recibe parámetros, variables ni opciones
+  que habiliten producción, y todo archivo sale `PENDIENTE_DE_HOMOLOGACION`,
+  `productivo: false` y `aptoParaPresentacionBancaria: false`. Propiedades extra en la entrada
+  se ignoran (test).
+- Las rutas F8 y F14-E no se modificaron y siguen exigiendo la compuerta cerrada.
+
+### 7.3 Formato físico, nombre y manifiesto
+
+- Separadores fijos en el orquestador (no configurables): Patagonia con la fuente única
+  D-103 (CRLF + CRLF final, PAT-1 `ESPACIOS`, PAT-2 `ALFANUMERICA`); BNA con
+  `FORMATO_FISICO_TECNICO_BNA` (CRLF + CRLF final, hipótesis BNA-9). Golden sin cambios.
+- Nombre de prueba: `PRUEBA_TECNICA_NO_HOMOLOGADA_<PATAGONIA_B2|BNA_GT200>_<SHA12>.TXT`
+  (nunca `ACRE…`).
+- Manifiesto: banco, formato, origen (huellas de los archivos y del contenido Finnegans,
+  revisión del maestro, perfil, decisiones, selecciones y parámetros), parámetros
+  estructurados por lista explícita (fechas y número de envío; los campos libres se omiten y
+  solo quedan en la huella, §7.7), registros
+  por tipo, pagos, importe total, lotes (Patagonia), exclusiones por neto cero, verificaciones
+  (inspección, correspondencia, campos comparados, huella de los pagos serializados), tamaño,
+  SHA-256 y estado de homologación con las interpretaciones pendientes que afectan bytes. Sin
+  nombres, CUIL, CBU, cuentas, documentos ni importes individuales (test).
+
+### 7.4 Instantánea y preparaciones obsoletas
+
+- La instantánea resume con huellas todo lo que determina el archivo: archivo y contenido
+  Finnegans, archivo, revisión y hallazgos de la lectura del maestro (§7.9), perfil,
+  decisiones, selecciones de ambos bancos y parámetros. Los parámetros se copian y congelan
+  al iniciar; la instantánea se recalcula al terminar y un cambio descarta el resultado.
+- Contrato para H2/H3: el único camino a la descarga es `autorizarDescargaTecnica(archivo,
+  control)` y su `entregar(descargar)` (§7.8), que revalidan la vigencia después de cada
+  espera e inmediatamente antes de invocar la descarga. El panel aporta el control (lectores
+  del estado vigente, contador de revisión y `AbortSignal` de desmontaje).
+
+### 7.5 Pruebas
+
+- Correspondencia (18): intercambio de importes, cuentas/CBU, identidades y registros completos
+  con el mismo total —el inspector acepta, la correspondencia rechaza en el campo exacto—;
+  pagos de la corrida intercambiados; cantidad distinta; bytes ilegibles; lotes múltiples;
+  diagnósticos sin valores.
+- Generación técnica (25): corridas no registradas A (5 Patagonia + 4 Nación) y B (12 + 2), que
+  F14-E rechaza; manifiesto, SHA, nombre, privacidad; corridas inválidas (sin archivos, sin
+  selección, parámetros inválidos, banco sin filas, perfil v2); independencia entre bancos
+  (selección faltante, CBU inválido de un empleado de Nación) y bloqueo global (fila sin
+  banco) que impide ambos; instantánea; compuertas en `false` y fachadas productivas sin bytes.
+- Equivalencia (10): bytes técnicos = `generarPatagonia`/`generarBna` con la compuerta simulada
+  abierta en test, para `TXT_PATAGONIA_01`, A y B; la generación técnica no depende de la
+  compuerta; F14-E sigue rechazando con la compuerta abierta; `TXT_PATAGONIA_01` técnico =
+  F14-E byte a byte (SHA `9e910529…`).
+- Guardrail (11): separación técnica/compuertas.
+- Unitarios de ramas de la correspondencia (26: Patagonia 16, BNA 10): política sin
+  resolución, valores que no entran en su campo, loteo desordenado o incompleto, secuencia
+  R1/R2 distinta (Patagonia), entidad BNA sin `0`, documento `004` sin provincia, errores
+  inesperados que no se ocultan. En BNA no hay chequeo de secuencia separado: el parser F4
+  impone R1 + R2+ + R3 y un registro de otro tipo falla en la comparación de campos.
+- Ajuste de un test existente (`tests/unit/run/generacionBna.ramasTecnicas.test.ts`): su
+  política simulada derivaba la cuenta del R2 desde el CBU de la **empresa**; la
+  correspondencia la rechaza (BNA-2). El mock se alineó a la regla vigente C-3 y el caso
+  anterior quedó como test negativo explícito.
+
+### 7.6 Riesgo residual y pendientes
+
+- La correspondencia compara contra los datos de la corrida y la política efectiva: un
+  defecto común a la política y al mapper en un campo derivado por política (tipo de
+  liquidación, nombre, comprobante, provincia, identificador de préstamo, campos P-17) no se
+  detectaría; sí se detectan identidad, cuenta, importe, orden y cantidades, que se toman del
+  pago. La reconstrucción del CBU BNA es independiente de la política.
+- Parámetros BNA inválidos llegan como `GENERACION_FALLIDA` (error del mapper con `campoId`);
+  la validación previa con mensajes por campo corresponde a H3.
+- Pendientes bancarios sin cambios (§3). Nada de esto es homologación.
+
+### 7.7 Revisión adversarial R3 de H1 y correcciones (01-12-2026)
+
+`/codex:adversarial-review` ejecutada por el usuario sobre el diff acumulado desde `1938825`
+(H0 + H1): **`needs-attention`**, dos hallazgos. Ambos corregidos; las correcciones **no**
+tuvieron revisión Codex posterior y Codex no aprobó H1.
+
+**HIGH — texto libre en el manifiesto exportable.** *Causa:* `manifiesto.parametros` era la
+copia completa de los parámetros del envío (`copiaParametros`), incluidos los campos libres
+BNA `infoCriterioEmpresa` y `referenciaUnivoca` (y, por la misma vía, el `concepto` de
+Patagonia). Un identificador escrito ahí por el operador se publicaba en el JSON.
+*Corrección:* `parametrosPublicos` arma una **lista explícita** (Patagonia: fechas y número de
+envío; BNA: fecha de compensación y número de envío) más `camposLibresOmitidos`; los campos
+libres solo quedan representados por `origen.huellaParametros`. La copia interna de
+parámetros (`entradaFija`) es campo por campo, sin spread: propiedades extra del llamador no
+se propagan ni alteran la huella. Errores de mapper, serializador y parser solo llevan
+códigos y posiciones (revisado); los rechazos no incluyen parámetros.
+
+**MEDIUM — bytes verificados ≠ bytes descargables.** *Causa:* `bytesCoincidenConManifiesto`
+calculaba el SHA-256 de una copia interna de forma asíncrona mientras el llamador conservaba
+el mismo `Uint8Array` (`archivo.bytes`), que podía mutarse antes de construir el Blob.
+*Corrección:* el archivo técnico ya **no expone bytes** y está congelado en profundidad. Los
+bytes se copian en el mismo turno en que la fachada los verificó y se guardan en un registro
+privado (`WeakMap`); el SHA del manifiesto se calcula sobre esa copia privada.
+`bytesCoincidenConManifiesto` se eliminó. La preparación del contenido (hoy interna,
+`prepararBlobVerificado`) toma una copia exclusiva, recalcula SHA y tamaño, los compara con el
+registro privado y con el manifiesto, y sin `await` intermedio construye un `Blob` inmutable
+con esa misma copia. `copiaBytesArchivoTecnico` entrega copias desechables;
+un objeto que imite un archivo técnico no es descargable.
+
+**Contrato de integridad.** Se descarga solo el `Blob` verificado con su nombre y el manifiesto
+JSON del mismo archivo; nunca un `Uint8Array`. *Superado por §7.8*: la API pública pasó a
+`autorizarDescargaTecnica`, que además garantiza la vigencia.
+
+**Pruebas de regresión** (`tests/integration/generacionTecnicaIntegridad.integracion.test.ts`,
+9): reproducidas antes de corregir (2 de 2 fallaban: el CUIL sintético aparecía en el JSON y
+el SHA del arreglo mutado no coincidía tras una verificación `true`). Después: CUIL y DNI
+sintéticos en criterio, referencia y concepto no aparecen en el manifiesto, el archivo ni los
+rechazos; la huella distingue parámetros sin publicarlos; propiedades extra no se propagan;
+archivo y manifiesto congelados y sin bytes; mutar copias durante la verificación asíncrona o
+después no cambia el Blob entregado (SHA y tamaño del manifiesto); un objeto imitado se
+rechaza. Los tests de generación técnica y equivalencia se adaptaron al nuevo contrato.
+
+**Riesgo residual.** (1) `huellaParametros` y `huellaPagosConciliados` son SHA-256 sin sal:
+quien conozca los demás parámetros podría intentar adivinar un texto libre de baja entropía
+por fuerza bruta; se conserva porque la trazabilidad pedida exige una huella reproducible.
+(2) El texto libre forma parte de los bytes del TXT (es el contenido bancario); su protección
+es la de cualquier archivo descargado. (3) El registro privado protege contra mutación
+accidental dentro del proceso, no contra código malicioso con acceso al módulo.
+
+**Revisión de las correcciones.** El usuario eligió la opción (a): `/codex:review` R2 (2 de 3)
+sobre estas correcciones, con un hallazgo P2 nuevo (§7.8). Texto original de la decisión: el
+cupo R3 de F15 está agotado (1 de 1) y quedan R2 2 de 3. D-106 establece que una corrección sin revisión por falta
+de cupo detiene el trabajo y no admite una excepción por analogía (D-105 no se reutiliza).
+Opciones legítimas según `AGENTS.md`: (a) usar ahora una R2 (`/codex:review`) sobre el
+working tree de H1 con foco en ambas correcciones, dejando una R2 para H2+H3; (b) cerrar H1 y
+que la R2 de H2 (diff acumulado) cubra estas correcciones, como se hizo con las de H0. Se
+recomienda (a) por tratarse de privacidad e integridad de bytes.
+
+### 7.8 Revisión R2 de las correcciones R3 y corrección del P2 de vigencia (01-12-2026)
+
+`/codex:review` ejecutada por el usuario (R2 2 de 3 de F15) sobre las correcciones de §7.7:
+**un hallazgo P2**. Corregido; la corrección **no** tuvo revisión Codex posterior.
+
+**P2 — vigencia de la corrida durante la preparación del Blob.** *Causa confirmada:*
+integridad y vigencia eran dos llamadas independientes. `instantaneaVigente` verificaba la
+corrida y los parámetros; después `prepararDescargaTecnica` calculaba el SHA (otra espera) y
+devolvía el `Blob` directamente. Entre la primera verificación y el uso del `Blob` había al
+menos dos `await` (huellas de la instantánea y SHA-256): un cambio de corrida, perfil o
+parámetros, o el desmontaje del panel, durante esas esperas no invalidaba el `Blob` ya
+preparado, y nada obligaba al consumidor a revalidar después del último `await`.
+
+*Corrección:* `prepararDescargaTecnica` dejó de ser pública (ahora `prepararBlobVerificado`,
+interna). El único contrato de descarga es `autorizarDescargaTecnica(archivo, control)`:
+
+1. `control` lo aporta la interfaz: `entradaActual()` y `revisionActual()` leen el estado
+   **vigente en cada llamada** (no valores capturados antes del `await`), `revisionEsperada`
+   es la revisión al iniciar y `senal` (`AbortSignal`) se aborta al cancelar o desmontar.
+2. Antes de cualquier espera: cancelación, revisión y vigencia por huellas de la entrada
+   actual contra la instantánea del archivo; tras esa espera, verificación sincrónica.
+3. Preparación del `Blob` con integridad de bytes.
+4. Después del último `await` de la preparación: nueva vigencia por huellas de la entrada
+   ACTUAL y verificación sincrónica (cancelación, revisión, identidad de la corrida y
+   parámetros campo por campo).
+5. No expone el `Blob`: devuelve `AUTORIZADA` con `entregar(descargar)`, de uso único, que
+   vuelve a verificar de forma **sincrónica** y solo entonces invoca `descargar` en el mismo
+   turno con el TXT y el manifiesto del mismo archivo. Si algo cambió, no lo invoca
+   (`NO_ENTREGADA`).
+
+La corrida es inmutable y la interfaz la reemplaza en cada cambio; por eso la verificación
+sincrónica compara la identidad del objeto y falla cerrado ante cualquier reemplazo, aunque el
+contenido sea igual (la operación debe volver a autorizarse).
+
+**Cómo se evita que H2/H3 omitan la revalidación.** Por diseño de la API, no por
+documentación: (1) no existe otra exportación que entregue el `Blob` ni los bytes
+descargables; (2) el `Blob` solo existe dentro de `descargar`, que únicamente se invoca tras
+la verificación sincrónica final; (3) el control de vigencia es un parámetro obligatorio;
+(4) guardrails: el módulo no exporta `prepararBlobVerificado`, `prepararDescargaTecnica` ni
+`bytesCoincidenConManifiesto`, y `src/ui` no puede usar `copiaBytesArchivoTecnico`. Queda a
+cargo de H2/H3 llamar a la descarga del navegador **dentro** de `descargar` (sin `await`) y
+proveer lectores del estado vigente; esto se verificará en sus pruebas.
+
+**Pruebas** (`generacionTecnicaIntegridad.integracion.test.ts`, 23 en total; 14 nuevas):
+cambio de parámetros, texto libre, corrida y perfil mientras la autorización está pendiente;
+reemplazo de la corrida por un objeto igual; cambio de revisión de la interfaz; cancelación o
+desmontaje durante la espera; cancelada o con otra revisión al iniciar; corrida obsoleta desde
+el inicio; cambio de parámetros, perfil, revisión o desmontaje **entre la autorización y la
+entrega** (no invoca la descarga); entrega única. Guardrail ampliado (13).
+
+**Riesgo residual.** (1) La garantía depende de que H2/H3 provean lectores del estado vigente
+(no valores congelados) y no introduzcan un `await` dentro de `descargar`; se cubrirá con sus
+pruebas. (2) La identidad de la corrida asume el contrato de inmutabilidad de `EstadoCorrida`.
+
+**Situación metodológica.** Cupos de F15: R2 2 de 3 y R3 1 de 1. Queda una R2. D-106: una
+corrección sin revisión detiene el trabajo; D-105 no se reutiliza. Opciones legítimas: (a) usar
+ahora la última R2 sobre esta corrección, lo que deja H2 y H3 sin revisión Codex disponible en
+F15 (sería un bloqueo posterior); (b) cerrar H1 y cubrir esta corrección con la R2 restante
+sobre el diff acumulado de H2+H3, como ya se hizo con las correcciones de H0; cualquier
+corrección posterior a esa revisión volvería a detener el trabajo. La decisión es del usuario.
+
+*Decisión (01-12-2026):* el responsable amplía el cupo R2 de F15 a 5 (§5, D-106) y destina la
+R2 #3 a esta corrección, con foco en: vigencia de la corrida tras operaciones asíncronas;
+`autorizarDescargaTecnica` y su control obligatorio; entrega de uso único; protección ante
+cambios de parámetros, perfil, corrida o desmontaje; privacidad del manifiesto; integridad de
+bytes; compuertas productivas intactas. Ejecutada por el usuario: un P2 (§7.9).
+
+### 7.9 Revisión R2 #3 y corrección del P2 de hallazgos del maestro (01-12-2026)
+
+`/codex:review` ejecutada por el usuario (R2 **3 de 5** de F15) sobre la corrección de §7.8:
+**un hallazgo P2**. Corregido; la corrección **no** tuvo revisión Codex posterior.
+
+**P2 — la vigencia no incluía `maestro.hallazgos`.** *Causa confirmada:* la instantánea
+resumía el maestro con la huella del archivo (`huellaMaestro`) y la huella de la revisión
+lógica, que solo serializa los **registros** (`huellaRevisionMaestro`). La conciliación, en
+cambio, usa además `maestro.hallazgos` (vía `lecturaMaestroVigente`): los globales se vuelven
+incidencias globales y los de registro se asignan a sus filas. Otra lectura del maestro con
+la misma huella de archivo y los mismos registros, pero con un hallazgo distinto (por ejemplo,
+uno global `BLOQUEANTE`), producía la misma instantánea. *Reproducción* (antes de corregir,
+Patagonia sintético): la generación con la corrida modificada devolvía `RECHAZADO`, pero el
+TXT preparado antes se autorizaba (`AUTORIZADA`) y se entregaba (`ENTREGADA`); en las
+pruebas de regresión, `instantaneaVigente` devolvía `true` para ambos bancos (5 pruebas
+nuevas fallaban).
+
+*Corrección* (`src/run/generacionTecnica.ts`): la instantánea incorpora
+`huellaHallazgosMaestro = huellaCanonica(corrida.maestro.hallazgos)` y la incluye en la huella
+total; `instantaneaVigente` y `autorizarDescargaTecnica` (que la usa antes y después de cada
+espera) la aplican a ambos bancos. La huella es por contenido (no por identidad del objeto)
+y cualquier cambio de hallazgos, bloqueante o no, invalida la preparación (falla cerrado). Al
+manifiesto solo sale la huella SHA-256 (`origen.huellaHallazgosMaestro`), nunca códigos,
+detalles ni referencias. Sin cambios de specs, mapeadores, serializadores, golden,
+compuertas, F8 ni F14-E.
+
+**Otros insumos de vigencia examinados.** Todo lo que lee la conciliación y la generación
+desde la corrida: Finnegans (`huellaCanonica` de la lectura completa, que ya incluye sus
+hallazgos); registros del maestro (revisión); perfil (completo, incluido el catálogo de
+bancos); decisiones; selecciones de ambos bancos (también alimentan la política de
+liquidaciones); huellas de conciliación (archivo Finnegans y revisión); parámetros. Única
+omisión confirmada: `maestro.hallazgos`. `maestro.hoja` y `maestro.versionContrato` pasan por
+`lecturaMaestroVigente` pero ni la conciliación ni la generación los leen (la falta de versión
+compatible se expresa como hallazgo, ya cubierto); los registros de la lectura original no se
+usan (los reemplaza la revisión). No se agregan.
+
+**Pruebas** (`generacionTecnicaIntegridad.integracion.test.ts`, 33 en total; 10 nuevas): la
+corrida con el hallazgo bloqueante no genera (ambos bancos); hallazgo bloqueante agregado
+antes de autorizar, con la misma huella del Excel y la misma revisión: no autoriza (ambos);
+hallazgo no bloqueante también invalida (ambos); cambio de hallazgos durante la espera: no
+autoriza; copia estructural idéntica sigue vigente y el manifiesto publica solo la huella;
+corrida vigente sin cambios: autoriza y entrega el mismo TXT (ambos). Las suites de
+equivalencia de bytes y de correspondencia registro↔pago siguen en verde sin cambios.
+
+**Riesgo residual.** Igual que §7.8. Un archivo preparado antes de esta corrección no existe
+fuera de memoria (no hay persistencia), por lo que no hay preparaciones previas afectadas.
+
+**Situación metodológica y opciones de cierre.** Cupos de F15: R2 3 de 5 y R3 1 de 1; quedan
+dos R2, previstas para H2 y H3. La corrección es acotada (un campo de huella) y está cubierta
+por regresiones. Opciones: (a) cerrar H1 con commit local tras revisión del usuario y cubrir
+esta corrección con la R2 #4 sobre el diff acumulado de H2, como se hizo con H0; (b) usar ahora
+la R2 #4 sobre esta corrección, lo que deja una sola R2 para H2+H3. La decisión es del usuario.
+
+### 7.10 Cierre local condicionado de H1 (01-12-2026)
+
+**Decisión del responsable:** cerrar H1 con commit local, condicionado a que la corrección del
+P2 de la R2 #3 (§7.9) reciba una revisión independiente en la R2 #4, junto con H2.
+
+**Hechos registrados.** (1) La R2 #3 detectó que la instantánea omitía `maestro.hallazgos`.
+(2) La corrección se implementó y se probó (10 regresiones; `npm run verify` en verde: 2152
+tests, 41 E2E). (3) **No hubo revisión Codex posterior a la corrección**: Codex no aprobó H1
+y `npm run verify` no la sustituye. (4) La próxima R2 debe examinar explícitamente esa
+corrección junto con H2. (5) El cierre de H1 es **local y condicionado** a esa revisión. (6)
+No hay homologación bancaria ni autorización de presentación; compuertas productivas en
+`false`.
+
+**Compatibilidad con la metodología.** No es una corrección sin revisión por falta de cupo (D-106:
+quedan R2 2 de 5), sino una revisión diferida dentro del diff acumulado, como se hizo con las
+correcciones de H0 (§5: cada revisión cubre el diff acumulado desde la anterior). No se
+reutiliza D-105 ni se modifica ninguna regla.
+
+**Alcance de la R2 #4.** `/codex:review` no admite texto de foco: el alcance solo se fija por
+rango. Con H1 en un commit, `--scope working-tree` vería solo H2 y **dejaría fuera** la
+corrección. Por eso la R2 #4 debe ejecutarse como `/codex:review --base 7e60ce6`, que revisa
+`7e60ce6...HEAD` (H1 completo, incluida la corrección, y H2). Ese modo compara commits: H2
+debe estar en un commit local antes de la revisión, o el cambio no entra en el rango. Antes de
+ejecutarla se comprueba que `git diff --name-only 7e60ce6...HEAD` contenga los archivos de la
+corrección (`src/run/generacionTecnica.ts`,
+`tests/integration/generacionTecnicaIntegridad.integracion.test.ts`) y los de H2, y que el
+working tree esté limpio. Si la R2 #4 encuentra un defecto en H1, se corrige antes de cerrar H2.

@@ -13,9 +13,8 @@ import type { ReadError, Workbook } from '../import/xlsx';
 import type { LecturaFinnegans } from '../domain/liquidacion';
 import type { LecturaMaestro } from '../domain/maestro';
 import type { Destino } from '../domain/destino';
-import { conciliar, type DecisionOperador, type ResultadoConciliacion } from '../reconciliation';
+import type { DecisionOperador } from '../reconciliation';
 import type { EstadoCorrida } from '../run/corrida';
-import { huellasConciliacionDelEstado } from '../run/puente';
 import { decisionAsignarDestino, decisionConfirmarRevision } from '../reconciliation';
 import type { Result } from '../shared/result';
 import { editarMaestro, type ErrorEdicionMaestro } from '../run/edicionMaestro';
@@ -27,7 +26,6 @@ import {
   type ClasificacionExplicita,
   type ErrorClasificacionExplicita,
 } from '../domain/clasificacion';
-import { politicaLiquidacionesDeCorrida } from '../run/politicaLiquidacionesCorrida';
 export {
   aplicarSeleccionesIdentificadorHaberesBnaCorrida,
   invalidarSeleccionIdentificadorHaberesBnaCorrida,
@@ -121,51 +119,13 @@ export async function leerMaestroDeArchivo(
   };
 }
 
-/** Lectura del maestro con los registros de la REVISIÓN lógica vigente (no los del archivo
- *  original). T3-11 la apunta a los registros editados; hoy coincide con la revisión 0. */
-export function lecturaMaestroVigente(estado: EstadoCorrida): LecturaMaestro | null {
-  const revision = estado.maestroRevision;
-  if (revision === null) {
-    return null;
-  }
-  const maestro = estado.maestro;
-  return {
-    hoja: maestro === null ? null : maestro.hoja,
-    versionContrato: maestro === null ? null : maestro.versionContrato,
-    registros: revision.registros,
-    hallazgos: maestro === null ? [] : maestro.hallazgos,
-  };
-}
-
-export type ErrorConciliacionCorrida = 'FINNEGANS_AUSENTE' | 'MAESTRO_AUSENTE';
-
-/** Conciliación de la corrida a través del puente productivo aprobado (FIX 3). */
-export async function conciliarCorrida(
-  estado: EstadoCorrida,
-): Promise<Result<ResultadoConciliacion, ErrorConciliacionCorrida>> {
-  if (estado.finnegans === null) {
-    return { ok: false, error: 'FINNEGANS_AUSENTE' };
-  }
-  const maestro = lecturaMaestroVigente(estado);
-  if (maestro === null) {
-    return { ok: false, error: 'MAESTRO_AUSENTE' };
-  }
-  const huellas = await huellasConciliacionDelEstado(estado);
-  if (!huellas.ok) {
-    return huellas;
-  }
-  return {
-    ok: true,
-    value: conciliar({
-      finnegans: estado.finnegans,
-      maestro,
-      huellas: huellas.value,
-      decisiones: estado.decisiones,
-      liquidaciones: politicaLiquidacionesDeCorrida(estado),
-      ...(estado.perfil === null ? {} : { catalogoBancos: estado.perfil.catalogoBancos }),
-    }),
-  };
-}
+// F15-H1: la conciliación de la corrida vive en `src/run/conciliacionCorrida.ts` (capa de
+// corrida) y se reexporta acá sin cambios para la UI y sus pruebas.
+export {
+  conciliarCorrida,
+  lecturaMaestroVigente,
+  type ErrorConciliacionCorrida,
+} from '../run/conciliacionCorrida';
 
 /**
  * Edición UPDATE-only del maestro (T3-11/D-066) orquestada: valida con el motor F2,
