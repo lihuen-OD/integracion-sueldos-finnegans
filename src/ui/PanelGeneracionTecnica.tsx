@@ -31,7 +31,7 @@ import {
   type RechazoGeneracionTecnica,
 } from './orquestacion';
 import { Boton, Insignia } from './componentes';
-import { etiquetaImporte } from './etiquetas';
+import { etiquetaImporte, identificadorArchivo } from './etiquetas';
 import { useEntregasTecnicas } from './historialEntregasTecnicas';
 
 /** Textos y filas propias de cada banco. Sin reglas bancarias: solo presentación. */
@@ -109,6 +109,66 @@ function mensajeRechazo(
   }
 }
 
+/**
+ * Mensaje de un rechazo por nombre Patagonia según los códigos REALES del diagnóstico
+ * (`erroresNombresPatagonia`, R2 #3 P3). El TXT usa solo Apellido + Nombre de Finnegans:
+ * - vacío o con caracteres no admitidos → revisar ese dato en Finnegans;
+ * - válido pero de más de 20 posiciones → hace falta una representación aprobada por el banco
+ *   (no se recomienda alterar el dato real ni se inventan abreviaciones);
+ * - regla de nombre no disponible o inválida → responsable técnico.
+ * El nombre alternativo del maestro no participa del TXT (su corrección se ofrece en Revisar).
+ */
+export function textoRechazoNombrePatagonia(codigos: readonly string[]): string {
+  const contar = (...buscados: readonly string[]) =>
+    codigos.filter((codigo) => buscados.includes(codigo)).length;
+  const invalidos = contar('NOMBRE_VACIO', 'NOMBRE_CARACTER_NO_RESPALDADO');
+  const largos = contar('NOMBRE_LONGITUD_EXCEDIDA');
+  const regla = contar('DECISION_REQUERIDA', 'DECISION_INVALIDA');
+  const partes: string[] = ['No se generó ningún archivo de Banco Patagonia.'];
+  if (invalidos > 0) {
+    partes.push(
+      `${String(invalidos)} empleado(s) tienen el apellido y nombre de Finnegans vacío o con caracteres no admitidos: revisá ese dato en la liquidación y volvé a cargarla.`,
+    );
+  }
+  if (largos > 0) {
+    partes.push(
+      `${String(largos)} empleado(s) tienen un apellido y nombre de Finnegans válido pero de más de 20 posiciones: el TXT no lo trunca. Hace falta una representación del nombre aprobada por el banco (PAT-9/P-14); no modifiques el dato real para que entre. Consultá al responsable técnico.`,
+    );
+  }
+  if (regla > 0) {
+    partes.push(
+      'La regla técnica para armar el nombre no está disponible: consultá al responsable técnico.',
+    );
+  }
+  if (invalidos + largos + regla < codigos.length || codigos.length === 0) {
+    partes.push('Hay nombres que no cumplen el formato de Banco Patagonia.');
+  }
+  partes.push(
+    'El TXT usa el apellido y nombre de Finnegans: el nombre bancario alternativo del maestro no lo reemplaza.',
+  );
+  return partes.join(' ');
+}
+
+/** Rechazos con texto específico; el resto conserva su mensaje. */
+function textoRechazo(rechazo: RechazoGeneracionTecnica, presentacion: PresentacionBanco): string {
+  const diagnostico: unknown = rechazo.diagnostico;
+  if (
+    rechazo.codigo === 'CORRIDA_NO_APTA' &&
+    esRegistro(diagnostico) &&
+    diagnostico['estado'] === 'NOMBRE_PATAGONIA_INVALIDO'
+  ) {
+    const errores: readonly unknown[] = Array.isArray(diagnostico['errores'])
+      ? (diagnostico['errores'] as readonly unknown[])
+      : [];
+    return textoRechazoNombrePatagonia(
+      errores.flatMap((error) =>
+        esRegistro(error) && typeof error['codigo'] === 'string' ? [error['codigo']] : [],
+      ),
+    );
+  }
+  return mensajeRechazo(rechazo.codigo, presentacion);
+}
+
 function esRegistro(valor: unknown): valor is Readonly<Record<string, unknown>> {
   return typeof valor === 'object' && valor !== null;
 }
@@ -157,8 +217,8 @@ function mensajeNoAutorizada(motivo: MotivoDescargaNoAutorizada): string {
   }
 }
 
-/** Props por banco: el tipo de parámetros queda atado al banco (unión discriminada). */
-export type PropsPanelGeneracionTecnica =
+/** Insumos por banco: el tipo de parámetros queda atado al banco (unión discriminada). */
+type InsumosPorBanco =
   | {
       readonly banco: 'PATAGONIA_B2';
       readonly estado: EstadoCorrida;
@@ -170,8 +230,17 @@ export type PropsPanelGeneracionTecnica =
       readonly parametros: ParametrosTecnicosBna;
     };
 
-/** Insumos de una operación: los mismos props, comparados por identidad. */
-type Insumos = PropsPanelGeneracionTecnica;
+/**
+ * Props del panel. F16-B (R2 #5 P2-2): `notificarPreparacion` informa a la App, solo con un
+ * booleano, si hay un TXT preparado VIGENTE y pendiente de descarga, para advertirlo antes de
+ * reemplazar un Excel. No interviene en la vigencia ni en la entrega de un solo uso.
+ */
+export type PropsPanelGeneracionTecnica = InsumosPorBanco & {
+  readonly notificarPreparacion?: (preparada: boolean) => void;
+};
+
+/** Insumos de una operación: banco, corrida y parámetros, comparados por identidad. */
+type Insumos = InsumosPorBanco;
 
 /** Preparación vigente: el archivo técnico (inmutable) y la revisión con que se preparó. */
 interface Preparacion {
@@ -238,6 +307,23 @@ export function PanelGeneracionTecnica(props: PropsPanelGeneracionTecnica) {
   const vigente = (insumos: Insumos): boolean =>
     insumos.banco === banco && insumos.estado === estado && insumos.parametros === parametros;
   const actual = preparacion !== null && vigente(preparacion.insumos) ? preparacion : null;
+
+  // R2 #5 P2-2: aviso a la App de la preparación vigente y pendiente de descarga. Se informa
+  // en el mismo commit en que cambia (efecto de layout) y «no preparada» al desmontar.
+  const notificar = useRef(props.notificarPreparacion);
+  useLayoutEffect(() => {
+    notificar.current = props.notificarPreparacion;
+  });
+  const hayPreparada = actual !== null;
+  useLayoutEffect(() => {
+    notificar.current?.(hayPreparada);
+  }, [hayPreparada]);
+  useLayoutEffect(
+    () => () => {
+      notificar.current?.(false);
+    },
+    [],
+  );
   const diagnostico = aviso !== null && vigente(aviso.insumos) ? aviso : null;
   const ocupado = operacion !== null && vigente(operacion.insumos);
 
@@ -280,7 +366,7 @@ export function PanelGeneracionTecnica(props: PropsPanelGeneracionTecnica) {
     if (resultado.estado === 'RECHAZADO') {
       setAviso({
         insumos,
-        texto: mensajeRechazo(resultado.codigo, presentacion),
+        texto: textoRechazo(resultado, presentacion),
         detalle: detalleRechazoTecnico(resultado),
       });
       return;
@@ -398,25 +484,27 @@ export function PanelGeneracionTecnica(props: PropsPanelGeneracionTecnica) {
 
   return (
     <section
-      className="rounded-2xl border-2 border-amber-300 bg-amber-50/40 p-4 sm:p-6"
+      className="rounded-xl border border-slate-200 bg-slate-50 p-4"
       aria-labelledby={`generacion-tecnica-${sufijo}-titulo`}
       data-testid={`panel-generacion-tecnica-${sufijo}`}
     >
-      <div className="flex flex-wrap items-start justify-between gap-3">
-        <div>
-          <p className="text-xs font-bold tracking-widest text-amber-900 uppercase">
-            Generación técnica · pendiente de homologación bancaria
-          </p>
-          <h3
-            id={`generacion-tecnica-${sufijo}-titulo`}
-            className="mt-1 text-lg font-semibold text-marca-950"
-          >
-            {presentacion.titulo}
-          </h3>
-          <p className="mt-1 max-w-3xl text-sm text-slate-700">{presentacion.descripcion}</p>
-        </div>
-        <Insignia tono="atencion">PENDIENTE DE HOMOLOGACIÓN</Insignia>
+      {/* F16-B: encabezado breve; la explicación completa queda en «Cómo se genera». La
+          indicación de homologación pendiente se conserva junto a la acción de riesgo. */}
+      <div className="flex flex-wrap items-start justify-between gap-2">
+        <h4
+          id={`generacion-tecnica-${sufijo}-titulo`}
+          className="text-base font-semibold text-marca-950"
+        >
+          {presentacion.titulo}
+        </h4>
+        <Insignia tono="atencion">TXT técnico · pendiente de homologación</Insignia>
       </div>
+      <details className="mt-1 text-sm text-slate-700">
+        <summary className="cursor-pointer text-xs font-semibold text-marca-800">
+          Cómo se genera este archivo
+        </summary>
+        <p className="mt-1 max-w-3xl">{presentacion.descripcion}</p>
+      </details>
 
       <div className="mt-4 flex flex-wrap gap-2">
         <Boton
@@ -450,17 +538,6 @@ export function PanelGeneracionTecnica(props: PropsPanelGeneracionTecnica) {
             <dd className="break-all" data-testid={`tecnico-${sufijo}-nombre`}>
               {manifiesto.nombreArchivo}
             </dd>
-            <dt className="font-medium text-slate-600">Registros</dt>
-            <dd data-testid={`tecnico-${sufijo}-registros`}>
-              {`${String(manifiesto.registros.total)} (${Object.entries(
-                manifiesto.registros.porTipo,
-              )
-                // Identificadores internos `PAT_R2`/`BNA_R2` → `R2`.
-                .map(
-                  ([tipo, cantidad]) => `${tipo.slice(tipo.indexOf('_') + 1)} ${String(cantidad)}`,
-                )
-                .join(' · ')})`}
-            </dd>
             <dt className="font-medium text-slate-600">{presentacion.etiquetaPagos}</dt>
             <dd data-testid={`tecnico-${sufijo}-pagos`}>{presentacion.pagos(manifiesto)}</dd>
             <dt className="font-medium text-slate-600">Importe total</dt>
@@ -477,31 +554,59 @@ export function PanelGeneracionTecnica(props: PropsPanelGeneracionTecnica) {
             <dd data-testid={`tecnico-${sufijo}-exclusiones`}>
               {String(manifiesto.exclusiones.netoCero)}
             </dd>
+            {/* R2 #1 P2-4: el origen del archivo preparado, visible antes de confirmar, con los
+                mismos identificadores breves que muestra el paso Cargar (sin datos personales). */}
+            <dt className="font-medium text-slate-600">Origen</dt>
+            <dd data-testid={`tecnico-${sufijo}-origen`}>
+              {`Liquidación ${identificadorArchivo(manifiesto.origen.huellaArchivoFinnegans)} · maestro ${identificadorArchivo(manifiesto.origen.huellaArchivoMaestro)} (versión ${String(manifiesto.origen.numeroRevisionMaestro)}) · ${String(manifiesto.origen.cantidadDecisiones)} decisión(es)`}
+            </dd>
             <dt className="font-medium text-slate-600">Fechas y envío</dt>
             <dd data-testid={`tecnico-${sufijo}-parametros`}>
               {presentacion.parametros(manifiesto)}
             </dd>
-            <dt className="font-medium text-slate-600">Origen</dt>
-            <dd className="font-mono text-xs" data-testid={`tecnico-${sufijo}-origen`}>
-              {`Liquidación ${manifiesto.origen.huellaArchivoFinnegans.slice(0, 12)}… · maestro ${manifiesto.origen.huellaArchivoMaestro.slice(0, 12)}… (versión ${String(manifiesto.origen.numeroRevisionMaestro)}) · ${String(manifiesto.origen.cantidadDecisiones)} decisión(es)`}
-            </dd>
-            <dt className="font-medium text-slate-600">Bytes</dt>
-            <dd data-testid={`tecnico-${sufijo}-bytes`}>{String(manifiesto.cantidadBytes)}</dd>
-            <dt className="font-medium text-slate-600">SHA-256</dt>
-            <dd className="font-mono text-xs break-all" data-testid={`tecnico-${sufijo}-sha256`}>
-              {manifiesto.sha256}
-            </dd>
-            <dt className="font-medium text-slate-600">Formato</dt>
-            <dd data-testid={`tecnico-${sufijo}-formato`}>
-              {`${String(manifiesto.formato.longitudRegistro)} posiciones · ASCII sin BOM · ${manifiesto.formato.separador}${manifiesto.formato.separadorFinal ? ' con separador final' : ''} · ${manifiesto.formato.issueSeparador} pendiente de homologación`}
-            </dd>
-            <dt className="font-medium text-slate-600">Interpretaciones pendientes</dt>
-            <dd data-testid={`tecnico-${sufijo}-pendientes`}>
-              {manifiesto.homologacion.interpretacionesPendientes.length === 0
-                ? 'Ninguna informada'
-                : manifiesto.homologacion.interpretacionesPendientes.join(' · ')}
-            </dd>
           </dl>
+          <details
+            className="mt-3 rounded-lg border border-slate-200 p-2"
+            data-testid={`detalles-tecnicos-${sufijo}`}
+          >
+            <summary className="cursor-pointer text-xs font-semibold text-marca-800">
+              Detalles técnicos (registros, huellas, SHA-256 y formato)
+            </summary>
+            <dl className="mt-2 grid gap-x-4 gap-y-2 sm:grid-cols-[14rem_1fr]">
+              <dt className="font-medium text-slate-600">Registros</dt>
+              <dd data-testid={`tecnico-${sufijo}-registros`}>
+                {`${String(manifiesto.registros.total)} (${Object.entries(
+                  manifiesto.registros.porTipo,
+                )
+                  // Identificadores internos `PAT_R2`/`BNA_R2` → `R2`.
+                  .map(
+                    ([tipo, cantidad]) =>
+                      `${tipo.slice(tipo.indexOf('_') + 1)} ${String(cantidad)}`,
+                  )
+                  .join(' · ')})`}
+              </dd>
+              <dt className="font-medium text-slate-600">Huellas completas</dt>
+              <dd className="font-mono text-xs break-all" data-testid={`tecnico-${sufijo}-huellas`}>
+                {`Liquidación ${manifiesto.origen.huellaArchivoFinnegans} · maestro ${manifiesto.origen.huellaArchivoMaestro}`}
+              </dd>
+              <dt className="font-medium text-slate-600">Bytes</dt>
+              <dd data-testid={`tecnico-${sufijo}-bytes`}>{String(manifiesto.cantidadBytes)}</dd>
+              <dt className="font-medium text-slate-600">SHA-256</dt>
+              <dd className="font-mono text-xs break-all" data-testid={`tecnico-${sufijo}-sha256`}>
+                {manifiesto.sha256}
+              </dd>
+              <dt className="font-medium text-slate-600">Formato</dt>
+              <dd data-testid={`tecnico-${sufijo}-formato`}>
+                {`${String(manifiesto.formato.longitudRegistro)} posiciones · ASCII sin BOM · ${manifiesto.formato.separador}${manifiesto.formato.separadorFinal ? ' con separador final' : ''} · ${manifiesto.formato.issueSeparador} pendiente de homologación`}
+              </dd>
+              <dt className="font-medium text-slate-600">Interpretaciones pendientes</dt>
+              <dd data-testid={`tecnico-${sufijo}-pendientes`}>
+                {manifiesto.homologacion.interpretacionesPendientes.length === 0
+                  ? 'Ninguna informada'
+                  : manifiesto.homologacion.interpretacionesPendientes.join(' · ')}
+              </dd>
+            </dl>
+          </details>
 
           <label className="mt-4 flex items-start gap-2 text-sm text-slate-800">
             <input
@@ -544,15 +649,18 @@ export function PanelGeneracionTecnica(props: PropsPanelGeneracionTecnica) {
           </p>
         )}
         {diagnostico !== null && (
-          <p className="mt-2 text-sm text-slate-800" data-testid={`diagnostico-tecnico-${sufijo}`}>
-            {diagnostico.texto}
+          <div
+            className="mt-2 text-sm text-slate-800"
+            data-testid={`diagnostico-tecnico-${sufijo}`}
+          >
+            <p>{diagnostico.texto}</p>
             {diagnostico.detalle !== null && (
-              <>
-                {' '}
-                <span className="font-mono text-xs text-slate-600">({diagnostico.detalle})</span>
-              </>
+              <details className="mt-1 text-xs text-slate-600">
+                <summary className="cursor-pointer">Detalles técnicos del rechazo</summary>
+                <span className="font-mono">({diagnostico.detalle})</span>
+              </details>
             )}
-          </p>
+          </div>
         )}
       </div>
     </section>

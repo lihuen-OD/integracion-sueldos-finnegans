@@ -80,10 +80,13 @@ describe('App · parámetros de envío Patagonia (F14-D.1)', () => {
     const usuario = userEvent.setup();
     render(<App />);
 
+    // Los parámetros de envío viven en la tarjeta del banco, en el paso Descargar.
+    await usuario.click(screen.getByTestId('nav-descargar'));
     await usuario.type(screen.getByLabelText('Fecha de acreditación'), '20261230');
     await usuario.type(screen.getByLabelText('Número de envío'), '01');
     await usuario.type(screen.getByLabelText('Concepto del R1'), 'HAB0500');
     await concilacionVisible(usuario);
+    await usuario.click(screen.getByTestId('nav-descargar'));
 
     // La conciliación y los resultados siguen disponibles con los parámetros completos.
     expect(screen.getByTestId('panel-resumen')).toBeInTheDocument();
@@ -107,6 +110,7 @@ describe('App · parámetros de envío Patagonia (F14-D.1)', () => {
     const usuario = userEvent.setup();
     render(<App />);
     await concilacionVisible(usuario);
+    await usuario.click(screen.getByTestId('nav-descargar'));
 
     // Estado inicial: fecha propuesta evaluada sin confirmación aparte; el resto faltante.
     const estado = (codigo: string) => screen.getByTestId(`vista-parametro-${codigo}-estado`);

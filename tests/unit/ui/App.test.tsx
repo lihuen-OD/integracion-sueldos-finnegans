@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 // Pruebas de UI del asistente CP-F3-B. La UI no implementa reglas: aquí solo se prueban
 // accesibilidad básica, avisos y estados de arranque.
-import { cleanup, render, screen, waitFor } from '@testing-library/react';
+import { cleanup, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, describe, expect, it } from 'vitest';
 import { App } from '../../../src/ui/App';
@@ -113,33 +113,64 @@ describe('App · corrida recién iniciada', () => {
     expect(screen.queryByTestId('boton-demo') === null).toBe(!enDev);
   });
 
-  it('presenta los cinco pasos en orden y separa la descarga sintética de la corrida', () => {
+  it('presenta tres pasos y muestra uno por vez; la descarga sintética queda en «Pruebas de formato»', async () => {
+    const usuario = userEvent.setup();
     render(<App />);
+    const navegacion = screen.getByRole('navigation', { name: 'Pasos del asistente' });
     expect(
-      screen.getAllByRole('heading', { level: 2 }).map((titulo) => titulo.textContent),
+      within(navegacion)
+        .getAllByRole('button')
+        .map((boton) => boton.textContent),
     ).toEqual([
-      '1 · Cargar archivos',
-      '2 · Configurar tipos de haberes',
-      '3 · Validar liquidación',
-      '4 · Revisar empleados',
-      '5 · Resultados y descargas',
-      'Descargas sintéticas de prueba',
+      expect.stringContaining('Cargar'),
+      expect.stringContaining('Revisar y corregir'),
+      expect.stringContaining('Descargar'),
     ]);
-    expect(screen.getByTestId('paso-conciliar')).toHaveTextContent(
-      'La conciliación es siempre explícita',
+    // Un solo paso visible a la vez; el resto queda oculto (montado, sin perder borradores).
+    expect(screen.getByTestId('pantalla-cargar')).toBeVisible();
+    expect(screen.getByTestId('pantalla-revisar')).not.toBeVisible();
+    expect(screen.getByTestId('pantalla-descargar')).not.toBeVisible();
+    expect(screen.getByTestId('nav-cargar')).toHaveAttribute('aria-current', 'step');
+    expect(screen.getByTestId('nav-cargar-estado')).toHaveTextContent(
+      'Falta: liquidación de Finnegans, maestro de empleados, configuración de la empresa',
     );
+
+    // La barra de conciliación es explícita y visible en todos los pasos.
+    expect(screen.getByTestId('paso-conciliar')).toHaveTextContent(
+      'Cargá Finnegans y el maestro para habilitar la conciliación.',
+    );
+
+    await usuario.click(screen.getByTestId('nav-descargar'));
+    expect(screen.getByTestId('pantalla-descargar')).toBeVisible();
+    expect(screen.getByTestId('pantalla-cargar')).not.toBeVisible();
     expect(screen.getByTestId('paso-resultados')).toHaveTextContent(
       'Todavía no hay un resultado vigente',
     );
-    expect(screen.getByTestId('panel-descarga-sintetica')).toHaveTextContent(
+    expect(screen.getByTestId('estado-descarga-BNA_GT_HABERES')).toHaveTextContent(
+      'Falta validar los datos',
+    );
+    expect(screen.getByTestId('estado-descarga-PATAGONIA_B2')).toHaveTextContent(
+      'Falta validar los datos',
+    );
+    // Las descargas sintéticas no son parte del recorrido principal: están plegadas.
+    const pruebas = screen.getByTestId('pruebas-formato');
+    expect(pruebas).not.toHaveAttribute('open');
+    expect(within(pruebas).getByTestId('panel-descarga-sintetica')).toHaveTextContent(
       'No contienen los empleados ni los importes cargados por Recursos Humanos',
     );
-    // La descarga sintética queda fuera de la numeración de los pasos y no se presenta
-    // como un archivo de pago.
-    expect(screen.getByTestId('panel-descarga-sintetica')).toHaveTextContent(
+    expect(within(pruebas).getByTestId('panel-descarga-sintetica')).toHaveTextContent(
       'SINTÉTICO · NO PRODUCTIVO',
     );
     expect(screen.queryByTestId('panel-clasificacion-liquidaciones')).not.toBeInTheDocument();
+  });
+
+  it('muestra un único aviso de homologación en toda la aplicación', () => {
+    render(<App />);
+    // Las notas accesibles visibles: solo la banda superior (sin repeticiones por paso).
+    expect(screen.getAllByRole('note')).toHaveLength(1);
+    expect(screen.getByRole('note')).toHaveTextContent(
+      'No apto para pagos. Los TXT quedan pendientes de homologación bancaria.',
+    );
   });
 
   it('muestra los resultados con las salidas productivas bloqueadas y las pruebas sintéticas aparte', async () => {
@@ -213,6 +244,8 @@ describe('App · corrida recién iniciada', () => {
     if (cuit === null) throw new Error('CUIT sintético esperado');
     const cbu = syntheticCbu('011', '0001', syntheticCuenta(createRandom(808)));
 
+    // La configuración de la empresa se completa en el paso Cargar.
+    await usuario.click(screen.getByTestId('nav-cargar'));
     await usuario.type(screen.getByLabelText(/CUIT de la empresa/), cuit);
     await usuario.type(screen.getByLabelText(/Nombre o razón social/), 'Empresa sintética');
     await usuario.type(screen.getByLabelText('CBU de la empresa en Banco Nación'), cbu);

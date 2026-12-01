@@ -9,8 +9,10 @@ import { PanelGeneracionTecnica } from './PanelGeneracionTecnica';
 export interface PropsPanelGeneracionTecnicaBna {
   readonly estado: EstadoCorrida;
   readonly parametros: ParametrosTecnicosBna;
+  /** F16-B (R2 #5 P2-2): hay un TXT preparado vigente y pendiente de descarga. */
+  readonly notificarPreparacion?: (preparada: boolean) => void;
 }
 
-export function PanelGeneracionTecnicaBna({ estado, parametros }: PropsPanelGeneracionTecnicaBna) {
-  return <PanelGeneracionTecnica banco="BNA_GT_HABERES" estado={estado} parametros={parametros} />;
+export function PanelGeneracionTecnicaBna(props: PropsPanelGeneracionTecnicaBna) {
+  return <PanelGeneracionTecnica banco="BNA_GT_HABERES" {...props} />;
 }

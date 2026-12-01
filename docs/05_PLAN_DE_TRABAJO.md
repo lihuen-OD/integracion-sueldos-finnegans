@@ -602,13 +602,13 @@ protección ante recargas, **sin modificar el motor bancario** de F15.
 
 | Etapa | Alcance | Riesgo | Criterio de salida |
 |---|---|---|---|
-| A | Catálogo centralizado de mensajes de incidencia y destinos de corrección. **Implementado, sin commit** | R1 | Pruebas de todos los códigos y destinos; `npm run verify` |
-| B | Navegación de tres pasos, tarjeta por banco, avisos deduplicados, detalles plegables, confirmación antes de descartar trabajo, aviso de salida | R1/R2 | E2E adaptados sin pérdida de aserciones; `npm run verify`; `/codex:review` |
+| A | Catálogo centralizado de mensajes de incidencia y destinos de corrección. **Cerrado localmente (`f5facbc`)** | R1 | Pruebas de todos los códigos y destinos; `npm run verify` |
+| B | Navegación de tres pasos, tarjeta por banco, avisos deduplicados, detalles plegables, confirmación antes de descartar trabajo, aviso de salida. **Cerrado localmente (commit de cierre de F16-B); R2 #1–#5 con hallazgos corregidos y auditoría propia; las correcciones de R2 #4, la auditoría y R2 #5 tienen pruebas satisfactorias pero no revisión independiente** | R1/R2 | E2E adaptados sin pérdida de aserciones; `npm run verify`; `/codex:review` |
 | C | Corrección directa desde la incidencia, conciliación automática con ticket, ficha por `SourceRef`, confirmación solo con el resultado nuevo | R2 | Pruebas de carrera, reubicación e invalidación de TXT; `npm run verify`; `/codex:review` |
 | D | Archivo de sesión sin datos personales: **solo diseño**; implementación sujeta a decisión específica | R3 si se implementa | Decisión documentada; `/codex:adversarial-review` |
 | E | Pruebas de operador Excel → corrección → TXT y manifiestos de ambos bancos | R1 | `npm run verify` |
 
-Cupo Codex de F16: ≤ 3 R2 y ≤ 1 R3 (D-107). Usadas: 0 R2, 0 R3.
+Cupo Codex de F16: ≤ 3 R2 y ≤ 1 R3 (D-107); **ampliado a ≤ 5 y luego a ≤ 7 R2** el 01-12-2026 por autorización expresa del responsable (R3 sigue ≤ 1; solo F16, no retroactivo). Usadas: 5 R2 (R2 #1: cinco P2; R2 #2: dos P2 y un P3; R2 #3: dos P2 y dos P3; R2 #4: dos P2 y un P3; R2 #5: dos P2 y un P3; todos corregidos), 0 R3. Disponibles: 2 R2, 1 R3 (informe F16 §4.12).
 Detalle y estado vigente: `docs/informes/F16_UX_OPERATIVA.md`.
 
 ## Ritmo de trabajo

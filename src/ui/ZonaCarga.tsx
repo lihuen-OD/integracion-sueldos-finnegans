@@ -1,30 +1,100 @@
-import { useRef, useState, type ChangeEvent, type ReactNode } from 'react';
+import {
+  useEffect,
+  useLayoutEffect,
+  useRef,
+  useState,
+  type ChangeEvent,
+  type ReactNode,
+} from 'react';
 import { XLSX_MIME_TYPE, downloadBytes } from '../export/download';
 import type { LecturaFinnegans } from '../domain/liquidacion';
 import type { LecturaMaestro } from '../domain/maestro';
 import { mensajeErrorArchivo, leerFinnegansDeArchivo, leerMaestroDeArchivo } from './orquestacion';
 import type { FilaPrellenada, ResumenPrellenado } from '../import/master/plantillaMaestro';
 import { Boton, EncabezadoSeccion, Insignia, Mensaje } from './componentes';
+import { identificadorArchivo } from './etiquetas';
 
-type Aviso = { readonly archivo: 'finnegans' | 'maestro'; readonly mensaje: string } | null;
+type Origen = 'finnegans' | 'maestro';
+
+/** Error de lectura por origen: el de un archivo no tapa ni borra el del otro. */
+type Avisos = Readonly<Record<Origen, string | null>>;
+const SIN_AVISOS: Avisos = { finnegans: null, maestro: null };
+
+/**
+ * F16-B: lo que se perdería al reemplazar un archivo, evaluado contra la corrida VIGENTE.
+ * `firma` cambia con cualquier cambio de la corrida o de los borradores (R2 #1 P2-1): una
+ * advertencia aceptada solo vale para la firma con que se mostró.
+ */
+export interface EvaluacionReemplazo {
+  readonly perdidas: readonly string[];
+  readonly firma: string;
+}
+
+interface DatosPendiente {
+  /** Solicitud de lectura que lo produjo (R2 #2 P2-2). */
+  readonly solicitud: number;
+  readonly perdidas: readonly string[];
+  readonly firma: string;
+  /** La lista se recalculó porque la corrida cambió mientras esperaba confirmación. */
+  readonly actualizada: boolean;
+}
+
+/** F16-B: archivo ya leído que espera confirmación antes de reemplazar al vigente. */
+type ReemplazoPendiente =
+  | (DatosPendiente & {
+      readonly archivo: 'finnegans';
+      readonly lectura: LecturaFinnegans;
+      readonly huella: string;
+    })
+  | (DatosPendiente & {
+      readonly archivo: 'maestro';
+      readonly lectura: LecturaMaestro;
+      readonly huella: string;
+    });
 
 interface Props {
   /** Registra Finnegans ya leído en la corrida (orquesta App). */
   readonly cargarFinnegans: (lectura: LecturaFinnegans, huellaArchivo: string) => void;
   /** Registra el maestro ya leído en la corrida (orquesta App). */
   readonly cargarMaestro: (lectura: LecturaMaestro, huellaArchivo: string) => void;
+  /**
+   * R2 #5 P2-1: liquidación EFECTIVAMENTE aplicada en la corrida (o null). El maestro
+   * prellenado se deriva siempre de ella: elegir otro Excel no lo toca hasta que se aplique.
+   */
+  readonly finnegansAplicada: LecturaFinnegans | null;
   /** Estado actual de las cargas, para saber qué quedó cargado. */
   readonly cargado: {
-    readonly finnegans: { readonly filas: number } | null;
-    readonly maestro: { readonly registros: number } | null;
+    readonly finnegans: { readonly filas: number; readonly huella?: string } | null;
+    readonly maestro: { readonly registros: number; readonly huella?: string } | null;
   };
   /** Botón solo-desarrollo para cargar una corrida demo con datos sintéticos. */
   readonly demo?: ReactNode;
   /** Contenido extra de la tarjeta del maestro: versión de revisión y descarga (T3-11/12). */
   readonly extrasMaestro?: ReactNode;
+  /**
+   * F16-B: lo que se perdería al reemplazar el archivo vigente (lista vacía: nada). Si no está
+   * vacía, el archivo leído espera confirmación y la corrida no cambia hasta confirmar; al
+   * confirmar se vuelve a evaluar y, si la corrida cambió, se pide confirmar de nuevo.
+   */
+  readonly evaluarReemplazo?: (archivo: 'finnegans' | 'maestro') => EvaluacionReemplazo;
 }
 
 const XLSX = '.xlsx,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet';
+
+/**
+ * R2 #3 P2-1: reemplazos pendientes INDEPENDIENTES por origen. Una selección de un archivo no
+ * toca el candidato del otro; cada confirmación indica su origen y se revalida por separado.
+ */
+type Pendientes = Readonly<{
+  finnegans: Extract<ReemplazoPendiente, { archivo: 'finnegans' }> | null;
+  maestro: Extract<ReemplazoPendiente, { archivo: 'maestro' }> | null;
+}>;
+const SIN_PENDIENTES: Pendientes = { finnegans: null, maestro: null };
+
+const ETIQUETA_ORIGEN: Readonly<Record<Origen, string>> = {
+  finnegans: 'la liquidación de Finnegans',
+  maestro: 'el maestro de empleados',
+};
 
 /** Fecha local AAAA-MM-DD (la del equipo del operador, no UTC). */
 export function fechaLocal(): string {
@@ -34,12 +104,86 @@ export function fechaLocal(): string {
 }
 
 /** Zona de carga de los dos archivos de entrada. Muestra solo conteos, nunca valores. */
-export function ZonaCarga({ cargarFinnegans, cargarMaestro, cargado, demo, extrasMaestro }: Props) {
-  const [aviso, setAviso] = useState<Aviso>(null);
-  const [plantilla, setPlantilla] = useState<{
+export function ZonaCarga({
+  cargarFinnegans,
+  cargarMaestro,
+  finnegansAplicada,
+  cargado,
+  demo,
+  extrasMaestro,
+  evaluarReemplazo,
+}: Props) {
+  const [avisos, setAvisos] = useState<Avisos>(SIN_AVISOS);
+  const setAviso = (origen: Origen, mensaje: string | null) => {
+    setAvisos((actuales) => ({ ...actuales, [origen]: mensaje }));
+  };
+  const [pendientes, setPendientesEstado] = useState<Pendientes>(SIN_PENDIENTES);
+  // La fuente de verdad de los reemplazos pendientes es esta referencia (se actualiza en el
+  // mismo turno): un segundo clic o una continuación vieja no pueden aplicar uno ya resuelto.
+  const pendientesVigentes = useRef<Pendientes>(SIN_PENDIENTES);
+  const setPendiente = (origen: Origen, valor: ReemplazoPendiente | null) => {
+    if (valor !== null && valor.archivo !== origen) return;
+    pendientesVigentes.current = { ...pendientesVigentes.current, [origen]: valor };
+    setPendientesEstado(pendientesVigentes.current);
+  };
+  // Evaluación de la corrida VIGENTE (último render confirmado), no la de cuando empezó la
+  // lectura asíncrona del archivo.
+  const evaluar = useRef(evaluarReemplazo);
+  // Tras desmontar (p. ej. reinicio de la corrida) ninguna lectura en curso aplica nada.
+  const montado = useRef(true);
+  useLayoutEffect(() => {
+    evaluar.current = evaluarReemplazo;
+  }, [evaluarReemplazo]);
+  useLayoutEffect(() => {
+    montado.current = true;
+    return () => {
+      montado.current = false;
+      pendientesVigentes.current = SIN_PENDIENTES;
+    };
+  }, []);
+
+  /** Se consulta en cada punto (también después de un `await`), nunca se asume. */
+  const sigueMontado = () => montado.current;
+
+  // R2 #2 P2-2: identificador monotónico de solicitud por origen. Cada selección nueva invalida
+  // las anteriores del mismo archivo: solo la más reciente puede publicar un candidato
+  // pendiente, un error o aplicar la carga, aunque las lecturas terminen en otro orden.
+  const solicitudes = useRef({ finnegans: 0, maestro: 0 });
+  const solicitudVigente = (archivo: 'finnegans' | 'maestro', propia: number) =>
+    sigueMontado() && solicitudes.current[archivo] === propia;
+
+  function evaluarAhora(archivo: 'finnegans' | 'maestro'): EvaluacionReemplazo {
+    return evaluar.current?.(archivo) ?? { perdidas: [], firma: '' };
+  }
+  // R2 #5 P2-1: el prellenado queda asociado a la lectura de la que se preparó y solo se
+  // muestra si esa lectura sigue aplicada. Lo prepara un efecto sobre la liquidación
+  // aplicada (no la selección de archivo): una selección posterior, un reemplazo pendiente,
+  // cancelado o fallido no lo descartan; confirmar un reemplazo lo actualiza; al reiniciar la
+  // zona se remonta y la preparación anterior se descarta (limpieza del efecto).
+  const [prellenado, setPrellenado] = useState<{
+    readonly lectura: LecturaFinnegans;
     readonly filas: readonly FilaPrellenada[];
     readonly resumen: ResumenPrellenado;
   } | null>(null);
+  useEffect(() => {
+    if (finnegansAplicada === null) return undefined;
+    const preparacion = { descartada: false };
+    void (async () => {
+      try {
+        const { prellenarDesdeFinnegans } = await import('../import/master/plantillaMaestro');
+        if (preparacion.descartada) return;
+        const preparado = prellenarDesdeFinnegans(finnegansAplicada);
+        setPrellenado({ lectura: finnegansAplicada, ...preparado });
+      } catch {
+        // Sin prellenado: la descarga de la plantilla prellenada queda deshabilitada.
+      }
+    })();
+    return () => {
+      preparacion.descartada = true;
+    };
+  }, [finnegansAplicada]);
+  const plantilla =
+    prellenado !== null && prellenado.lectura === finnegansAplicada ? prellenado : null;
   const inputFinnegans = useRef<HTMLInputElement>(null);
   const inputMaestro = useRef<HTMLInputElement>(null);
 
@@ -48,36 +192,97 @@ export function ZonaCarga({ cargarFinnegans, cargarMaestro, cargado, demo, extra
     if (file === undefined) {
       return;
     }
-    setAviso(null);
+    solicitudes.current[archivo] += 1;
+    const propia = solicitudes.current[archivo];
+    const vigente = () => solicitudVigente(archivo, propia);
+    // La selección nueva reemplaza al candidato y al error anteriores SOLO de su origen.
+    setPendiente(archivo, null);
+    setAviso(archivo, null);
+    const datos = { solicitud: propia, actualizada: false };
     try {
       const bytes = new Uint8Array(await file.arrayBuffer());
+      if (!vigente()) return;
       if (archivo === 'finnegans') {
         const leido = await leerFinnegansDeArchivo(bytes);
+        if (!vigente()) return;
         if (!leido.ok) {
-          setAviso({ archivo, mensaje: mensajeErrorArchivo(leido.error) });
+          setAviso(archivo, mensajeErrorArchivo(leido.error));
           return;
         }
-        setPlantilla(null);
-        cargarFinnegans(leido.value.lectura, leido.value.huellaArchivo);
-        const { prellenarDesdeFinnegans } = await import('../import/master/plantillaMaestro');
-        setPlantilla(prellenarDesdeFinnegans(leido.value.lectura));
+        const evaluacion = evaluarAhora('finnegans');
+        if (evaluacion.perdidas.length > 0) {
+          setPendiente(archivo, {
+            archivo,
+            lectura: leido.value.lectura,
+            huella: leido.value.huellaArchivo,
+            ...evaluacion,
+            ...datos,
+          });
+          return;
+        }
+        aplicarFinnegans(leido.value.lectura, leido.value.huellaArchivo, propia);
       } else {
         const leido = await leerMaestroDeArchivo(bytes);
+        if (!vigente()) return;
         if (!leido.ok) {
-          setAviso({ archivo, mensaje: mensajeErrorArchivo(leido.error) });
+          setAviso(archivo, mensajeErrorArchivo(leido.error));
+          return;
+        }
+        const evaluacion = evaluarAhora('maestro');
+        if (evaluacion.perdidas.length > 0) {
+          setPendiente(archivo, {
+            archivo,
+            lectura: leido.value.lectura,
+            huella: leido.value.huellaArchivo,
+            ...evaluacion,
+            ...datos,
+          });
           return;
         }
         cargarMaestro(leido.value.lectura, leido.value.huellaArchivo);
       }
     } catch {
-      setAviso({ archivo, mensaje: 'Error inesperado al leer el archivo.' });
+      if (vigente()) setAviso(archivo, 'Error inesperado al leer el archivo.');
     } finally {
-      if (inputFinnegans.current !== null && archivo === 'finnegans') {
-        inputFinnegans.current.value = '';
+      // Solo la solicitud vigente limpia el selector (una vieja no toca el de una nueva).
+      if (vigente()) {
+        if (inputFinnegans.current !== null && archivo === 'finnegans') {
+          inputFinnegans.current.value = '';
+        }
+        if (inputMaestro.current !== null && archivo === 'maestro') {
+          inputMaestro.current.value = '';
+        }
       }
-      if (inputMaestro.current !== null && archivo === 'maestro') {
-        inputMaestro.current.value = '';
-      }
+    }
+  }
+
+  function aplicarFinnegans(lectura: LecturaFinnegans, huella: string, propia: number): void {
+    if (!solicitudVigente('finnegans', propia)) return;
+    cargarFinnegans(lectura, huella);
+  }
+
+  function confirmarReemplazo(origen: Origen): void {
+    const elegido = pendientesVigentes.current[origen];
+    if (elegido === null) return;
+    // R2 #1 P2-1: la advertencia aceptada debe seguir describiendo la corrida vigente. Si
+    // cambió (otra corrección, decisión, selección o borrador), no se aplica: se muestra la
+    // lista recalculada y se exige una confirmación nueva.
+    // El candidato debe seguir siendo la selección más reciente de su origen.
+    if (!solicitudVigente(elegido.archivo, elegido.solicitud)) {
+      setPendiente(origen, null);
+      return;
+    }
+    const vigente = evaluarAhora(elegido.archivo);
+    if (vigente.firma !== elegido.firma) {
+      setPendiente(origen, { ...elegido, ...vigente, actualizada: true });
+      return;
+    }
+    // Se retira en el mismo turno: no puede aplicarse dos veces.
+    setPendiente(origen, null);
+    if (elegido.archivo === 'finnegans') {
+      aplicarFinnegans(elegido.lectura, elegido.huella, elegido.solicitud);
+    } else {
+      cargarMaestro(elegido.lectura, elegido.huella);
     }
   }
 
@@ -100,6 +305,74 @@ export function ZonaCarga({ cargarFinnegans, cargarMaestro, cargado, demo, extra
   const filas = cargado.finnegans;
   const registros = cargado.maestro;
 
+  /** Confirmación y error de un origen, dentro de la tarjeta de ese archivo. */
+  function avisosDe(origen: Origen, huellaVigente: string | undefined) {
+    const pendiente = pendientes[origen];
+    const error = avisos[origen];
+    return (
+      <div aria-live="polite">
+        {pendiente !== null && (
+          <Mensaje
+            tono="atencion"
+            rol="alert"
+            className="mt-3"
+            testid="confirmacion-reemplazo"
+            titulo={
+              origen === 'finnegans'
+                ? '¿Reemplazar la liquidación de Finnegans?'
+                : '¿Reemplazar el maestro de empleados?'
+            }
+          >
+            <div data-origen={origen} data-testid={`confirmacion-reemplazo-${origen}`}>
+              {pendiente.actualizada && (
+                <p className="mb-1 font-semibold" data-testid="reemplazo-actualizado">
+                  La corrida cambió mientras esperaba tu confirmación. Revisá la lista actualizada y
+                  confirmá de nuevo.
+                </p>
+              )}
+              {/* R2 #3 P3: se identifica al candidato por su huella, nunca por el nombre del
+                  archivo (puede contener CUIL, CBU u otros datos). */}
+              <p data-testid="reemplazo-archivo">
+                {`Archivo nuevo para ${ETIQUETA_ORIGEN[origen]}: identificador ${identificadorArchivo(pendiente.huella)}${huellaVigente === undefined ? '' : ` (reemplaza a ${identificadorArchivo(huellaVigente)})`}. Ya se leyó, pero todavía no se aplicó. Si lo reemplazás:`}
+              </p>
+              <ul className="mt-1 list-disc pl-5" data-testid="perdidas-reemplazo">
+                {pendiente.perdidas.length === 0 ? (
+                  <li>No se pierde trabajo hecho en la aplicación.</li>
+                ) : (
+                  pendiente.perdidas.map((perdida) => <li key={perdida}>{perdida}</li>)
+                )}
+              </ul>
+              <div className="mt-3 flex flex-wrap gap-2">
+                <Boton
+                  variante="peligro"
+                  data-testid="confirmar-reemplazo"
+                  onClick={() => {
+                    confirmarReemplazo(origen);
+                  }}
+                >
+                  Reemplazar y descartar
+                </Boton>
+                <Boton
+                  data-testid="cancelar-reemplazo"
+                  onClick={() => {
+                    setPendiente(origen, null);
+                  }}
+                >
+                  Cancelar y conservar el actual
+                </Boton>
+              </div>
+            </div>
+          </Mensaje>
+        )}
+        {error !== null && (
+          <Mensaje tono="peligro" rol="alert" className="mt-3" testid={`error-${origen}`}>
+            {error}
+          </Mensaje>
+        )}
+      </div>
+    );
+  }
+
   return (
     <section
       id="paso-carga"
@@ -109,29 +382,11 @@ export function ZonaCarga({ cargarFinnegans, cargarMaestro, cargado, demo, extra
     >
       <EncabezadoSeccion
         id="carga-titulo"
+        enfocable
         numero="1"
         titulo="Cargar archivos"
-        descripcion="Importá la liquidación de Finnegans y el maestro de empleados. Todo se procesa en esta computadora: los archivos no se suben a ningún servidor."
-        acciones={<Insignia tono="marca">Paso 1 de 5</Insignia>}
+        descripcion="La liquidación de Finnegans, el maestro de empleados y la configuración de la empresa. Todo se procesa en esta computadora."
       />
-
-      <div className="mt-4 grid gap-3 rounded-xl border border-slate-200 bg-white p-4 text-sm sm:grid-cols-3">
-        <div>
-          <p className="font-semibold text-marca-950">1. Liquidación de Finnegans</p>
-          <p className="mt-0.5 text-slate-600">Filas a pagar, banco declarado e importes.</p>
-        </div>
-        <div>
-          <p className="font-semibold text-marca-950">2. Maestro de empleados</p>
-          <p className="mt-0.5 text-slate-600">CUIL, CBU y datos de cuenta de cada persona.</p>
-        </div>
-        <div>
-          <p className="font-semibold text-marca-950">3. Configuración de la empresa</p>
-          <p className="mt-0.5 text-slate-600">
-            CUIT y datos bancarios de la empresa. Se completa una vez y se reutiliza al importar el
-            archivo de configuración.
-          </p>
-        </div>
-      </div>
 
       <div className="mt-4 grid gap-4 lg:grid-cols-2">
         <div
@@ -170,6 +425,12 @@ export function ZonaCarga({ cargarFinnegans, cargarMaestro, cargado, demo, extra
               {filas === null ? 'Sin cargar.' : `Cargada: ${String(filas.filas)} filas leídas.`}
             </p>
           </div>
+          {filas?.huella !== undefined && (
+            <p className="mt-1 text-xs text-slate-600" data-testid="id-archivo-finnegans">
+              {`Identificador del archivo: ${identificadorArchivo(filas.huella)}`}
+            </p>
+          )}
+          {avisosDe('finnegans', filas?.huella)}
         </div>
 
         <div
@@ -210,6 +471,12 @@ export function ZonaCarga({ cargarFinnegans, cargarMaestro, cargado, demo, extra
                 : `Cargado: ${String(registros.registros)} registros.`}
             </p>
           </div>
+          {registros?.huella !== undefined && (
+            <p className="mt-1 text-xs text-slate-600" data-testid="id-archivo-maestro">
+              {`Identificador del archivo: ${identificadorArchivo(registros.huella)}`}
+            </p>
+          )}
+          {avisosDe('maestro', registros?.huella)}
           {extrasMaestro}
           <div className="mt-3 flex flex-wrap gap-2">
             <Boton onClick={() => void descargarPlantilla(false)}>
@@ -235,14 +502,6 @@ export function ZonaCarga({ cargarFinnegans, cargarMaestro, cargado, demo, extra
           <div className="mt-1">{demo}</div>
         </div>
       )}
-
-      <div aria-live="polite">
-        {aviso !== null && (
-          <Mensaje tono="peligro" rol="alert" className="mt-3" testid={`error-${aviso.archivo}`}>
-            {aviso.mensaje}
-          </Mensaje>
-        )}
-      </div>
     </section>
   );
 }

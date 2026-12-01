@@ -1,6 +1,7 @@
 import { createHash } from 'node:crypto';
 import { readFile } from 'node:fs/promises';
 import { expect, test, type Download, type Page } from '@playwright/test';
+import { abrirDesplegable, irAPaso } from './navegacion';
 import {
   filaFinnegans,
   finnegansXlsx,
@@ -22,6 +23,9 @@ function sha256(bytes: Uint8Array): string {
 }
 
 async function prepararYDescargar(page: Page, banco: 'bna' | 'patagonia') {
+  // F16-B: las descargas sintéticas están en Descargar › «Pruebas de formato» (plegado).
+  await irAPaso(page, 'descargar');
+  await abrirDesplegable(page, 'pruebas-formato');
   await page.getByTestId(`preparar-sintetico-${banco}`).click();
   await expect(page.getByTestId('vista-previa-sintetica')).toBeVisible();
   const hashPrevio = await page.getByTestId('sintetico-sha256').textContent();

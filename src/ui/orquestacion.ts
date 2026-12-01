@@ -103,9 +103,10 @@ export function mensajeErrorArchivo(error: ReadError): string {
     case 'PARSE_FAILED':
       return 'No se pudo interpretar el contenido del XLSX.';
     case 'TOO_MANY_ROWS':
-      return `La hoja "${error.sheet}" supera el máximo de ${String(error.limit)} filas.`;
+      // R2 #4 P2-1: sin el nombre de la hoja (puede contener identificadores).
+      return `Una hoja del archivo supera el máximo de ${String(error.limit)} filas.`;
     case 'TOO_MANY_COLUMNS':
-      return `La hoja "${error.sheet}" supera el máximo de ${String(error.limit)} columnas.`;
+      return `Una hoja del archivo supera el máximo de ${String(error.limit)} columnas.`;
   }
 }
 

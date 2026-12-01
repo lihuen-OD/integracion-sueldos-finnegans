@@ -325,7 +325,7 @@ describe('F16-A · catálogo de incidencias de conciliación', () => {
       tipo: 'REEMPLAZAR_ARCHIVO',
       archivo: 'MAESTRO',
       instruccion:
-        'Corregí el dato en Maestro de empleados · hoja «Maestro» · fila 7 · columna C y volvé a cargar el maestro de empleados con «Reemplazar».',
+        'Corregí el dato en Maestro de empleados · fila 7 · columna C y volvé a cargar el maestro de empleados con «Reemplazar».',
     });
   });
 
@@ -362,29 +362,101 @@ describe('F16-A · catálogo de la vista previa Banco Patagonia', () => {
     }
   });
 
-  it('ejemplo pedido: NOMBRE_PATAGONIA_INVALIDO → texto claro y Corregir al nombre alternativo', () => {
+  // R2 #2 P2-1: el TXT técnico usa SOLO Apellido + Nombre de Finnegans; el nombre bancario
+  // alternativo del maestro solo existe en la vista previa. Ningún bloqueo de nombre se presenta
+  // como resoluble editando el alternativo.
+  const NOMBRE_ORIGEN_INVALIDO = [
+    'NOMBRE_PATAGONIA_INVALIDO',
+    'NOMBRE_PATAGONIA_NO_REPRESENTABLE',
+    'NOMBRE_VACIO',
+    'NOMBRE_CARACTER_NO_RESPALDADO',
+  ] as const;
+  // R2 #3 P3: nombre de origen válido pero de más de 20 posiciones.
+  const NOMBRE_ORIGEN_LARGO = [
+    'NOMBRE_PATAGONIA_SIN_REPRESENTACION',
+    'NOMBRE_PATAGONIA_ALTERNATIVO_PROVISIONAL',
+    'NOMBRE_PATAGONIA_ALTERNATIVO_PENDIENTE',
+    'NOMBRE_PATAGONIA_PROPUESTA_PROVISIONAL',
+    'NOMBRE_PATAGONIA_PROPUESTA_PENDIENTE',
+    'NOMBRE_LONGITUD_EXCEDIDA',
+  ] as const;
+
+  function comunesNombreOrigen(m: ReturnType<typeof mensajeProblemaPatagonia>) {
+    expect(m.campo).toEqual({
+      clave: 'APELLIDO_NOMBRE_FINNEGANS',
+      etiqueta: 'Apellido y Nombre (Finnegans)',
+    });
+    expect(m.gravedad).toBe('BLOQUEA');
+    expect(`${m.titulo} ${m.solucion}`).toMatch(/Finnegans/);
+    expect(m.solucion).not.toContain('ficha del empleado');
+    expect(m.correccion.tipo).not.toBe('EDITAR_CAMPO');
+    // Empleado solo por identidad exacta de la fila de origen.
+    expect(m.empleado).toMatchObject({ tipo: 'UNICO', refFila: refFinnegans(3) });
+  }
+
+  it.each(NOMBRE_ORIGEN_INVALIDO)(
+    '%s: dato de Finnegans vacío o inválido → indica el Excel y nunca edita el alternativo',
+    (codigo) => {
+      const m = mensajeProblemaPatagonia({ codigo, refs: [refFinnegans(3)] }, FILAS);
+      comunesNombreOrigen(m);
+      expect(m.correccion).toMatchObject({ tipo: 'REEMPLAZAR_ARCHIVO', archivo: 'FINNEGANS' });
+      if (m.correccion.tipo === 'REEMPLAZAR_ARCHIVO') {
+        expect(m.correccion.instruccion).toContain('Liquidación de Finnegans · fila 3');
+      }
+    },
+  );
+
+  it.each(NOMBRE_ORIGEN_LARGO)(
+    '%s: nombre válido pero largo → sin acción, pide representación aprobada y no alterar el dato',
+    (codigo) => {
+      const m = mensajeProblemaPatagonia({ codigo, refs: [refFinnegans(3)] }, FILAS);
+      comunesNombreOrigen(m);
+      expect(m.correccion).toEqual({ tipo: 'SIN_ACCION' });
+      expect(m.solucion).toContain('No modifiques el nombre real para que entre');
+      expect(m.solucion).toContain('representación del nombre aprobada por el banco');
+    },
+  );
+
+  it('ejemplo pedido: NOMBRE_PATAGONIA_INVALIDO explica que el TXT usa el dato de Finnegans', () => {
     const m = mensajeProblemaPatagonia(
       { codigo: 'NOMBRE_PATAGONIA_INVALIDO', refs: [refFinnegans(3)] },
       FILAS,
     );
     expect(m.titulo).toBe(
-      'El nombre bancario de este empleado no cumple el formato de Banco Patagonia.',
+      'El apellido y nombre de Finnegans de este empleado no cumple el formato de Banco Patagonia.',
+    );
+    expect(m.solucion).toContain('el nombre bancario alternativo del maestro no lo reemplaza');
+    expect(m.etiquetaAccion).toBe('Cómo corregirlo');
+  });
+
+  it('solo un alternativo inválido se corrige en la ficha, aclarando que no habilita el TXT', () => {
+    const m = mensajeProblemaPatagonia(
+      { codigo: 'NOMBRE_PATAGONIA_ALTERNATIVO_INVALIDO', refs: [refFinnegans(3)] },
+      FILAS,
     );
     expect(m.correccion).toEqual({
       tipo: 'EDITAR_CAMPO',
       refFila: refFinnegans(3),
       campo: 'PAT_NOMBRE_BANCARIO',
     });
-    expect(m.campo?.etiqueta).toBe('Nombre bancario alternativo');
+    expect(m.solucion).toContain('El TXT usa el apellido y nombre de Finnegans');
+    // Sin registro del maestro no hay ficha que editar.
+    expect(
+      mensajeProblemaPatagonia(
+        { codigo: 'NOMBRE_PATAGONIA_ALTERNATIVO_INVALIDO', refs: [refFinnegans(4)] },
+        FILAS,
+      ).correccion,
+    ).toMatchObject({ tipo: 'REEMPLAZAR_ARCHIVO', archivo: 'MAESTRO' });
   });
 
-  it('nombre sin registro del maestro → reemplazar el maestro, no editar', () => {
-    const m = mensajeProblemaPatagonia(
-      { codigo: 'NOMBRE_PATAGONIA_INVALIDO', refs: [refFinnegans(4)] },
-      FILAS,
-    );
-    expect(m.correccion).toMatchObject({ tipo: 'REEMPLAZAR_ARCHIVO', archivo: 'MAESTRO' });
-  });
+  it.each(['DECISION_REQUERIDA', 'DECISION_INVALIDA'] as const)(
+    '%s requiere intervención externa: sin acción en la app',
+    (codigo) => {
+      const m = mensajeProblemaPatagonia({ codigo, refs: [refFinnegans(3)] }, FILAS);
+      expect(m.correccion).toEqual({ tipo: 'SIN_ACCION' });
+      expect(m.solucion).toContain('responsable técnico');
+    },
+  );
 
   it('problema de varias filas (loteo, tipo de liquidación) → sin empleado único', () => {
     const loteo = mensajeProblemaPatagonia(

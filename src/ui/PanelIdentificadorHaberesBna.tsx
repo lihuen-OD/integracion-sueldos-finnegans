@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import {
   CATALOGO_IDENTIFICADORES_HABERES_BNA,
   type AplicacionSeleccionesIdentificadorHaberesBna,
@@ -20,6 +20,18 @@ interface Props {
   readonly aplicar: (selecciones: unknown) => ResultadoSeleccionIdentificadorHaberesBnaPanel;
   /** El borrador dejó de representar el último snapshot BNA validado. */
   readonly invalidar: () => void;
+  /**
+   * F16-B (R2 #1 P2-3): firma del borrador elegido y todavía no aplicado (null si no hay). La
+   * usa la app para advertir antes de reemplazar la liquidación, que lo descartaría.
+   */
+  readonly notificarBorrador?: (firma: string | null) => void;
+  /**
+   * F16-B (auditoría B): la corrida conserva una aplicación vigente de este banco. Puede
+   * dejar de estarlo sin que el panel lo sepa (p. ej. una decisión que cambia el banco de un
+   * empleado invalida las selecciones aplicadas): entonces el resultado anterior ya no se
+   * presenta como aplicado y las elecciones pasan a ser un borrador a reaplicar.
+   */
+  readonly aplicacionVigente?: boolean;
 }
 
 function textoError(error: ErrorSeleccionIdentificadorHaberesBnaCorrida): string {
@@ -66,6 +78,8 @@ export function PanelIdentificadorHaberesBna({
   descripciones,
   aplicar,
   invalidar,
+  notificarBorrador,
+  aplicacionVigente = true,
 }: Props) {
   const [codigos, setCodigos] = useState<ReadonlyMap<string, string>>(
     () => new Map(descripciones.map((item) => [item.descripcionOriginal, ''] as const)),
@@ -73,6 +87,22 @@ export function PanelIdentificadorHaberesBna({
   const [resultado, setResultado] = useState<ResultadoSeleccionIdentificadorHaberesBnaPanel | null>(
     null,
   );
+
+  // Aplicada = resultado aceptado y todavía vigente en la corrida.
+  const aplicada = resultado?.ok === true && aplicacionVigente;
+  // Borrador sin aplicar: hay alguna elección y no corresponde a una aplicación vigente
+  // (`cambiarCodigo` limpia el resultado; una aplicación rechazada no fija nada). Las
+  // aplicadas con éxito no son borrador.
+  const firmaBorrador =
+    !aplicada && [...codigos.values()].some((codigo) => codigo !== '')
+      ? JSON.stringify([...codigos.entries()])
+      : null;
+  useEffect(() => {
+    notificarBorrador?.(firmaBorrador);
+    return () => {
+      notificarBorrador?.(null);
+    };
+  }, [firmaBorrador, notificarBorrador]);
 
   function cambiarCodigo(descripcionOriginal: string, codigoIdentificadorHaberes: string) {
     invalidar();
@@ -252,7 +282,16 @@ export function PanelIdentificadorHaberesBna({
             ))}
           </ul>
         )}
-        {resultado?.ok === true && totalAfectadas !== null && totalPendientes !== null && (
+        {resultado?.ok === true && !aplicacionVigente && (
+          <p
+            data-testid="seleccion-desaplicada-bna"
+            className="rounded-lg border border-amber-300 bg-amber-50 p-3 text-sm text-amber-950"
+          >
+            Esta selección dejó de estar aplicada porque cambió el banco de un empleado. Revisá las
+            elecciones y volvé a aplicarla.
+          </p>
+        )}
+        {aplicada && totalAfectadas !== null && totalPendientes !== null && (
           <div
             data-testid="resultado-identificador-haberes-bna"
             className={

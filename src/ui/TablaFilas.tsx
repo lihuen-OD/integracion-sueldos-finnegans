@@ -20,6 +20,7 @@ import { Insignia, Metrica } from './componentes';
 import { textoIncidencia } from './proyeccion';
 import type { CampoEditableMaestroAmpliado } from '../run/edicionMaestro';
 import { EditorMaestro, type EstadoEdicion } from './EditorMaestro';
+import { mensajeIncidencia } from './mensajesIncidencia';
 import {
   ETIQUETA_FILTRO,
   FILTROS,
@@ -271,6 +272,11 @@ interface DetalleProps {
   readonly resolver: Resolver;
   readonly guardarEdicion: (campo: CampoEditableMaestroAmpliado, texto: string) => void;
   readonly estadoEdicion: EstadoEdicion | null;
+  /** F16-B: campo a abrir al llegar desde «Corregir»; `solicitud` remonta el editor. */
+  readonly enfoque?: {
+    readonly campo: CampoEditableMaestroAmpliado;
+    readonly solicitud: number;
+  } | null;
 }
 
 /** Mismas decisiones que PanelAccion, adentro del detalle del empleado (misma orquestación). */
@@ -349,6 +355,7 @@ export function DetalleFila({
   resolver,
   guardarEdicion,
   estadoEdicion,
+  enfoque = null,
 }: DetalleProps) {
   const datos = estadoDatosBancarios(fila);
   return (
@@ -374,6 +381,8 @@ export function DetalleFila({
       <AccionesDetalle fila={fila} resolver={resolver} />
       {fila.registro !== null && (
         <EditorMaestro
+          key={enfoque === null ? 'sin-enfoque' : `enfoque-${String(enfoque.solicitud)}`}
+          enfoque={enfoque?.campo ?? null}
           registro={fila.registro}
           apellido={fila.linea.apellido}
           nombre={fila.linea.nombre}
@@ -444,7 +453,8 @@ export function DetalleFila({
         <div>
           <dt className="text-xs font-semibold tracking-wide text-slate-500 uppercase">Origen</dt>
           <dd className="mt-0.5">
-            Hoja «{fila.linea.ref.hoja ?? '—'}», fila{' '}
+            {/* R2 #4 P2-1: sin nombre de hoja (puede contener identificadores). */}
+            Liquidación de Finnegans, fila{' '}
             {fila.linea.ref.fila === undefined ? '—' : String(fila.linea.ref.fila)}
           </dd>
         </div>
@@ -460,7 +470,11 @@ export function DetalleFila({
               <p className={ESTILO_NIVEL[incidencia.nivel]}>
                 <strong>{ETIQUETA_NIVEL[incidencia.nivel]}</strong> ·{' '}
                 {incidencia.resolucion !== undefined ? 'Resuelta por decisión del operador · ' : ''}
-                {textoIncidencia(incidencia)} ({etiquetaAlcance(incidencia.alcance)})
+                {mensajeIncidencia(incidencia, [fila]).titulo} (
+                {etiquetaAlcance(incidencia.alcance)})
+              </p>
+              <p className="mt-0.5 text-xs text-slate-600">
+                {mensajeIncidencia(incidencia, [fila]).solucion}
               </p>
             </li>
           ))}

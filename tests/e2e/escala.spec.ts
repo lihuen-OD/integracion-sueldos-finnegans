@@ -3,6 +3,7 @@
 // de 5.000 filas como medición exploratoria en LOCAL (sin SLA prod; se registra el tiempo
 // paraBitácora). La mecánica es la misma que la muestra de 156 (cp-f3-b) y la del editor.
 import { expect, test, type Page } from '@playwright/test';
+import { abrirDesplegable, irAPaso } from './navegacion';
 import { escenarioMasivo, maestroXlsx, finnegansXlsx } from '../fixtures/synthetic/escenarios.ts';
 
 const XLSX_MIME = 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet';
@@ -33,6 +34,8 @@ test.describe('T3-13 · escala 300 filas (funcional)', () => {
     await page.getByTestId('boton-conciliar').click();
     await expect(page.getByTestId('totales')).toContainText('300');
     // Bloqueos LIQUIDACION_SIN_MAPEO agrupados: todos los casos contados al expandir.
+    // F16-B: el detalle técnico de las incidencias está plegado en el paso Revisar.
+    await abrirDesplegable(page, 'desplegable-incidencias');
     const grupos = page.locator('[data-testid^="grupo-caso-LIQUIDACION_SIN_MAPEO-"]');
     const cantidadGrupos = Math.round(297 / 7) + 1; // 297/7 casos esparcidos
     await expect(grupos.first()).toBeVisible();
@@ -58,7 +61,8 @@ test.describe('T3-13 · escala 300 filas (funcional)', () => {
       'Dato del maestro guardado. Volvé a conciliar',
     );
 
-    // Exportación de la versión editada.
+    // Exportación de la versión editada (junto al maestro, en el paso Cargar).
+    await irAPaso(page, 'cargar');
     const descarga = page.waitForEvent('download');
     await page.getByTestId('boton-exportar-maestro').click();
     const archivo = await descarga;
@@ -89,6 +93,7 @@ test.describe('T3-13 · escala 5.000 filas (medición exploratoria en local)', (
     const terminaConciliar = Date.now();
     // Invariante: los grupos colapsados se muestran (no explotan la vista).
     await expect(page.getByTestId('panel-accion')).toBeVisible();
+    await abrirDesplegable(page, 'desplegable-incidencias');
     let casos = 0;
     for (const grupo of await page
       .locator('[data-testid^="grupo-caso-LIQUIDACION_SIN_MAPEO-"]')

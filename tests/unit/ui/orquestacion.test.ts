@@ -49,8 +49,9 @@ describe('mensajeErrorArchivo · traducción legible y sin datos', () => {
       [{ kind: 'TOO_MANY_ENTRIES' }, ['El archivo es demasiado grande al descomprimirse.']],
       [{ kind: 'UNCOMPRESSED_TOO_LARGE' }, ['El archivo es demasiado grande al descomprimirse.']],
       [{ kind: 'PARSE_FAILED' }, ['No se pudo interpretar el contenido del XLSX.']],
-      [{ kind: 'TOO_MANY_ROWS', sheet: 'hoja1', limit: 100 }, ['hoja1', '100']],
-      [{ kind: 'TOO_MANY_COLUMNS', sheet: 'hoja1', limit: 30 }, ['hoja1', '30']],
+      // R2 #4 P2-1: el nombre de la hoja no se muestra (puede contener identificadores).
+      [{ kind: 'TOO_MANY_ROWS', sheet: 'hoja1', limit: 100 }, ['Una hoja del archivo', '100']],
+      [{ kind: 'TOO_MANY_COLUMNS', sheet: 'hoja1', limit: 30 }, ['Una hoja del archivo', '30']],
     ] as const;
     for (const [error, fragmentos] of casos) {
       // @ts-expect-error: los objetos son dobles con la forma mínima necesaria.
@@ -58,6 +59,7 @@ describe('mensajeErrorArchivo · traducción legible y sin datos', () => {
       for (const fragmento of fragmentos) {
         expect(mensaje).toContain(fragmento);
       }
+      expect(mensaje).not.toContain('hoja1');
     }
   });
 });

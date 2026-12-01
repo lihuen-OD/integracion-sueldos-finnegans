@@ -2,7 +2,7 @@
 // El flujo principal ya no pide una clasificación interna (período / tipo normalizado):
 // la resolución de los TXT se apoya en las selecciones explícitas por banco. Este test fija
 // que la UI no exponga esos controles y que la configuración bancaria siga disponible.
-import { cleanup, render, screen, waitFor, within } from '@testing-library/react';
+import { cleanup, render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, describe, expect, it } from 'vitest';
 import { App } from '../../../src/ui/App';
@@ -56,7 +56,10 @@ describe('App · configuración bancaria sin clasificación interna', () => {
     expect(screen.queryByLabelText('Período explícito')).not.toBeInTheDocument();
     expect(screen.queryByLabelText('Clasificación interna explícita')).not.toBeInTheDocument();
 
-    expect(screen.getByTestId('paso-selecciones')).toHaveTextContent('Configurar tipos de haberes');
+    expect(screen.getByTestId('paso-selecciones')).toHaveTextContent('Tipos de haberes');
+    expect(screen.getByTestId('pantalla-cargar')).toContainElement(
+      screen.getByTestId('paso-selecciones'),
+    );
     expect(screen.getByTestId('panel-identificador-haberes-bna')).toHaveTextContent(
       'Sin preselección',
     );
@@ -85,14 +88,15 @@ describe('App · configuración bancaria sin clasificación interna', () => {
       expect(screen.getByTestId('panel-identificador-haberes-bna')).toBeInTheDocument();
     });
 
-    const pasoConfiguracion = () =>
-      within(screen.getByRole('navigation', { name: 'Pasos del asistente' })).getByRole('link', {
-        name: /Configurar tipos de haberes/,
-      });
+    // F16-B: los tipos de haberes son parte del paso Cargar; su estado se informa en la
+    // sección y el paso no se completa mientras falte alguno.
+    const pasoConfiguracion = () => screen.getByTestId('estado-tipos-haberes');
+    const pasoCargar = () => screen.getByTestId('nav-cargar');
 
     // Las dos variantes son descripciones distintas por el espacio final: se piden por separado.
     expect(screen.getAllByLabelText('Identificador de haberes')).toHaveLength(2);
-    expect(pasoConfiguracion()).toHaveTextContent('En curso');
+    expect(pasoConfiguracion()).toHaveTextContent('2 sin elegir');
+    expect(pasoCargar()).toHaveTextContent('En curso');
 
     const selectores = screen.getAllByLabelText('Identificador de haberes');
     const primero = selectores[0];
@@ -100,7 +104,7 @@ describe('App · configuración bancaria sin clasificación interna', () => {
     await usuario.selectOptions(primero, '0003');
 
     // Elegir una sola descripción deja una pendiente: la cobertura sigue incompleta.
-    expect(pasoConfiguracion()).toHaveTextContent('En curso');
+    expect(pasoConfiguracion()).toHaveTextContent('2 sin elegir');
     expect(screen.getByTestId('aviso-cobertura-bna')).toHaveTextContent(
       'Faltan 1 descripción por seleccionar',
     );
@@ -115,7 +119,9 @@ describe('App · configuración bancaria sin clasificación interna', () => {
     );
     expect(screen.getByTestId('borrador-parcial-bna')).toBeInTheDocument();
     expect(screen.getByTestId('pendientes-bna')).toHaveTextContent('«JULIO Liq Final»');
-    expect(pasoConfiguracion()).toHaveTextContent('En curso');
+    expect(pasoConfiguracion()).toHaveTextContent('1 sin elegir');
     expect(pasoConfiguracion()).not.toHaveTextContent('Completo');
+    expect(pasoCargar()).toHaveTextContent('En curso');
+    expect(pasoCargar()).not.toHaveTextContent('Completado');
   });
 });

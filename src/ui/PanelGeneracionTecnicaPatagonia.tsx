@@ -9,11 +9,10 @@ import { PanelGeneracionTecnica } from './PanelGeneracionTecnica';
 export interface PropsPanelGeneracionTecnicaPatagonia {
   readonly estado: EstadoCorrida;
   readonly parametros: ParametrosEnvioCapturadosPatagonia;
+  /** F16-B (R2 #5 P2-2): hay un TXT preparado vigente y pendiente de descarga. */
+  readonly notificarPreparacion?: (preparada: boolean) => void;
 }
 
-export function PanelGeneracionTecnicaPatagonia({
-  estado,
-  parametros,
-}: PropsPanelGeneracionTecnicaPatagonia) {
-  return <PanelGeneracionTecnica banco="PATAGONIA_B2" estado={estado} parametros={parametros} />;
+export function PanelGeneracionTecnicaPatagonia(props: PropsPanelGeneracionTecnicaPatagonia) {
+  return <PanelGeneracionTecnica banco="PATAGONIA_B2" {...props} />;
 }

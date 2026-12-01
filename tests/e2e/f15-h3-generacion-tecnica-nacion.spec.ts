@@ -7,6 +7,7 @@
 import { createHash } from 'node:crypto';
 import { readFile } from 'node:fs/promises';
 import { expect, test, type Download, type Page } from '@playwright/test';
+import { irAPaso } from './navegacion';
 import {
   archivosEscenarioTecnico,
   escenarioTecnico,
@@ -84,6 +85,8 @@ async function cargarCorrida(page: Page, opciones: OpcionesEscenarioTecnico): Pr
   await page.getByTestId('boton-conciliar').click();
   await expect(page.getByTestId('estado-global')).toHaveText('Conciliación cerrada');
 
+  // F16-B: parámetros y preparación de cada banco están en el paso Descargar.
+  await irAPaso(page, 'descargar');
   await page.getByLabel('Fecha de compensación (Nación)').fill('20261203');
   await page.getByLabel('Nº de envío del día (Nación)').fill('1');
   await page.getByLabel('Información criterio empresa (Nación)').fill(INFO_CRITERIO);
@@ -248,12 +251,21 @@ test.describe('F15-H3 · generación técnica Banco Nación desde Excel compatib
 
     // Otra liquidación: la conciliación deja de estar vigente y el panel de generación se
     // desmonta, pero el historial de la sesión conserva el manifiesto del TXT ya solicitado.
+    // F16-B: el reemplazo se hace en Cargar y, con selecciones aplicadas, pide confirmación.
+    await irAPaso(page, 'cargar');
     await page.getByLabel('Archivo de la liquidación', { exact: true }).setInputFiles({
       name: 'otra-liquidacion.xlsx',
       mimeType: XLSX_MIME,
       buffer: Buffer.from(archivosEscenarioTecnico(ESCENARIO_TECNICO_A).finnegans),
     });
+    await expect(page.getByTestId('perdidas-reemplazo')).toContainText(
+      'Las selecciones aplicadas de identificador de haberes de Banco Nación.',
+    );
+    // Mientras la confirmación está pendiente nada cambia: el panel sigue montado.
+    await expect(page.getByTestId('panel-generacion-tecnica-nacion')).toHaveCount(1);
+    await page.getByTestId('confirmar-reemplazo').click();
     await expect(page.getByTestId('panel-generacion-tecnica-nacion')).toHaveCount(0);
+    await irAPaso(page, 'descargar');
     await expect(page.getByTestId('entrega-tecnica-1-nombre')).toHaveText(txt.suggestedFilename());
     await page.getByTestId('descargar-manifiesto-1').click();
     await expect.poll(() => descargas.length).toBe(2);

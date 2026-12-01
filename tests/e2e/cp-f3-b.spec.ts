@@ -1,4 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
+import { abrirDesplegable, irAPaso } from './navegacion';
 import { readFileSync } from 'node:fs';
 import {
   filaFinnegans,
@@ -280,7 +281,17 @@ test.describe('CP-F3-B · recorrido completo del asistente (datos sintéticos)',
     const registroEditado = registroBna(exigir(base[0], 'persona base 0'), random, {
       LEGAJO: '8',
     });
+    // F16-B: el maestro se reemplaza en el paso Cargar y, con decisiones registradas, se pide
+    // confirmación antes de descartar nada.
+    await irAPaso(page, 'cargar');
     await uploadMaestro(page, maestroXlsx([registroEditado]), 'maestro_cambiado_sintético.xlsx');
+    await expect(page.getByTestId('perdidas-reemplazo')).toContainText(
+      '1 decisión(es) registradas pueden dejar de aplicarse',
+    );
+    await expect(page.getByTestId('decisiones-aplicadas')).toContainText(
+      'Revisión confirmada por el operador',
+    );
+    await page.getByTestId('confirmar-reemplazo').click();
     // El re-cargo del maestro deja la corrida sin conciliar: esperar ese estado (y no el
     // texto igual de la fase anterior) evita conciliar con el maestro viejo del estado.
     await expect(page.getByTestId('panel-resumen')).toHaveCount(0);
@@ -418,6 +429,8 @@ test.describe('CP-F3-B · recorrido completo del asistente (datos sintéticos)',
 
     // Bloqueos agrupados: los 154 casos idénticos no se imprimen uno por uno; al expandir
     // cada grupo se ven TODAS las incidencias (nada se pierde en la proyección).
+    // F16-B: el detalle técnico de todas las incidencias está plegado en el paso Revisar.
+    await abrirDesplegable(page, 'desplegable-incidencias');
     const grupos = page.locator('[data-testid^="grupo-caso-LIQUIDACION_SIN_MAPEO-"]');
     await expect(grupos).toHaveCount(7);
     let casosAgrupados = 0;

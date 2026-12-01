@@ -4,6 +4,7 @@
 // datos/decisiones/homologación/parámetros no evaluados, ausencia de descarga y
 // actualización al editar el código de dependencia. Nunca genera ni descarga un TXT real.
 import { expect, test, type Page } from '@playwright/test';
+import { abrirDesplegable, irAPaso } from './navegacion';
 import {
   filaFinnegans,
   finnegansXlsx,
@@ -106,6 +107,12 @@ async function subirCorrida(page: Page, corrida: CorridaPatagonia) {
   await expect(page.getByTestId('revision-maestro')).toHaveText('Versión del maestro: 0');
 }
 
+/** F16-B: la vista previa está en Descargar › Banco Patagonia › Detalles técnicos. */
+async function verVistaPrevia(page: Page) {
+  await irAPaso(page, 'descargar');
+  await abrirDesplegable(page, 'detalles-banco-PATAGONIA_B2');
+}
+
 async function aplicarTipoLiquidacion(page: Page) {
   await page.getByTestId('descripcion-patagonia-0').getByRole('combobox').selectOption('001');
   await page.getByRole('button', { name: 'Aplicar tipos de liquidación Patagonia' }).click();
@@ -125,6 +132,7 @@ test.describe('F14-A · vista previa técnica Patagonia B.2', () => {
     await page.getByTestId('boton-conciliar').click();
 
     await expect(page.getByTestId('estado-global')).toHaveText('Conciliación cerrada');
+    await verVistaPrevia(page);
     const panel = page.getByTestId('vista-previa-patagonia');
     await expect(panel).toBeVisible();
     await expect(page.getByTestId('estado-vista-previa-patagonia')).toHaveText(
@@ -325,8 +333,16 @@ test.describe('F14-A · vista previa técnica Patagonia B.2', () => {
       'Código de dependencia · faltante',
     );
     await expect(page.getByTestId('vista-incidencias')).toContainText('Dato de cuenta Patagonia');
+    // F16-B: el problema se explica en el paso Revisar con su acción de corrección.
+    await expect(page.getByTestId('panel-problemas')).toContainText(
+      'Falta el dato «Código de dependencia» de la cuenta Banco Patagonia.',
+    );
     // La vista previa sigue sin ofrecer descarga ni declararse apta.
+    await verVistaPrevia(page);
     await expect(page.getByTestId('vista-previa-patagonia')).toBeVisible();
+    await expect(page.getByTestId('estado-descarga-PATAGONIA_B2')).toHaveText(
+      'Necesita correcciones',
+    );
     await expect(
       page.getByTestId('vista-previa-patagonia').getByRole('button', { name: /descargar/i }),
     ).toHaveCount(0);
@@ -383,6 +399,8 @@ test.describe('F14-A · vista previa técnica Patagonia B.2', () => {
     );
     await expect(page.getByTestId('revision-maestro')).toHaveText('Versión del maestro: 0');
     // Un rechazo no invalida la conciliación vigente ni oculta la vista previa.
+    await expect(page.getByTestId('conciliacion-vigente')).toBeVisible();
+    await verVistaPrevia(page);
     await expect(page.getByTestId('vista-previa-patagonia')).toBeVisible();
   });
 });

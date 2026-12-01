@@ -117,6 +117,13 @@ describe('App · tipo de liquidación Banco Patagonia C3', () => {
     expect(within(panel).getByTestId('resultado-tipo-liquidacion-patagonia')).toBeInTheDocument();
 
     await subirFinnegans(usuario, mismasFilas);
+    // F16-B: con una selección aplicada, reemplazar pide confirmación y no cambia nada antes.
+    const confirmacion = await screen.findByTestId('confirmacion-reemplazo');
+    expect(within(confirmacion).getByTestId('perdidas-reemplazo')).toHaveTextContent(
+      'Las selecciones aplicadas de tipo de liquidación de Banco Patagonia.',
+    );
+    expect(within(panel).getByTestId('resultado-tipo-liquidacion-patagonia')).toBeInTheDocument();
+    await usuario.click(screen.getByTestId('confirmar-reemplazo'));
     await waitFor(() => {
       panel = screen.getByTestId('panel-tipo-liquidacion-patagonia');
       expect(within(panel).getByLabelText('Tipo de liquidación (R2)')).toHaveValue('');
@@ -129,6 +136,15 @@ describe('App · tipo de liquidación Banco Patagonia C3', () => {
     await subirFinnegans(usuario, [
       filaFinnegans(dos, { Banco: BANCO_PATAGONIA, Descripcion: 'AGOSTO Liq Final' }),
     ]);
+    // R2 #1 P2-3: un borrador elegido y no aplicado también se advierte antes de descartarlo.
+    const aviso = await screen.findByTestId('confirmacion-reemplazo');
+    expect(within(aviso).getByTestId('perdidas-reemplazo')).toHaveTextContent(
+      'Los tipos de liquidación de Banco Patagonia elegidos y todavía no aplicados.',
+    );
+    expect(within(aviso).getByTestId('perdidas-reemplazo')).not.toHaveTextContent(
+      'Las selecciones aplicadas',
+    );
+    await usuario.click(screen.getByTestId('confirmar-reemplazo'));
     await waitFor(() => {
       panel = screen.getByTestId('panel-tipo-liquidacion-patagonia');
       expect(within(panel).queryByText('JULIO Directivos')).not.toBeInTheDocument();

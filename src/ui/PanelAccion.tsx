@@ -6,6 +6,7 @@ import type { Destino } from '../domain/destino';
 import { ETIQUETA_SECCION, etiquetaEstadoFila, etiquetaImporte } from './etiquetas';
 import { Boton, Insignia } from './componentes';
 import { textoIncidencia } from './proyeccion';
+import { empleadoDeRefs } from './mensajesIncidencia';
 
 type Resolver = (incidencia: IncidenciaConciliada, tipo: TipoDecision, destino?: Destino) => void;
 
@@ -16,13 +17,13 @@ interface Props {
   readonly resolver: Resolver;
 }
 
-/** Empleado de la fila que originó la incidencia (solo presentación). */
+/** Empleado de la fila que originó la incidencia, solo por identidad exacta de fila (F16-B:
+ *  antes se comparaba solo el número de fila, sin archivo ni hoja). */
 function empleadoDe(
   incidencia: IncidenciaConciliada,
   filas: readonly FilaConciliada[],
 ): FilaConciliada | undefined {
-  const filaOrigen = incidencia.refs.find((r) => r.fila !== undefined)?.fila;
-  return filas.find((f) => f.linea.ref.fila === filaOrigen);
+  return empleadoDeRefs(incidencia.refs, filas).fila ?? undefined;
 }
 
 function AccionTarjeta({
@@ -44,6 +45,7 @@ function AccionTarjeta({
     <li
       className="rounded-xl border border-amber-300 bg-amber-50 p-4"
       data-testid={`accion-${incidencia.id}`}
+      data-accion-incidencia={incidencia.id}
     >
       <div className="flex flex-wrap items-start justify-between gap-2">
         <div>

@@ -417,6 +417,17 @@ acredita con evidencia externa.
     técnica: no acredita aceptación bancaria. Cierre técnico de F15 (01-12-2026): criterios
     técnicos de la Definición de terminado cumplidos; «sin bloqueantes abiertos del banco» y
     «evidencia de homologación» siguen pendientes (informe F15 §10.7).
+-   **F16-A (catálogo de mensajes, D-107):** `tests/unit/ui/mensajesIncidencia.test.ts` cubre
+    todos los `CodigoIncidencia` y los códigos propios de la vista previa Patagonia: texto
+    humano sin código ni valores observados, empleado solo por identidad exacta de fila,
+    globales sin empleado, edición solo en campos editables con registro y decisión solo si el
+    motor la marcó resoluble.
+-   **F16-B (navegación de tres pasos, D-107):** `tests/unit/ui/AppF16B.test.tsx`,
+    `PanelProblemas.test.tsx`, `estadoDescarga.test.ts` y `tests/e2e/f16-b-operador.spec.ts`
+    (recorrido del operador en el build de producción: error → empleado → «Corregir» →
+    conciliar → TXT y manifiestos de ambos bancos → historial al navegar → aviso al salir con
+    trabajo). Las pruebas existentes navegan por pasos (`tests/e2e/navegacion.ts`) sin cambiar
+    aserciones de bytes, golden, SHA, manifiestos, vigencia, un solo uso ni compuertas.
 -   **CP-F7-D2 / CP-F7-E:** no hay test automatizado que pruebe aceptación
     bancaria. La evidencia es el acuse, la respuesta y el hash del archivo
     enviado.

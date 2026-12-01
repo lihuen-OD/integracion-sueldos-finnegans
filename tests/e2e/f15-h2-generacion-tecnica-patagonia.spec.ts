@@ -7,6 +7,7 @@
 import { createHash } from 'node:crypto';
 import { readFile } from 'node:fs/promises';
 import { expect, test, type Download, type Page } from '@playwright/test';
+import { abrirDesplegable, irAPaso } from './navegacion';
 import {
   archivosEscenarioTecnico,
   escenarioTecnico,
@@ -92,6 +93,10 @@ async function cargarCorrida(page: Page, insumos: Insumos): Promise<void> {
   await page.getByTestId('boton-conciliar').click();
   await expect(page.getByTestId('estado-global')).toHaveText('Conciliación cerrada');
 
+  // F16-B: la preparación y los parámetros están en el paso Descargar; el TXT de prueba F14-E,
+  // en «Pruebas de formato».
+  await irAPaso(page, 'descargar');
+  await abrirDesplegable(page, 'pruebas-formato');
   await page.getByLabel('Fecha de presentación').fill('20261201');
   await page.getByLabel('Fecha de acreditación').fill('20261204');
   await page.getByLabel('Número de envío').fill('01');

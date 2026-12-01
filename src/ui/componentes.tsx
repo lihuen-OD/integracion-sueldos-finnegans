@@ -224,8 +224,11 @@ export function EncabezadoSeccion({
   titulo,
   descripcion,
   acciones,
+  enfocable = false,
 }: {
   readonly id: string;
+  /** R2 #5 P3: el encabezado recibe el foco al llegar a su pantalla (tabIndex -1). */
+  readonly enfocable?: boolean;
   readonly numero?: string;
   readonly titulo: string;
   readonly descripcion?: string;
@@ -243,7 +246,11 @@ export function EncabezadoSeccion({
           </span>
         )}
         <div className="min-w-0">
-          <h2 id={id} className="text-xl font-semibold tracking-tight text-marca-950">
+          <h2
+            id={id}
+            {...(enfocable ? { tabIndex: -1 } : {})}
+            className="text-xl font-semibold tracking-tight text-marca-950"
+          >
             {numero === undefined ? titulo : `${numero} · ${titulo}`}
           </h2>
           {descripcion !== undefined && (
@@ -280,7 +287,10 @@ export interface PasoProgreso {
   readonly estado: EstadoPaso;
 }
 
-/** Navegación fija entre las secciones (todas viven en la misma página y conservan estado). */
+/**
+ * F16-B: navegación entre los tres pasos operativos. Cada paso es un botón: muestra un solo
+ * paso a la vez (los demás quedan montados y ocultos, así no se pierde lo cargado).
+ */
 export function ProgresoPasos({
   pasos,
   activoId,
@@ -297,12 +307,13 @@ export function ProgresoPasos({
     >
       <ol className="mx-auto flex max-w-6xl gap-2 overflow-x-auto px-4 py-2">
         {pasos.map((paso) => (
-          <li key={paso.id} className="min-w-[8.5rem] flex-1">
-            <a
-              href={`#${paso.id}`}
+          <li key={paso.id} className="min-w-[9rem] flex-1">
+            <button
+              type="button"
+              data-testid={`nav-${paso.id}`}
               aria-current={paso.id === activoId ? 'step' : undefined}
               onClick={() => onNavegar?.(paso.id)}
-              className={`flex h-full items-start gap-2 rounded-lg border px-2 py-1.5 hover:bg-slate-50 ${
+              className={`flex h-full w-full items-start gap-2 rounded-lg border px-2 py-1.5 text-left hover:bg-slate-50 ${
                 paso.id === activoId
                   ? 'border-marca-300 bg-marca-50'
                   : 'border-transparent hover:border-slate-200'
@@ -315,17 +326,51 @@ export function ProgresoPasos({
                 {paso.numero}
               </span>
               <span className="min-w-0">
-                <span className="block text-xs font-semibold text-marca-950">{paso.titulo}</span>
-                <span className="block text-[11px] text-slate-500">
+                <span className="block text-sm font-semibold text-marca-950">{paso.titulo}</span>
+                <span
+                  className="block text-xs text-slate-500"
+                  data-testid={`nav-${paso.id}-estado`}
+                >
                   {ETIQUETA_ESTADO_PASO[paso.estado]}
+                  {paso.detalle === '' ? '' : ` · ${paso.detalle}`}
                 </span>
-                <span className="sr-only">{paso.detalle}</span>
               </span>
-            </a>
+            </button>
           </li>
         ))}
       </ol>
     </nav>
+  );
+}
+
+/** Sección plegable para detalles técnicos o herramientas secundarias (cerrada por defecto). */
+export function Desplegable({
+  titulo,
+  children,
+  testid,
+  abierto = false,
+  className = '',
+}: {
+  readonly titulo: string;
+  readonly children: ReactNode;
+  readonly testid?: string;
+  readonly abierto?: boolean;
+  readonly className?: string;
+}) {
+  return (
+    <details
+      className={`rounded-xl border border-slate-200 bg-white p-3 ${className}`}
+      open={abierto}
+      {...(testid === undefined ? {} : { 'data-testid': testid })}
+    >
+      <summary
+        className="cursor-pointer text-sm font-semibold text-marca-900"
+        {...(testid === undefined ? {} : { 'data-testid': `${testid}-abrir` })}
+      >
+        {titulo}
+      </summary>
+      <div className="mt-3">{children}</div>
+    </details>
   );
 }
 

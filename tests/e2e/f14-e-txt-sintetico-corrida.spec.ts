@@ -6,6 +6,7 @@
 import { createHash } from 'node:crypto';
 import { readFile } from 'node:fs/promises';
 import { expect, test, type Page } from '@playwright/test';
+import { abrirDesplegable, irAPaso } from './navegacion';
 import { finnegansXlsx } from '../fixtures/synthetic/escenarios.ts';
 import {
   escenarioTxtPatagonia,
@@ -74,6 +75,9 @@ async function cargarCorrida(page: Page, finnegans: Uint8Array): Promise<void> {
   await page.getByTestId('boton-conciliar').click();
   await expect(page.getByTestId('estado-global')).toHaveText('Conciliación cerrada');
 
+  // F16-B: parámetros en Descargar; el TXT de prueba en «Pruebas de formato» (plegado).
+  await irAPaso(page, 'descargar');
+  await abrirDesplegable(page, 'pruebas-formato');
   await page.getByLabel('Fecha de presentación').fill('20261201');
   await page.getByLabel('Fecha de acreditación').fill('20261204');
   await page.getByLabel('Número de envío').fill('01');

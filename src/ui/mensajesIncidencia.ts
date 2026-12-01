@@ -23,6 +23,7 @@ import type { FilaConciliada, IncidenciaConciliada, TipoDecision } from '../reco
 import type { CampoEditableMaestroAmpliado } from '../run/edicionMaestro';
 import type { MotivoNoConvertiblePatagonia } from '../run/generacionPatagonia';
 import type {
+  ClasificacionProblemasPatagonia,
   CodigoProblemaDatoPatagonia,
   DecisionPendientePatagonia,
   IncidenciaVistaPreviaPatagonia,
@@ -370,6 +371,7 @@ const ETIQUETA_ENCABEZADO: Readonly<Record<string, string>> = {
   Nombre: 'Nombre',
   APELLIDO_NOMBRE_REF: 'Apellido y nombre (referencia)',
   PAT_NOMBRE_BANCARIO: ETIQUETA_NOMBRE_BANCARIO_PATAGONIA,
+  APELLIDO_NOMBRE_FINNEGANS: 'Apellido y Nombre (Finnegans)',
 };
 
 function esCampoBancario(campo: string): campo is CampoBancario {
@@ -392,10 +394,14 @@ function esMotivoCampo(motivo: string): motivo is MotivoCampoInvalido {
   return Object.hasOwn(ETIQUETA_MOTIVO_CAMPO_BANCARIO, motivo);
 }
 
-/** «Maestro de empleados · hoja «X», fila 7, columna C». Sin valores. */
+/**
+ * «Maestro de empleados · fila 7 · columna C». Sin valores ni nombre de hoja: el nombre de una
+ * hoja lo elige quien arma el Excel y puede contener CUIL, CBU u otros identificadores
+ * (R2 #4 P2-1). La referencia completa (con hoja) se conserva internamente para ubicar al
+ * empleado; solo no se publica.
+ */
 export function ubicacionRef(ref: SourceRef): string {
   const partes = [ETIQUETA_ARCHIVO_CORTA[ref.archivo]];
-  if (ref.hoja !== undefined) partes.push(`hoja «${ref.hoja}»`);
   if (ref.fila !== undefined) partes.push(`fila ${String(ref.fila)}`);
   if (ref.columna !== undefined) partes.push(`columna ${ref.columna}`);
   return partes.join(' · ');
@@ -409,8 +415,36 @@ function ubicacionRefs(refs: readonly SourceRef[]): string | null {
     : `${ubicacionRef(primera)} (y ${String(refs.length - 1)} ubicación(es) más)`;
 }
 
-function mismaFila(a: SourceRef, b: SourceRef): boolean {
-  return a.archivo === b.archivo && a.hoja === b.hoja && a.fila !== undefined && a.fila === b.fila;
+function claveFila(ref: SourceRef): string | null {
+  return ref.fila === undefined ? null : [ref.archivo, ref.hoja ?? '', String(ref.fila)].join('|');
+}
+
+/** Índice por (archivo, hoja, fila) de cada línea y de su registro cruzado; uno por resultado. */
+const INDICES = new WeakMap<
+  readonly FilaConciliada[],
+  ReadonlyMap<string, readonly FilaConciliada[]>
+>();
+
+function indiceFilas(
+  filas: readonly FilaConciliada[],
+): ReadonlyMap<string, readonly FilaConciliada[]> {
+  const existente = INDICES.get(filas);
+  if (existente !== undefined) return existente;
+  const indice = new Map<string, FilaConciliada[]>();
+  const agregar = (clave: string | null, fila: FilaConciliada) => {
+    if (clave === null) return;
+    const lista = indice.get(clave);
+    if (lista === undefined) indice.set(clave, [fila]);
+    else lista.push(fila);
+  };
+  for (const fila of filas) {
+    if (fila.linea.ref.archivo === 'FINNEGANS') agregar(claveFila(fila.linea.ref), fila);
+    if (fila.registro !== null && fila.registro.ref.archivo === 'MAESTRO') {
+      agregar(claveFila(fila.registro.ref), fila);
+    }
+  }
+  INDICES.set(filas, indice);
+  return indice;
 }
 
 /**
@@ -422,16 +456,12 @@ function filasDeRefs(
   refs: readonly SourceRef[],
   filas: readonly FilaConciliada[],
 ): readonly FilaConciliada[] {
+  const indice = indiceFilas(filas);
   const encontradas = new Set<FilaConciliada>();
   for (const ref of refs) {
-    if (ref.fila === undefined) continue;
-    for (const fila of filas) {
-      const coincide =
-        ref.archivo === 'FINNEGANS'
-          ? mismaFila(ref, fila.linea.ref)
-          : fila.registro !== null && mismaFila(ref, fila.registro.ref);
-      if (coincide) encontradas.add(fila);
-    }
+    const clave = claveFila(ref);
+    if (clave === null) continue;
+    for (const fila of indice.get(clave) ?? []) encontradas.add(fila);
   }
   return [...encontradas];
 }
@@ -652,8 +682,25 @@ export type CodigoVistaPreviaPatagonia =
 /** Los que no tienen entrada en `CATALOGO_INCIDENCIAS`. */
 export type CodigoPropioPatagonia = Exclude<CodigoVistaPreviaPatagonia, CodigoIncidencia>;
 
+/**
+ * Contrato real del nombre Patagonia (R2 #2 P2-1): el TXT técnico (`generarTecnicoPatagonia`,
+ * `erroresNombresPatagonia`) valida y usa SOLO Apellido + Nombre de Finnegans, sin truncar.
+ * El nombre bancario alternativo del maestro (`PAT_NOMBRE_BANCARIO`) y la propuesta automática
+ * solo existen en la vista previa como representación provisional: nunca habilitan el TXT.
+ * - `EDITAR_NOMBRE`: solo para un alternativo inválido (corregirlo o vaciarlo resuelve ESE
+ *   dato del maestro, no el bloqueo del TXT).
+ * - `NOMBRE_FINNEGANS`: dato de origen vacío o con caracteres no admitidos: corregir Finnegans
+ *   y reemplazar.
+ * - `NOMBRE_LARGO` (R2 #3 P3): nombre de origen válido pero de más de 20 posiciones: hace falta
+ *   una representación aprobada por el banco; no se recomienda alterar el dato real y no se
+ *   ofrece acción (se indica el dato y se remite al responsable técnico).
+ * - `EXTERNA`: requiere una regla o decisión externa (consultar al responsable técnico).
+ */
 type FormaPatagonia =
   | 'EDITAR_NOMBRE'
+  | 'NOMBRE_FINNEGANS'
+  | 'NOMBRE_LARGO'
+  | 'EXTERNA'
   | 'EDITAR_CAMPO'
   | 'EDITAR_PROVINCIA'
   | 'VER_INCIDENCIA'
@@ -669,85 +716,100 @@ interface EntradaPatagonia {
 }
 
 const REVISAR_PATAGONIA = 'Revisalo antes de preparar el archivo de Banco Patagonia.';
+const NOMBRE_TXT_ES_FINNEGANS =
+  'El TXT usa el apellido y nombre de Finnegans: el nombre bancario alternativo del maestro no lo reemplaza.';
+const CORREGIR_NOMBRE_FINNEGANS =
+  'Corregí Apellido y Nombre en la liquidación de Finnegans y volvé a cargarla.';
+const NOMBRE_LARGO =
+  'No modifiques el nombre real para que entre: el TXT no lo trunca ni usa el nombre alternativo o la abreviación propuesta. Este pago necesita una representación del nombre aprobada por el banco (PAT-9/P-14): consultá al responsable técnico. Solo si el dato de Finnegans tiene un error de carga, corregilo en la liquidación.';
 
 export const CATALOGO_PATAGONIA: Readonly<Record<CodigoPropioPatagonia, EntradaPatagonia>> = {
   NOMBRE_PATAGONIA_INVALIDO: {
-    titulo: 'El nombre bancario de este empleado no cumple el formato de Banco Patagonia.',
-    solucion: 'Cargá un nombre bancario alternativo válido en la ficha del empleado.',
+    titulo:
+      'El apellido y nombre de Finnegans de este empleado no cumple el formato de Banco Patagonia.',
+    solucion: `${CORREGIR_NOMBRE_FINNEGANS} ${NOMBRE_TXT_ES_FINNEGANS}`,
     gravedad: 'BLOQUEA',
-    forma: 'EDITAR_NOMBRE',
+    forma: 'NOMBRE_FINNEGANS',
+  },
+  NOMBRE_PATAGONIA_NO_REPRESENTABLE: {
+    titulo:
+      'El apellido y nombre de Finnegans de este empleado no se puede representar en Banco Patagonia.',
+    solucion: `${CORREGIR_NOMBRE_FINNEGANS} ${NOMBRE_TXT_ES_FINNEGANS}`,
+    gravedad: 'BLOQUEA',
+    forma: 'NOMBRE_FINNEGANS',
+  },
+  NOMBRE_PATAGONIA_SIN_REPRESENTACION: {
+    titulo: 'El apellido y nombre de Finnegans supera las 20 posiciones de Banco Patagonia.',
+    solucion: NOMBRE_LARGO,
+    gravedad: 'BLOQUEA',
+    forma: 'NOMBRE_LARGO',
+  },
+  NOMBRE_PATAGONIA_ALTERNATIVO_PROVISIONAL: {
+    titulo:
+      'El nombre bancario alternativo solo se usa en la vista previa: el TXT sigue usando el apellido y nombre de Finnegans.',
+    solucion: NOMBRE_LARGO,
+    gravedad: 'BLOQUEA',
+    forma: 'NOMBRE_LARGO',
+  },
+  NOMBRE_PATAGONIA_ALTERNATIVO_PENDIENTE: {
+    titulo:
+      'El nombre bancario alternativo solo se usa en la vista previa: el TXT sigue usando el apellido y nombre de Finnegans.',
+    solucion: NOMBRE_LARGO,
+    gravedad: 'BLOQUEA',
+    forma: 'NOMBRE_LARGO',
+  },
+  NOMBRE_PATAGONIA_PROPUESTA_PROVISIONAL: {
+    titulo:
+      'La abreviación propuesta solo se muestra en la vista previa: el TXT no la usa y el apellido y nombre de Finnegans supera las 20 posiciones.',
+    solucion: NOMBRE_LARGO,
+    gravedad: 'BLOQUEA',
+    forma: 'NOMBRE_LARGO',
+  },
+  NOMBRE_PATAGONIA_PROPUESTA_PENDIENTE: {
+    titulo:
+      'La abreviación propuesta solo se muestra en la vista previa: el TXT no la usa y el apellido y nombre de Finnegans supera las 20 posiciones.',
+    solucion: NOMBRE_LARGO,
+    gravedad: 'BLOQUEA',
+    forma: 'NOMBRE_LARGO',
   },
   NOMBRE_PATAGONIA_ALTERNATIVO_INVALIDO: {
     titulo: 'El nombre bancario alternativo del maestro no es válido para Banco Patagonia.',
-    solucion: 'Corregí el nombre bancario alternativo en la ficha del empleado.',
-    gravedad: 'BLOQUEA',
-    forma: 'EDITAR_NOMBRE',
-  },
-  NOMBRE_PATAGONIA_NO_REPRESENTABLE: {
-    titulo: 'El apellido y nombre de este empleado no entra en el formato de Banco Patagonia.',
-    solucion: 'Cargá un nombre bancario alternativo en la ficha del empleado.',
-    gravedad: 'BLOQUEA',
-    forma: 'EDITAR_NOMBRE',
-  },
-  NOMBRE_PATAGONIA_SIN_REPRESENTACION: {
-    titulo: 'El apellido y nombre de este empleado no entra en el formato de Banco Patagonia.',
-    solucion: 'Cargá un nombre bancario alternativo en la ficha del empleado.',
-    gravedad: 'REVISAR',
-    forma: 'EDITAR_NOMBRE',
-  },
-  NOMBRE_PATAGONIA_ALTERNATIVO_PROVISIONAL: {
-    titulo: 'Se usa el nombre bancario alternativo del maestro (provisorio).',
-    solucion: REVISAR_PATAGONIA,
-    gravedad: 'INFORMACION',
-    forma: 'EDITAR_NOMBRE',
-  },
-  NOMBRE_PATAGONIA_ALTERNATIVO_PENDIENTE: {
-    titulo: 'Falta revisar el nombre bancario alternativo de este empleado.',
-    solucion: REVISAR_PATAGONIA,
-    gravedad: 'REVISAR',
-    forma: 'EDITAR_NOMBRE',
-  },
-  NOMBRE_PATAGONIA_PROPUESTA_PROVISIONAL: {
-    titulo: 'Hay un nombre abreviado propuesto para este empleado (provisorio).',
-    solucion: 'Revisá la propuesta y, si corresponde, cargala como nombre bancario alternativo.',
-    gravedad: 'INFORMACION',
-    forma: 'EDITAR_NOMBRE',
-  },
-  NOMBRE_PATAGONIA_PROPUESTA_PENDIENTE: {
-    titulo: 'Hay un nombre abreviado propuesto que falta revisar.',
-    solucion: 'Revisá la propuesta y, si corresponde, cargala como nombre bancario alternativo.',
+    solucion: `Corregí o vaciá el nombre bancario alternativo en la ficha del empleado. ${NOMBRE_TXT_ES_FINNEGANS}`,
     gravedad: 'REVISAR',
     forma: 'EDITAR_NOMBRE',
   },
   DECISION_REQUERIDA: {
-    titulo: 'El nombre de este empleado necesita un nombre bancario alternativo.',
-    solucion: 'Cargá un nombre bancario alternativo en la ficha del empleado.',
-    gravedad: 'REVISAR',
-    forma: 'EDITAR_NOMBRE',
+    titulo: 'La regla técnica para armar el nombre de Banco Patagonia no está disponible.',
+    solucion:
+      'No se corrige desde la aplicación ni desde los Excel: consultá al responsable técnico.',
+    gravedad: 'BLOQUEA',
+    forma: 'EXTERNA',
   },
   DECISION_INVALIDA: {
-    titulo: 'El nombre bancario alternativo de este empleado no es válido.',
-    solucion: 'Corregí el nombre bancario alternativo en la ficha del empleado.',
+    titulo: 'La regla técnica para armar el nombre de Banco Patagonia no es válida.',
+    solucion:
+      'No se corrige desde la aplicación ni desde los Excel: consultá al responsable técnico.',
     gravedad: 'BLOQUEA',
-    forma: 'EDITAR_NOMBRE',
+    forma: 'EXTERNA',
   },
   NOMBRE_VACIO: {
-    titulo: 'El nombre bancario de este empleado quedó vacío.',
-    solucion: 'Cargá un nombre bancario alternativo en la ficha del empleado.',
+    titulo: 'El apellido y nombre de Finnegans de este empleado está vacío.',
+    solucion: `${CORREGIR_NOMBRE_FINNEGANS} ${NOMBRE_TXT_ES_FINNEGANS}`,
     gravedad: 'BLOQUEA',
-    forma: 'EDITAR_NOMBRE',
+    forma: 'NOMBRE_FINNEGANS',
   },
   NOMBRE_CARACTER_NO_RESPALDADO: {
-    titulo: 'El nombre de este empleado tiene caracteres que Banco Patagonia no admite.',
-    solucion: 'Cargá un nombre bancario alternativo sin esos caracteres en la ficha del empleado.',
+    titulo:
+      'El apellido y nombre de Finnegans de este empleado tiene caracteres que Banco Patagonia no admite.',
+    solucion: `${CORREGIR_NOMBRE_FINNEGANS} ${NOMBRE_TXT_ES_FINNEGANS}`,
     gravedad: 'BLOQUEA',
-    forma: 'EDITAR_NOMBRE',
+    forma: 'NOMBRE_FINNEGANS',
   },
   NOMBRE_LONGITUD_EXCEDIDA: {
-    titulo: 'El nombre de este empleado supera el largo que admite Banco Patagonia.',
-    solucion: 'Cargá un nombre bancario alternativo más corto en la ficha del empleado.',
+    titulo: 'El apellido y nombre de Finnegans supera las 20 posiciones de Banco Patagonia.',
+    solucion: NOMBRE_LARGO,
     gravedad: 'BLOQUEA',
-    forma: 'EDITAR_NOMBRE',
+    forma: 'NOMBRE_LARGO',
   },
   CAMPO_PATAGONIA_FALTANTE: {
     titulo: 'Falta un dato de la cuenta Banco Patagonia.',
@@ -825,6 +887,9 @@ export interface ProblemaPatagoniaEntrada {
   readonly incidenciaId?: string;
 }
 
+/** Campo de origen de los bloqueos de nombre: Apellido y Nombre de la liquidación. */
+const CAMPO_NOMBRE_FINNEGANS = 'APELLIDO_NOMBRE_FINNEGANS';
+
 export function mensajeProblemaPatagonia(
   problema: ProblemaPatagoniaEntrada,
   filas: readonly FilaConciliada[],
@@ -857,15 +922,20 @@ export function mensajeProblemaPatagonia(
   } else if (entrada.forma === 'EDITAR_CAMPO') {
     // Sin un campo editable identificado no se ofrece edición: el dato se corrige en el maestro.
     correccion = reemplazarArchivo('MAESTRO', problema.refs);
-  } else if (entrada.forma === 'ARCHIVO_FINNEGANS') {
+  } else if (entrada.forma === 'ARCHIVO_FINNEGANS' || entrada.forma === 'NOMBRE_FINNEGANS') {
     correccion = reemplazarArchivo('FINNEGANS', problema.refs);
   } else {
     correccion = { tipo: 'SIN_ACCION' };
   }
 
-  const campoClave = campoEditar ?? problema.campo ?? null;
+  const campoClave =
+    entrada.forma === 'NOMBRE_FINNEGANS' || entrada.forma === 'NOMBRE_LARGO'
+      ? CAMPO_NOMBRE_FINNEGANS
+      : (campoEditar ?? problema.campo ?? null);
   const solucion =
-    correccion.tipo === 'REEMPLAZAR_ARCHIVO' && entrada.forma !== 'ARCHIVO_FINNEGANS'
+    correccion.tipo === 'REEMPLAZAR_ARCHIVO' &&
+    entrada.forma !== 'ARCHIVO_FINNEGANS' &&
+    entrada.forma !== 'NOMBRE_FINNEGANS'
       ? correccion.instruccion
       : entrada.solucion;
   return {
@@ -891,4 +961,63 @@ export function mensajeProblemaPatagonia(
 function consecuenciaPatagonia(gravedad: Exclude<GravedadVisible, 'RESUELTA'>): string {
   // Los provisorios no afirman bloqueo ni habilitación: solo piden revisión.
   return gravedad === 'INFORMACION' ? REVISAR_PATAGONIA : consecuenciaDe(gravedad, 'PATAGONIA_B2');
+}
+
+/** Formas cuya corrección es por empleado (una ref = una fila de Finnegans). */
+const CORRECCION_POR_FILA: ReadonlySet<FormaPatagonia> = new Set<FormaPatagonia>([
+  'EDITAR_NOMBRE',
+  'EDITAR_CAMPO',
+  'EDITAR_PROVINCIA',
+  'NOMBRE_FINNEGANS',
+  'NOMBRE_LARGO',
+  'ARCHIVO_FINNEGANS',
+]);
+
+/** Los que solo remiten a una incidencia de conciliación: ya se listan con ella. */
+const REMITEN_A_CONCILIACION: ReadonlySet<CodigoPropioPatagonia> = new Set<CodigoPropioPatagonia>([
+  'INCIDENCIA_PATAGONIA_BLOQUEANTE',
+  'INCIDENCIA_PATAGONIA_EN_REVISION',
+  'INCIDENCIA_GLOBAL_BLOQUEANTE',
+  'INCIDENCIA_GLOBAL_EN_REVISION',
+  'INCIDENCIA_RESOLUBLE',
+]);
+
+function esCodigoPropioPatagonia(codigo: string): codigo is CodigoPropioPatagonia {
+  return Object.hasOwn(CATALOGO_PATAGONIA, codigo);
+}
+
+/**
+ * F16-B: problemas de la vista previa Patagonia que NO están ya en la conciliación (nombre
+ * bancario, loteo, tipo de liquidación…). Los que usan un código de conciliación o remiten a
+ * una incidencia no se duplican: se informa cuántos quedaron en el detalle de la vista previa.
+ */
+export function problemasPropiosPatagonia(clasificacion: ClasificacionProblemasPatagonia): {
+  readonly propios: readonly ProblemaPatagoniaEntrada[];
+  readonly enDetalle: number;
+} {
+  const propios: ProblemaPatagoniaEntrada[] = [];
+  let enDetalle = 0;
+  const todos: readonly { codigo: string; refs: readonly SourceRef[]; campo?: CampoBancario }[] = [
+    ...clasificacion.datosFaltantes,
+    ...clasificacion.datosInvalidos,
+    ...clasificacion.decisionesDeEmpresa,
+  ];
+  for (const problema of todos) {
+    if (esCodigoPropioPatagonia(problema.codigo) && !REMITEN_A_CONCILIACION.has(problema.codigo)) {
+      const codigo = problema.codigo;
+      const campo = problema.campo === undefined ? {} : { campo: problema.campo };
+      // R2 #3 P2-2: un problema que la vista previa agrupa para varias filas se presenta como
+      // un caso por fila cuando se corrige por empleado (nombre, datos de cuenta). El
+      // resultado bancario no cambia; los de toda la corrida (loteo, tipo de liquidación)
+      // quedan como un único caso.
+      if (CORRECCION_POR_FILA.has(CATALOGO_PATAGONIA[codigo].forma) && problema.refs.length > 1) {
+        for (const ref of problema.refs) propios.push({ codigo, refs: [ref], ...campo });
+      } else {
+        propios.push({ codigo, refs: problema.refs, ...campo });
+      }
+    } else {
+      enDetalle += 1;
+    }
+  }
+  return { propios, enDetalle };
 }

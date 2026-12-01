@@ -93,18 +93,26 @@ export function PanelEntregasTecnicas() {
                   <dd className="break-all" data-testid={`entrega-tecnica-${id}-nombre`}>
                     {entrega.nombreTxt}
                   </dd>
-                  <dt className="font-medium text-slate-600">Bytes</dt>
-                  <dd data-testid={`entrega-tecnica-${id}-bytes`}>
-                    {String(entrega.cantidadBytes)}
-                  </dd>
-                  <dt className="font-medium text-slate-600">SHA-256</dt>
-                  <dd
-                    className="font-mono text-xs break-all"
-                    data-testid={`entrega-tecnica-${id}-sha256`}
-                  >
-                    {entrega.sha256}
-                  </dd>
                 </dl>
+                {/* F16-B: tamaño y SHA-256 en «Detalles técnicos» (plegado). */}
+                <details className="mt-1 text-xs text-slate-600">
+                  <summary className="cursor-pointer font-semibold text-marca-800">
+                    Detalles técnicos
+                  </summary>
+                  <dl className="mt-1 grid gap-x-4 gap-y-1 sm:grid-cols-[10rem_1fr]">
+                    <dt className="font-medium text-slate-600">Bytes</dt>
+                    <dd data-testid={`entrega-tecnica-${id}-bytes`}>
+                      {String(entrega.cantidadBytes)}
+                    </dd>
+                    <dt className="font-medium text-slate-600">SHA-256</dt>
+                    <dd
+                      className="font-mono text-xs break-all"
+                      data-testid={`entrega-tecnica-${id}-sha256`}
+                    >
+                      {entrega.sha256}
+                    </dd>
+                  </dl>
+                </details>
                 <div className="mt-2 flex flex-wrap gap-2">
                   <Boton
                     variante="primario"

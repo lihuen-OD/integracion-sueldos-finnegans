@@ -4,6 +4,7 @@
 // descarga (round-trip por la misma ruta de reimportación). Datos sintéticos (D-042). Sin
 // cambio de contratos: es la UI operativa sobre el motor F2 aprobado.
 import { expect, test, type Page } from '@playwright/test';
+import { irAPaso } from './navegacion';
 import {
   filaFinnegans,
   maestroXlsx,
@@ -183,6 +184,8 @@ test.describe('CP-F3-C · editor UPDATE-only del maestro', () => {
     await abrirDetalle(page);
     await editarCampo(page, 'CBU', syntheticCbu('028', '0001', '0000000000001'));
     await expect(page.getByTestId('revision-maestro')).toHaveText('Versión del maestro: 1');
+    // F16-B: la descarga del maestro con cambios está junto al maestro, en el paso Cargar.
+    await irAPaso(page, 'cargar');
     const descarga = page.waitForEvent('download');
     await page.getByTestId('boton-exportar-maestro').click();
     const archivo = await descarga;

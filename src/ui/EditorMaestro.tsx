@@ -35,6 +35,19 @@ interface Props {
   readonly nombre: string;
   readonly guardar: (campo: CampoEditableMaestroAmpliado, texto: string) => void;
   readonly estado: EstadoEdicion | null;
+  /** F16-B: campo a abrir en edición y enfocar al llegar desde «Corregir». */
+  readonly enfoque?: CampoEditableMaestroAmpliado | null;
+}
+
+/**
+ * Enfoca el campo al montarse (solo cuando se llegó desde «Corregir»), sin desplazar: la app
+ * lleva la vista al campo al terminar la navegación (R2 #4 P3), así nada la saca de lugar.
+ */
+function enfocarAlMontar(activo: boolean) {
+  return (input: HTMLInputElement | null) => {
+    if (!activo || input === null) return;
+    input.focus({ preventScroll: true });
+  };
 }
 
 /* Referencia legible, nunca controles editables (D-066): solo identidad. */
@@ -84,20 +97,23 @@ function CampoEditable({
   campo,
   guardar,
   estado,
+  enfocar,
 }: {
   readonly registro: MasterRecord;
   readonly campo: CampoBancario;
   readonly guardar: Props['guardar'];
   readonly estado: EstadoEdicion | null;
+  readonly enfocar: boolean;
 }) {
-  const [editando, setEditando] = useState(false);
-  const dato = datoBancario(registro, campo);
   const esEditable = (CAMPOS_EDITABLES_MAESTRO as readonly string[]).includes(campo);
+  const [editando, setEditando] = useState(enfocar && esEditable);
+  const dato = datoBancario(registro, campo);
   const idInput = `editar-${campo}`;
   return (
     <div
-      className="mt-2 rounded-lg border border-slate-200 bg-white p-2.5"
+      className={`mt-2 rounded-lg border bg-white p-2.5 ${enfocar ? 'border-marca-500 ring-2 ring-marca-200' : 'border-slate-200'}`}
       data-testid={`campo-maestro-${campo}`}
+      data-enfocado={enfocar ? 'si' : undefined}
     >
       <div className="flex items-baseline justify-between gap-2">
         <dt className="text-sm font-medium text-slate-800">{ETIQUETA_CAMPO_MAESTRO[campo]}</dt>
@@ -145,6 +161,7 @@ function CampoEditable({
           <input
             id={idInput}
             data-testid={`entrada-${campo}`}
+            ref={enfocarAlMontar(enfocar)}
             name={idInput}
             type="text"
             defaultValue={dato.estado === 'VACIO' ? '' : dato.texto}
@@ -193,14 +210,16 @@ function CampoNombreBancario({
   nombre,
   guardar,
   estado,
+  enfocar,
 }: {
   readonly registro: MasterRecord;
   readonly apellido: string;
   readonly nombre: string;
   readonly guardar: Props['guardar'];
   readonly estado: EstadoEdicion | null;
+  readonly enfocar: boolean;
 }) {
-  const [editando, setEditando] = useState(false);
+  const [editando, setEditando] = useState(enfocar);
   const analisis = analizarNombreOriginalPatagonia(apellido, nombre);
   const evaluacion = evaluarNombreBancarioPatagonia(registro.patNombreBancario);
   const idInput = 'editar-PAT_NOMBRE_BANCARIO';
@@ -210,7 +229,7 @@ function CampoNombreBancario({
     analisis.error === null
       ? 'El nombre de Finnegans entra en las 20 posiciones; no requiere alternativa.'
       : analisis.error === 'NOMBRE_LONGITUD_EXCEDIDA'
-        ? `Supera las ${String(MAX_LONGITUD_NOMBRE_BANCARIO_PATAGONIA)} posiciones: puede llevar un nombre alternativo, pero la representación sigue pendiente de una decisión de empresa y de homologación bancaria (PAT-9).`
+        ? `Supera las ${String(MAX_LONGITUD_NOMBRE_BANCARIO_PATAGONIA)} posiciones: el TXT usa este nombre de Finnegans y no lo trunca. El nombre alternativo solo se muestra en la vista previa: no habilita el TXT (PAT-9/P-14 pendiente).`
         : analisis.error === 'NOMBRE_CARACTER_NO_RESPALDADO'
           ? 'El nombre de Finnegans tiene caracteres no admitidos. Corregilo en Finnegans: un nombre alternativo no reemplaza esa corrección.'
           : analisis.error === 'NOMBRE_VACIO'
@@ -230,8 +249,9 @@ function CampoNombreBancario({
 
   return (
     <div
-      className="mt-2 rounded-lg border border-slate-200 bg-white p-2.5"
+      className={`mt-2 rounded-lg border bg-white p-2.5 ${enfocar ? 'border-marca-500 ring-2 ring-marca-200' : 'border-slate-200'}`}
       data-testid="campo-maestro-PAT_NOMBRE_BANCARIO"
+      data-enfocado={enfocar ? 'si' : undefined}
     >
       <div className="flex items-baseline justify-between gap-2">
         <dt className="text-sm font-medium text-slate-800">{ETIQUETA_NOMBRE_BANCARIO_PATAGONIA}</dt>
@@ -302,6 +322,7 @@ function CampoNombreBancario({
           <input
             id={idInput}
             data-testid="entrada-PAT_NOMBRE_BANCARIO"
+            ref={enfocarAlMontar(enfocar)}
             name={idInput}
             type="text"
             defaultValue={registro.patNombreBancario}
@@ -342,7 +363,14 @@ function CampoNombreBancario({
   );
 }
 
-export function EditorMaestro({ registro, apellido, nombre, guardar, estado }: Props) {
+export function EditorMaestro({
+  registro,
+  apellido,
+  nombre,
+  guardar,
+  estado,
+  enfoque = null,
+}: Props) {
   const patagonia: readonly CampoBancario[] = CAMPOS_BANCARIOS.filter((campo) => campo !== 'CBU');
   return (
     <section
@@ -380,7 +408,13 @@ export function EditorMaestro({ registro, apellido, nombre, guardar, estado }: P
         >
           <h4 className="font-semibold text-marca-950">Banco Nación</h4>
           <dl>
-            <CampoEditable registro={registro} campo="CBU" guardar={guardar} estado={estado} />
+            <CampoEditable
+              registro={registro}
+              campo="CBU"
+              guardar={guardar}
+              estado={estado}
+              enfocar={enfoque === 'CBU'}
+            />
           </dl>
         </div>
         <div
@@ -396,6 +430,7 @@ export function EditorMaestro({ registro, apellido, nombre, guardar, estado }: P
                 campo={campo}
                 guardar={guardar}
                 estado={estado}
+                enfocar={enfoque === campo}
               />
             ))}
             <CampoNombreBancario
@@ -404,6 +439,7 @@ export function EditorMaestro({ registro, apellido, nombre, guardar, estado }: P
               nombre={nombre}
               guardar={guardar}
               estado={estado}
+              enfocar={enfoque === 'PAT_NOMBRE_BANCARIO'}
             />
           </dl>
         </div>

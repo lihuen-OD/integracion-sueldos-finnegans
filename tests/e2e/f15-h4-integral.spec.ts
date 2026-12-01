@@ -12,6 +12,7 @@
 import { createHash } from 'node:crypto';
 import { readFile } from 'node:fs/promises';
 import { expect, test, type Download, type Page } from '@playwright/test';
+import { irAPaso } from './navegacion';
 import {
   archivosEscenarioTecnico,
   escenarioTecnico,
@@ -143,6 +144,8 @@ async function cargarCorrida(page: Page, escenario: EscenarioTecnico): Promise<v
   await page.getByTestId('boton-conciliar').click();
   await expect(page.getByTestId('estado-global')).toBeVisible();
 
+  // F16-B: parámetros y preparación de ambos bancos están en el paso Descargar.
+  await irAPaso(page, 'descargar');
   await page.getByLabel('Fecha de presentación').fill('20261201');
   await page.getByLabel('Fecha de acreditación').fill('20261204');
   await page.getByLabel('Número de envío').fill('01');
@@ -317,13 +320,20 @@ test.describe('F15-H4 · prueba integral Nación GT200 + Patagonia B.2 desde Exc
     await expect(page.getByTestId('produccion-bloqueada-PATAGONIA_B2')).toContainText('Bloqueado');
 
     // --- Otra liquidación: los paneles se retiran, el historial conserva ambos manifiestos ---
+    // F16-B: el reemplazo se hace en Cargar y pide confirmación (hay selecciones aplicadas).
+    await irAPaso(page, 'cargar');
     await subirLiquidacion(
       page,
       archivosEscenarioTecnico(ESCENARIO_TECNICO_B).finnegans,
       'otra-liquidacion.xlsx',
     );
+    await expect(page.getByTestId('perdidas-reemplazo')).toContainText(
+      'Las selecciones aplicadas de tipo de liquidación de Banco Patagonia.',
+    );
+    await page.getByTestId('confirmar-reemplazo').click();
     await expect(page.getByTestId('panel-generacion-tecnica-nacion')).toHaveCount(0);
     await expect(page.getByTestId('panel-generacion-tecnica-patagonia')).toHaveCount(0);
+    await irAPaso(page, 'descargar');
     await expect(page.getByTestId('entrega-tecnica-1')).toHaveAttribute(
       'data-banco',
       'BNA_GT_HABERES',

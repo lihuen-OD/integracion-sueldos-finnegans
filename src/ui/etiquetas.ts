@@ -187,3 +187,12 @@ export function etiquetaCampoMaestro(campo: CampoMaestroVista): string {
   }
   return campo.texto === '' ? '(ilegible como texto)' : campo.texto;
 }
+
+/**
+ * F16-B (R2 #1 P2-4): identificador breve y no personal de un archivo cargado: los primeros 8
+ * caracteres de su huella SHA-256. Se muestra al cargar y en el resumen del TXT preparado para
+ * que el operador compare el origen; la huella completa queda en «Detalles técnicos».
+ */
+export function identificadorArchivo(huella: string): string {
+  return huella.slice(0, 8);
+}

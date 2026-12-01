@@ -4,6 +4,7 @@
 // concepto), conservación de lo capturado durante la sesión y ausencia de descargas,
 // generación o llamadas externas. Nunca genera ni descarga un TXT real.
 import { expect, test, type Page } from '@playwright/test';
+import { abrirDesplegable, irAPaso } from './navegacion';
 import {
   filaFinnegans,
   finnegansXlsx,
@@ -96,6 +97,8 @@ test.describe('F14-D.1 · parámetros de envío Patagonia B.2 en el paso 5', () 
   }) => {
     const { requests, problems } = watch(page);
     await page.goto('/');
+    // F16-B: los parámetros de envío están en la tarjeta del banco, en el paso Descargar.
+    await irAPaso(page, 'descargar');
 
     const panel = page.getByTestId('panel-parametros-envio-patagonia');
     await panel.scrollIntoViewIfNeeded();
@@ -179,10 +182,13 @@ test.describe('F14-D.1 · parámetros de envío Patagonia B.2 en el paso 5', () 
     const { requests, problems } = watch(page);
     await subirCorridaPatagonia(page);
     await conciliar(page);
+    await expect(page.getByTestId('panel-resumen')).toBeVisible();
 
+    // F16-B: la vista previa está en Descargar › Banco Patagonia › Detalles técnicos.
+    await irAPaso(page, 'descargar');
+    await abrirDesplegable(page, 'detalles-banco-PATAGONIA_B2');
     const vistaPrevia = page.getByTestId('vista-previa-patagonia');
     await expect(vistaPrevia).toBeVisible();
-    await expect(page.getByTestId('panel-resumen')).toBeVisible();
 
     await page.getByLabel('Fecha de acreditación').fill('20261230');
     await page.getByLabel('Número de envío').fill('01');
@@ -192,22 +198,18 @@ test.describe('F14-D.1 · parámetros de envío Patagonia B.2 en el paso 5', () 
     );
 
     // Navegar entre pasos y volver no pierde lo capturado.
-    await page
-      .getByRole('navigation')
-      .getByRole('link', { name: /Cargar archivos/ })
-      .click();
-    await page
-      .getByRole('navigation')
-      .getByRole('link', { name: /Resultados y descargas/ })
-      .click();
+    await irAPaso(page, 'cargar');
+    await irAPaso(page, 'descargar');
     await expect(page.getByLabel('Fecha de acreditación')).toHaveValue('20261230');
     await expect(page.getByLabel('Número de envío')).toHaveValue('01');
     await expect(page.getByLabel('Concepto del R1')).toHaveValue('HAB0500');
 
     // Los resultados y la vista previa siguen vigentes: la captura no los invalidó.
-    await expect(page.getByTestId('panel-resumen')).toBeVisible();
     await expect(vistaPrevia).toBeVisible();
     await expect(page.getByTestId('vista-previa-patagonia')).toContainText('Asignados');
+    await expect(page.getByTestId('conciliacion-vigente')).toBeVisible();
+    await irAPaso(page, 'revisar');
+    await expect(page.getByTestId('panel-resumen')).toBeVisible();
 
     expect(problems).toEqual([]);
     expect(external(requests)).toEqual([]);
@@ -223,6 +225,8 @@ test.describe('F14-D.2 · evaluación de los parámetros en la vista previa Pata
     page.on('download', (descarga) => descargas.push(descarga.suggestedFilename()));
     await subirCorridaPatagonia(page);
     await conciliar(page);
+    await irAPaso(page, 'descargar');
+    await abrirDesplegable(page, 'detalles-banco-PATAGONIA_B2');
 
     const vistaPrevia = page.getByTestId('vista-previa-patagonia');
     const evaluados = page.getByTestId('vista-parametros-evaluados');
@@ -276,7 +280,7 @@ test.describe('F14-D.2 · evaluación de los parámetros en la vista previa Pata
     await expect(page.getByTestId('estado-vista-previa-patagonia')).toHaveText(estadoVista ?? '');
     await expect(page.getByTestId('vista-metrica-propuestas')).toHaveText(propuestas ?? '');
     await expect(page.getByTestId('estado-global')).toHaveText('Conciliación cerrada');
-    await expect(page.getByTestId('panel-resumen')).toBeVisible();
+    await expect(page.getByTestId('conciliacion-vigente')).toBeVisible();
 
     // Nunca hay una acción de descarga ni una descarga efectiva desde la vista previa.
     await expect(vistaPrevia.getByRole('button', { name: /descargar/i })).toHaveCount(0);
