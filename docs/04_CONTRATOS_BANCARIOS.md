@@ -622,6 +622,24 @@ inspector y las compuertas (`false`). PAT-14 sigue `INTERPRETACION_PENDIENTE`
 (`C` contingente, D-090): el paquete representa una hipótesis, no una regla confirmada, y
 no está homologado ni autorizado para enviarse al banco sin una decisión posterior.
 
+#### 3.5.3.5 TXT de prueba desde Excel sintéticos autorizados (F14-E, 30-11-2026, D-104)
+
+**Alcance.** Ruta de prueba que genera el TXT de la corrida importada solo si coincide con
+un escenario de la lista cerrada `src/run/escenariosSinteticosAutorizados.ts` (huellas de
+ambos XLSX, del maestro lógico y del perfil, más agregados). Usa el mismo núcleo que la
+fachada productiva (aptitud, selección C5-A/C5-B, `serializarPatagonia`, inspector) y la
+misma fuente única de separadores PAT-14; exige la compuerta productiva cerrada. **No es
+una regla contractual nueva ni cambia bytes de ningún artefacto existente.**
+
+| Artefacto | Registros | Bytes | SHA-256 |
+|---|---|---|---|
+| `PRUEBA_SINTETICA_PATAGONIA_TXT_PATAGONIA_01.TXT` (parámetros 20261201 / 20261204 / `01` / `HAB1126`) | 9 (R0, 1 R1, 7 R2) | 1818 = 9 × 202 | `9e91052905c1b8b419dd7992e03c2d615a36419cd1d17aaa2c62500b0c923884` |
+
+Con otros parámetros el SHA cambia y lo registra el manifiesto de esa variante (F14-D.7
+§6.1). **Sin cambios:** `VALIDA` (808 bytes, `a146d8ad…`), golden técnicos, paquete BNA,
+motor, spec, serializador, inspector y compuertas. PAT-9, PAT-14 y el resto del contrato
+siguen pendientes de homologación; el archivo no se envía al banco.
+
 #### 3.5.4 Contradicciones pendientes (no resueltas en C1)
 
 | # | Contradicción | Fuentes | Tratamiento C1 | Decisión requerida |

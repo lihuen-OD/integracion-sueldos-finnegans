@@ -14,6 +14,12 @@ import {
   finnegansXlsx,
   maestroXlsx,
 } from '../tests/fixtures/synthetic/escenarios.ts';
+import {
+  ARCHIVOS_ESCENARIO_TXT_PATAGONIA,
+  finnegansTxtPatagoniaXlsx,
+  maestroTxtPatagoniaXlsx,
+  perfilTxtPatagoniaJson,
+} from '../tests/fixtures/synthetic/escenarioTxtPatagonia.ts';
 
 const OUT = join('tests', 'fixtures', 'synthetic', 'generated');
 mkdirSync(OUT, { recursive: true });
@@ -36,6 +42,10 @@ const outputs: Record<string, Uint8Array> = {
   }),
   // Compatibilidad explícita: el contrato v1 anterior no llevaba BANCO_REFERENCIA.
   'demo_maestro_v1_anterior_compatible.xlsx': maestroXlsx(demo.valida.registros),
+  // D-104 (F14-E): escenario sintético AUTORIZADO para el TXT de prueba Patagonia.
+  [ARCHIVOS_ESCENARIO_TXT_PATAGONIA.finnegans]: finnegansTxtPatagoniaXlsx(),
+  [ARCHIVOS_ESCENARIO_TXT_PATAGONIA.maestro]: maestroTxtPatagoniaXlsx(),
+  [ARCHIVOS_ESCENARIO_TXT_PATAGONIA.perfil]: new TextEncoder().encode(perfilTxtPatagoniaJson()),
 };
 
 for (const [name, bytes] of Object.entries(outputs)) {
@@ -67,6 +77,19 @@ CBU inválido, provincia incompatible con documento 001, documento 002 conocido 
 para el flujo Patagonia, componentes que no cuadran, banco no catalogado y banco vacío.
 
 La demo no habilita generación productiva. Las compuertas BNA y Patagonia continúan cerradas.
+
+## TXT de prueba Patagonia desde Excel (escenario autorizado TXT_PATAGONIA_01, D-104)
+
+1. Importar la configuración ${ARCHIVOS_ESCENARIO_TXT_PATAGONIA.perfil}.
+2. Cargar ${ARCHIVOS_ESCENARIO_TXT_PATAGONIA.finnegans} y ${ARCHIVOS_ESCENARIO_TXT_PATAGONIA.maestro}.
+3. Clasificar las descripciones Nación y Patagonia (tipo de liquidación R2) y conciliar.
+4. Completar los parámetros de envío Patagonia.
+5. En el panel «TXT de prueba de Banco Patagonia desde esta corrida», preparar, revisar el
+   manifiesto y descargar PRUEBA_SINTETICA_PATAGONIA_TXT_PATAGONIA_01.TXT.
+
+Solo estos tres archivos, sin modificar y sin editar el maestro en la aplicación, habilitan la
+acción: la aplicación verifica sus huellas SHA-256, cantidades e importes. El TXT es de prueba,
+no está homologado y no debe enviarse al banco.
 `;
 writeFileSync(join(OUT, 'DEMO_INTEGRAL_LEEME.md'), instrucciones, 'utf8');
 process.stdout.write(`${join(OUT, 'DEMO_INTEGRAL_LEEME.md')}\n`);

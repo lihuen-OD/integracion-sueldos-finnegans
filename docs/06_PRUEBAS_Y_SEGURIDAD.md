@@ -338,6 +338,19 @@ acredita con evidencia externa.
     ejecutan E2E de ambas descargas sobre el build de producción. Un build ESM del panel falla ante
     cualquier `node:*`, `tests/**` o `scripts/**` en el grafo browser. Las compuertas productivas
     continúan en `false`.
+-   **F14-E (TXT de prueba desde Excel sintéticos autorizados, D-104):** determinismo del
+    escenario `TXT_PATAGONIA_01` y de su registro de huellas; integración Excel → TXT con el
+    adaptador XLSX de la UI; decodificador independiente por posiciones de docs/04 §3 (sin
+    importar la spec); correspondencia R0 = R1 = Σ R2 y de cada R2 con su fila importada;
+    rechazos (Finnegans, maestro o perfil no autorizados, maestro editado, contenido distinto
+    bajo una huella copiada, parámetros inválidos, selección faltante, compuerta abierta);
+    equivalencia byte a byte con `generarPatagonia` con la compuerta simulada abierta solo en
+    el test; guardrail del serializador; E2E de descarga en el build de producción que compara
+    el archivo con su manifiesto y verifica que otra nómina no ofrece la acción. Tras la
+    revisión R2: filas adulteradas bajo la huella autorizada (importes intercambiados, suma
+    conservada, identidad, legajo, banco, descripción), pagos alterados antes del serializador,
+    decisiones del operador; carreras de la UI (cambio de corrida o parámetros y desmontaje
+    durante la confirmación o la preparación) y manifiesto disponible tras descargar el TXT.
 -   **CP-F7-D2 / CP-F7-E:** no hay test automatizado que pruebe aceptación
     bancaria. La evidencia es el acuse, la respuesta y el hash del archivo
     enviado.

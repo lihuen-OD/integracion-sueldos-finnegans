@@ -51,6 +51,15 @@ export {
   type PreparacionDescargaHomologacionSintetica,
   type ResultadoPreparacionDescargaHomologacionSintetica,
 } from '../run/preparacionDescargaHomologacionSintetica';
+// D-104 (F14-E): TXT de prueba desde la corrida, solo para escenarios sintéticos autorizados.
+export {
+  escenarioAutorizadoDeCorrida,
+  prepararTxtSinteticoCorridaPatagonia,
+  serializarManifiestoTxtSinteticoPatagonia,
+  type ManifiestoTxtSinteticoPatagonia,
+  type ResultadoTxtSinteticoCorridaPatagonia,
+  type TxtSinteticoCorridaPatagoniaPreparado,
+} from '../run/txtSinteticoCorridaPatagonia';
 
 /** Mensaje humano para un error de lectura de XLSX (sin valores de datos). */
 export function mensajeErrorArchivo(error: ReadError): string {

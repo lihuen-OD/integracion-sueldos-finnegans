@@ -27,7 +27,7 @@ se hizo commit», válido solo para aquella fecha.)*
 
 ## Estado vigente
 
-Resumen para retomar (actualizado 30-11-2026). El detalle y el historial completo
+Resumen para retomar (actualizado 01-12-2026). El detalle y el historial completo
 siguen en las secciones 1–10 y los anexos; este bloque no los reemplaza.
 
 - **Último subpaso cerrado:** F14-D.6, paquete sintético Patagonia alineado a la
@@ -40,8 +40,19 @@ siguen en las secciones 1–10 y los anexos; este bloque no los reemplaza.
   de ingesta en `docs/homologacion/PATAGONIA_REQUISITOS_PARA_HOMOLOGACION.md` y
   correcciones de la auditoría F14-D.5. Revisión Codex R2 ejecutada (tres P2 corregidas;
   cupo R2 de F14: 1 de 3 usado); `npm run verify` en verde; cierre aprobado por el usuario
-  con commit local `docs(patagonia): preparar homologacion bancaria F14-D.7`. Ningún
-  subpaso posterior iniciado; requiere instrucción explícita.
+  con commit local `97668cd` (`docs(patagonia): preparar homologacion bancaria F14-D.7`).
+- **Último subpaso cerrado:** **F14-E** (§10.16, D-104, R2): TXT de prueba Patagonia generado
+  desde la corrida importada, solo para el escenario sintético autorizado
+  `TXT_PATAGONIA_01` (lista cerrada de huellas). Implementado y verificado. Dos revisiones
+  Codex R2 sobre F14-E (segunda y tercera de la fase) con **cinco hallazgos, todos
+  corregidos** (§10.16). **Cupo Codex de F14 agotado:** R2 3 de 3, adversarial R3 1 de 1.
+  Las correcciones de la tercera revisión (P2 ciclo de vida de operaciones, P3 cancelar
+  vs. cerrar) **no tuvieron revisión Codex posterior**: `npm run verify` en verde tras
+  ellas, pero no sustituye esa revisión. `AGENTS.md` no prevé una excepción de cierre: el
+  responsable del proyecto autorizó un **cierre local puntual (D-105)** aceptando el riesgo
+  residual en el panel de preparación y descarga, solo para pruebas sintéticas locales, sin
+  excepción general ni cambio de política. Cerrado con commit local
+  (`feat(patagonia): completar flujo sintetico Excel a TXT F14-E`).
 - **Subpasos implementados:** F14-A vista previa de solo lectura (§10.1–10.5); F14-B
   diagnóstico de nombres (§10.6); F14-C, C.1 y C.2 nombre bancario alternativo,
   simulación de nombre vacío y abreviación (§10.7–10.9); F14-D.1 captura de parámetros
@@ -1356,6 +1367,58 @@ código vigente (`PAT_CODIGO_BANCO`), propuesta PC-17 no aplicada y estado `I` (
 (2) el checklist separa la consulta inicial, sin TXT ni autorización previa, de la
 autorización para presentar un archivo; (3) la verificación de integridad distingue
 paquete vigente, renombrado y regenerado, con manifiesto propio por variante (§6.1).
+
+### 10.16 TXT de prueba Patagonia desde Excel sintéticos autorizados (F14-E, 30-11-2026, D-104)
+
+**Objetivo.** Probar el circuito completo con el mismo núcleo que usaría un archivo real:
+Excel Finnegans + Excel maestro ficticios → importación → conciliación → selección de
+liquidación → parámetros → validaciones → bytes B.2 → inspección → manifiesto → descarga.
+
+**Diseño (opción A).** Fachada nueva `src/run/txtSinteticoCorridaPatagonia.ts` que reutiliza
+sin modificar `conciliar`, `evaluarAptitudTecnicaPatagonia` (readiness, aptitud, cobertura,
+nombre y loteo), la resolución C5-A/C5-B de la selección (misma derivación que la fachada
+productiva), `serializarPatagonia` e `inspeccionarPatagonia`. `generacionPatagonia.ts`, la
+spec, el motor, el serializador, la compuerta y Banco Nación no cambian.
+
+**Controles (sobre datos, no sobre la interfaz).** Lista cerrada
+`src/run/escenariosSinteticosAutorizados.ts`: huellas SHA-256 de ambos XLSX (del mismo
+escenario), huella lógica del maestro importado, huella del perfil canónico v3, filas,
+pagos e importe Patagonia. La fachada rechaza: compuerta abierta (antes, durante y al
+devolver), Finnegans o maestro no autorizados, maestro editado, perfil distinto, parámetros
+inválidos, cantidades o importes distintos (aunque se copie la huella), aptitud o cobertura
+incompletas, selección inconsistente y cualquier diferencia de bytes. La conciliación se
+recalcula desde la corrida.
+
+**Escenario `TXT_PATAGONIA_01`.** 10 filas (7 Patagonia en dos descripciones, 3 Nación),
+nombres de hasta 20 posiciones (PAT-9 sigue pendiente; sin abreviaciones), importes con
+centavos. Con los parámetros de prueba (20261201, 20261204, envío `01`, concepto `HAB1126`):
+9 registros (R0, 1 R1, 7 R2), 1818 bytes = 9 × 202, SHA-256
+`9e91052905c1b8b419dd7992e03c2d615a36419cd1d17aaa2c62500b0c923884`. Otros parámetros dan
+otro SHA, que el manifiesto registra.
+
+**Interfaz.** Panel del paso 5 «TXT de prueba de Banco Patagonia desde esta corrida»:
+solo ofrece la acción si la corrida es el escenario autorizado; muestra el manifiesto,
+recompone y compara SHA y bytes antes del Blob y descarga
+`PRUEBA_SINTETICA_PATAGONIA_TXT_PATAGONIA_01.TXT` y su manifiesto JSON. Con otra nómina
+informa que no corresponde a un escenario autorizado y no muestra botones.
+
+**Pruebas.** Determinismo y registro del escenario; integración Excel → TXT; decodificador
+independiente por posiciones de docs/04 §3 (sin importar la spec); correspondencia R2 ↔
+filas importadas; rechazos; equivalencia byte a byte con `generarPatagonia` con la
+compuerta simulada abierta solo dentro del test; guardrail del serializador ampliado en una
+entrada; E2E de descarga en el build de producción.
+
+**Correcciones de la primera revisión Codex R2 sobre F14-E (segunda de la fase; tres hallazgos).** (P2) La huella de archivo es un texto guardado junto a la lectura y no probaba que las filas serializadas fueran las del escenario: ahora se registran y verifican huellas canónicas del contenido completo de la `LecturaFinnegans` y de los `PagoPatagonia` exactos antes de serializar, y se rechazan decisiones del operador (`CONTENIDO_NO_AUTORIZADO`, `DECISIONES_NO_ADMITIDAS`). (P2) Una confirmación pendiente podía completarse tras cambiar la corrida, los parámetros o desmontarse el panel: ahora queda atada a una instantánea inmutable y a un contador de vigencia que cambia en esos tres casos. (P3) El manifiesto desaparecía tras descargar el TXT: ahora sigue disponible y la descarga del TXT no se reactiva.
+
+**Correcciones de la segunda revisión Codex R2 sobre F14-E (tercera de la fase; dos hallazgos, 01-12-2026).** Ambos en `src/ui/PanelTxtSinteticoCorridaPatagonia.tsx`. (P2) Si la corrida o los parámetros cambiaban durante la preparación o la confirmación, la operación caducada salía sin liberar el estado ocupado y «Preparar TXT» quedaba bloqueado: ahora la operación en curso queda atada a sus insumos y a su ticket; un cambio la deja de considerar en curso de inmediato y solo la propia operación puede retirarla, de modo que una operación vieja no desbloquea ni reemplaza a una nueva y nunca descarga bytes tras invalidarse; el desmontaje sigue invalidando lo pendiente. (P3) «Cancelar» seguía disponible tras solicitar la descarga e informaba que no se había creado ningún archivo: antes de confirmar se ofrece «Cancelar» (sin archivos creados); después de la descarga solo «Cerrar manifiesto», que oculta el manifiesto conservado e informa que la descarga ya fue solicitada al navegador. El manifiesto sigue disponible tras el TXT. Regresiones unitarias de UI: liberación inmediata ante cambio de parámetros y de corrida, aislamiento entre operaciones sucesivas, desmontaje durante la preparación, cancelar antes de confirmar y ausencia de cancelación tras la descarga (fallaban 3 de 12 antes de corregir; 12 de 12 después).
+
+**Pruebas finales (01-12-2026).** `npm run verify` en verde tras las últimas correcciones: 145 archivos y 2026 tests Vitest, build y `check:dist`, 41 E2E (incluido el circuito F14-E: 9 registros, 1818 bytes, SHA `9e910529…` con los parámetros de prueba, y manifiesto descargado con el mismo SHA, bytes y nombre del TXT); `check:sensitive` sin hallazgos. Compuertas productivas en `false`; sin cambios en `src/banks/`, golden, variante `VALIDA` ni Banco Nación.
+
+**Situación de revisión.** Revisiones Codex de F14: R2 3 de 3 (F14-D.7 y dos sobre F14-E) y adversarial R3 1 de 1 (F14-D.6). Los cinco hallazgos de las dos revisiones sobre F14-E están corregidos y no hay hallazgos conocidos abiertos. Las correcciones de la tercera revisión no fueron revisadas por Codex: no hubo una cuarta revisión ni aprobación expresa de Codex sobre ellas. `AGENTS.md` no define un procedimiento de excepción para ese caso. **Decisión D-105 (01-12-2026):** el responsable del proyecto autorizó el cierre local de F14-E aceptando expresamente el riesgo residual de una regresión no detectada en el panel de preparación y descarga. La aceptación se limita al código local para pruebas con datos sintéticos; no autoriza nóminas reales, envíos bancarios ni pagos productivos, no es una excepción general y no modifica la política Codex ni sus cupos.
+
+**Lo que no cambia.** `VALIDA` (808 bytes, `a146d8ad…`), golden técnicos, contratos,
+Banco Nación y compuertas (`false`). PAT-14 y PAT-9 siguen `INTERPRETACION_PENDIENTE`. El
+TXT es de prueba: no se envía al banco y no habilita pagos reales.
 
 ---
 
