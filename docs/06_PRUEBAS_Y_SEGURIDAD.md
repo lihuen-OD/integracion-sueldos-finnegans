@@ -387,6 +387,19 @@ acredita con evidencia externa.
     Correcciones R2 #4: una sola descarga programática por clic (TXT) y manifiesto con clic
     separado (mismo `Blob`); fallas de Web Crypto al preparar o autorizar liberan el panel y
     permiten reintentar a mano; operaciones obsoletas que fallan no cambian el estado.
+-   **F15-H3 (descarga técnica general Banco Nación GT200, D-106):** panel común
+    `PanelGeneracionTecnica` (extraído de H2; las pruebas y el E2E de H2 pasan sin cambios) y
+    envoltorio Nación (`tests/unit/ui/PanelGeneracionTecnicaBna.test.tsx`, núcleo real de H1):
+    Excel no registrados, confirmación obligatoria, una descarga por clic y manifiesto separado,
+    SHA y tamaño coincidentes, validación independiente de CBU, importe y CUIL por R2
+    (`tests/integration/decodificadorBnaIndependiente.ts`, posiciones de §2.2 de docs/04),
+    errores bloqueantes, parámetros inválidos, cambios de parámetros (incluidos textos libres),
+    corrida, perfil o hallazgos, cancelación, desmontaje, fallas de Web Crypto y del navegador,
+    y convivencia con Patagonia. Parámetros Nación evaluados solo con los validadores vigentes
+    (`tests/unit/run/parametrosTecnicosBna.test.ts`) y rechazo `PARAMETROS_INVALIDOS`
+    equivalente (`tests/integration/generacionTecnica.integracion.test.ts`). E2E desde Excel
+    (`tests/e2e/f15-h3-generacion-tecnica-nacion.spec.ts`): escenarios A y B, ambos bancos en la
+    misma corrida, compuertas bloqueadas y sin red.
 -   **CP-F7-D2 / CP-F7-E:** no hay test automatizado que pruebe aceptación
     bancaria. La evidencia es el acuse, la respuesta y el hash del archivo
     enviado.

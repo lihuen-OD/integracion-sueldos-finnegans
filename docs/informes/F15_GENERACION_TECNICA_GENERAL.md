@@ -31,6 +31,11 @@ Resumen para retomar (actualizado 01-12-2026).
   R2 #4 (`/codex:review --base 7e60ce6`) encontró **dos P2** en H2, corregidos (§8.8) e
   incluidos en un commit local de corrección (§8.9) **sin revisión Codex posterior**: Codex no
   aprobó H2. La R2 #5 debe revisarlos junto con H3.
+- **Subpaso en curso: H3** (R2, descarga técnica general Banco Nación GT200, §9):
+  implementado, con **commit local solo para fijar el alcance de la R2 #5** (§9.8); panel común
+  para ambos bancos, parámetros Nación con los validadores vigentes y rechazo tipado
+  `PARAMETROS_INVALIDOS`. `npm run verify` en verde. **Pendiente de auditoría independiente:**
+  R2 #5 (`/codex:review --base 054bbb0`, última del cupo). **No iniciar H4 sin instrucción explícita.**
 - **Compuertas productivas:** ambas en `false`; D-106 prohíbe modificarlas o reutilizarlas
   con otro significado (§2).
 - **Revisión de H0:** `/codex:review --scope working-tree` ejecutada por el usuario (R2 1 de 3):
@@ -673,3 +678,131 @@ E2E de H2, docs/06, docs/07 y este informe); sin archivos sin seguimiento ni rut
 tienen revisión Codex posterior**: Codex no aprobó H2. (3) El commit no es aprobación
 independiente ni homologación bancaria. (4) La R2 #5 (última del cupo de F15) debe cubrir las
 correcciones de §8.8 y H3. Compuertas productivas en `false`.
+
+---
+
+## 9. H3 — descarga técnica general Banco Nación GT200 (01-12-2026; R2; commit local para la R2 #5, pendiente de auditoría)
+
+Autorizado por el usuario el 01-12-2026 junto con el cierre condicionado de H2 (§8.9). Sin
+commit hasta la revisión del usuario; pendiente de la R2 #5.
+
+### 9.1 Alcance
+
+El operador configura la empresa, importa Finnegans y maestro (cualquier par compatible, sin
+lista de huellas), aplica el identificador de haberes Nación, concilia, completa los cuatro
+parámetros de envío Nación, prepara el TXT, revisa el resumen verificable (destino,
+registros por tipo, pagos, importe total, correspondencia registro ↔ pago, excluidas por neto
+cero, fecha y envío, origen, bytes, SHA-256, formato e interpretaciones pendientes), confirma
+y descarga el TXT; el manifiesto se descarga con un clic separado. Usa el contrato de H1 sin
+cambios de serializadores, specs, golden ni compuertas: `generarArchivoTecnico` y
+`autorizarDescargaTecnica` con el mismo control de vigencia que Patagonia.
+
+### 9.2 Archivos
+
+| Archivo | Cambio |
+|---|---|
+| `src/ui/PanelGeneracionTecnica.tsx` | **Nuevo.** Panel común extraído del panel H2 sin cambiar su máquina de estados ni su control de vigencia; textos y filas por banco como datos (`PRESENTACION`). `detalleRechazoTecnico`: estado, motivo, códigos de incidencias y puntos sin resolver, sin valores |
+| `src/ui/PanelGeneracionTecnicaPatagonia.tsx` | Envoltorio del panel común (mismos props, textos y `data-testid` de H2) |
+| `src/ui/PanelGeneracionTecnicaBna.tsx` | **Nuevo.** Envoltorio Nación (`data-testid` `…-tecnico-nacion`) |
+| `src/ui/PanelParametrosTecnicosBna.tsx` | **Nuevo.** Captura de fecha de compensación, número de envío, información criterio empresa y referencia unívoca; mensajes por campo |
+| `src/run/parametrosTecnicosBna.ts` | **Nuevo.** Evaluación de los cuatro parámetros con los validadores públicos vigentes de BNA (los del mapeo); sin valores por defecto ni transformación de texto |
+| `src/run/generacionTecnica.ts` | `generarBnaTecnico` rechaza con `PARAMETROS_INVALIDOS` antes del mapeo (antes terminaba como `GENERACION_FALLIDA`); no cambia qué corridas producen bytes |
+| `src/ui/App.tsx` | Estado de parámetros Nación (solo memoria; se reinicia con la corrida), panel de captura en el paso 5 y panel de generación tras el de Patagonia |
+| `src/ui/orquestacion.ts` | Reexporta tipos y la evaluación de parámetros Nación |
+| `tests/unit/ui/PanelGeneracionTecnicaBna.test.tsx` | **Nuevo.** 29 pruebas con el núcleo real de H1 |
+| `tests/unit/ui/PanelParametrosTecnicosBna.test.tsx`, `tests/unit/run/parametrosTecnicosBna.test.ts` | **Nuevos.** Captura y equivalencia con los validadores vigentes |
+| `tests/integration/decodificadorBnaIndependiente.ts` | **Nuevo.** Decodificador de prueba con posiciones transcriptas de docs/04 §2.2 |
+| `tests/integration/generacionTecnica.integracion.test.ts` | Parámetros Nación inválidos → `PARAMETROS_INVALIDOS`; 8 casos de equivalencia evaluación ↔ generación |
+| `tests/guardrails/generacionTecnica.test.ts` | Guardrails del panel H2 trasladados al panel común; envoltorios sin descarga, núcleo ni compuertas; parámetros Nación solo con la API pública de BNA |
+| `tests/e2e/f15-h3-generacion-tecnica-nacion.spec.ts` | **Nuevo.** 5 E2E desde Excel |
+
+Sin cambios en `src/banks/`, serializadores, specs, golden, fixtures sintéticos, compuertas ni
+F14-E. El E2E y las 18 pruebas unitarias de H2 pasan sin modificaciones sobre el panel común.
+Cambio visible menor en ambos bancos: la fila «Registros» muestra `R0 1 · R1 1 · R2 12` en lugar
+de los identificadores internos (`RPAT_R0 …`).
+
+### 9.3 Control de vigencia e integridad
+
+Idéntico a H2 (§8.3 y §8.8), ahora en el panel común y para ambos bancos: entrada y revisión
+leídas por `ref` en cada verificación y actualizadas en `useLayoutEffect` sobre
+`[banco, corrida, parámetros]`, cuyo cleanup incrementa la revisión y aborta; `AbortSignal` por
+operación (cancelar y desmontar); `try`/`catch`/`finally` en preparar y confirmar (Web Crypto),
+con limpieza de la operación propia y reintento manual; una operación caducada no toca el
+estado; una sola descarga programática por clic (el TXT, dentro de `entregar`), manifiesto con
+clic separado y repetible sobre el `Blob` de la misma entrega; uso único; mensajes de descarga
+«solicitada al navegador». La UI no recibe bytes: solo `Blob` dentro de `descargar`. Los cuatro
+parámetros Nación (incluidos los textos libres) participan de la instantánea y de la vigencia;
+los textos libres no salen al manifiesto.
+
+### 9.4 Reglas bancarias y advertencias
+
+Sin reglas nuevas. Parámetros: fecha AAAAMMDD de calendario real (`validarFechaCompensacionBna`;
+día hábil **no** verificado, BNA-7), número de envío de dígitos hasta 6 posiciones
+(`validarNumeroEnvioBna`), información criterio empresa y referencia con alfabeto
+A–Z/0–9/espacio y longitud de la spec (`validarTextoBna`; sin transformar, BNA-8); vacíos
+admitidos por el validador vigente (referencia: C-1; criterio: BNA-11 pendiente). Formato
+físico CRLF + CRLF final según D-106 (BNA-9 pendiente). Convenio (BNA-5), entidad/sucursal
+(BNA-6) y bloque 2 del CBU (BNA-2) siguen como en H1; el resumen lista las interpretaciones
+pendientes que informa la aptitud. El panel declara generación técnica pendiente de
+homologación, sin garantía de aceptación, y que la app no envía archivos ni ejecuta pagos.
+
+### 9.5 Pruebas
+
+- **Unitarias del panel Nación (29):** flujo completo con Excel no registrados (escenario A, 4
+  pagos): resumen, confirmación obligatoria, una descarga por clic, manifiesto separado y
+  repetible (mismo `Blob`), SHA y tamaño coincidentes, textos libres ausentes del manifiesto, y
+  **validación independiente** de cada R2 (CBU, importe y CUIL contra su fila de origen), total
+  del R3 y R1 (`SUE`, clase `1`, fecha); control de vigencia y aborto al desmontar; textos
+  libres vacíos; error bloqueante; sin identificador de haberes (estado de la fachada visible);
+  6 parámetros inválidos; detalle del rechazo solo con códigos; cambios de parámetros, textos
+  libres, corrida, perfil o hallazgos durante preparación o autorización; desmontaje y
+  cancelación; Web Crypto al preparar y al autorizar con reintento manual; operaciones
+  obsoletas que fallan; falla del navegador al iniciar la descarga; ambos paneles juntos.
+- **Parámetros:** 3 pruebas del panel de captura y 15 de la evaluación (incluida la
+  equivalencia con los validadores bancarios en una muestra de valores).
+- **Integración:** `PARAMETROS_INVALIDOS` tipado y 8 casos «genera ⇔ los validadores vigentes
+  aceptan los parámetros».
+- **E2E (5):** circuito completo con los escenarios A y B (no registrados) con validación
+  independiente de CBU, importe, CUIL y referencia por R2, totales del R3, SHA y tamaño contra el
+  manifiesto, manifiesto sin textos libres, descarga única, compuerta productiva bloqueada y
+  sin red externa; Nación y Patagonia en la misma corrida; cambio de parámetro retira el
+  resumen; parámetros inválidos. E2E de H2 y F14-E sin cambios, en verde.
+- `npm run verify` en verde (01-12-2026): 2230 tests (156 archivos), 50 E2E,
+  `check:sensitive` sin hallazgos, `check:dist` OK.
+
+### 9.6 No implementado y riesgos
+
+- No hay una vista previa registro por registro de Nación equivalente a
+  `PanelVistaPreviaPatagonia`: la vista previa verificable es el resumen del manifiesto
+  (cantidades, totales, correspondencia, SHA). Si se requiere, es trabajo adicional.
+- El manifiesto requiere un segundo clic; la app no puede comprobar que el navegador guardó
+  los archivos (igual que H2).
+- El rechazo `PARAMETROS_INVALIDOS` toca el núcleo de H1 (una comprobación previa con los
+  mismos validadores del mapeo); cubierto por la prueba de equivalencia.
+- Homologación: BNA-2, BNA-5, BNA-6, BNA-7, BNA-9 y BNA-11 siguen abiertos; ningún TXT es apto
+  para presentación sin homologación y autorización del banco.
+
+### 9.7 Alcance de la R2 #5 (verificado en el plugin)
+
+Comprobado en `codex` 1.0.6 (`commands/review.md`, `scripts/lib/git.mjs`): `/codex:review`
+admite `--base <ref>` (revisa `<ref>...HEAD`, solo commits) y `--scope
+auto|working-tree|branch` (`working-tree`: solo cambios sin commit), sin texto de foco. Las
+correcciones de H2 están en `d8118c0` y H3 sin commit: ninguna opción cubre ambas a la vez.
+Recomendado: tras la revisión del usuario, commit local de H3 autorizado expresamente y luego
+`/codex:review --base 054bbb0` (rango `054bbb0...HEAD`: correcciones de H2 + H3, incluido el
+panel común completo). La R2 #5 es la última del cupo de F15 (5 de 5): cualquier corrección
+posterior quedaría sin revisión y requeriría una ampliación autorizada y documentada antes de
+consumirla (§5).
+
+### 9.8 Commit local para la revisión R2 #5 (01-12-2026)
+
+El usuario autorizó un commit local de H3 **solo para fijar el alcance** de la R2 #5
+(alternativa recomendada en §9.7): no es aprobación de Codex, cierre definitivo de H3 ni
+homologación bancaria. **H3 queda pendiente de auditoría independiente.** La revisión se
+ejecuta con `/codex:review --base 054bbb0` sobre `054bbb0...HEAD` (correcciones P2 de H2 en
+`d8118c0` + H3). Foco esperado (el comando no admite texto de foco; se registra para el triage):
+independencia entre bancos, ausencia de regresiones en Patagonia por el panel común,
+imposibilidad de autorizar descargas obsoletas, correspondencia exacta de TXT y manifiesto con
+la corrida validada, validación BNA sin efecto en bytes y sin aceptar parámetros inválidos,
+liberación de controles ante errores asíncronos y no exposición de datos personales o
+bancarios. Sin push, PR ni merge; H4 no iniciado.

@@ -57,6 +57,7 @@ import {
   evaluarParametrosEnvioPatagonia,
   type ParametrosEnvioCapturadosPatagonia,
 } from './parametrosEnvioPatagonia';
+import { evaluarParametrosTecnicosBna } from './parametrosTecnicosBna';
 import { huellaRevisionMaestro } from './revision';
 import { CONFIGURACION_TECNICA_VISTA_PREVIA_PATAGONIA } from './vistaPreviaPatagonia';
 
@@ -813,6 +814,11 @@ async function generarBnaTecnico(
   instantanea: InstantaneaGeneracionTecnica,
   parametros: ParametrosPublicosManifiesto,
 ): Promise<ResultadoGeneracionTecnica> {
+  // F15-H3: los mismos validadores que aplica el mapeo BNA, evaluados antes para devolver un
+  // rechazo tipado (sin esto, un parámetro inválido terminaba como falla de serialización).
+  if (!evaluarParametrosTecnicosBna(captura).completos) {
+    return rechazar('BNA_GT_HABERES', 'PARAMETROS_INVALIDOS');
+  }
   const parametrosEnvio: ParametrosEnvioBna = {
     ...FORMATO_FISICO_TECNICO_BNA,
     fechaCompensacion: captura.fechaCompensacion,

@@ -103,8 +103,10 @@ describe('F15-H1 · guardrail de separación entre generación técnica y compue
   });
 });
 
-describe('F15-H2 · el panel Patagonia descarga solo por el contrato de H1', () => {
-  const RUTA = 'src/ui/PanelGeneracionTecnicaPatagonia.tsx';
+// F15-H3: la lógica de descarga de ambos bancos vive en el panel común; los envoltorios por
+// banco solo fijan el banco y no tocan descarga, bytes, núcleo ni compuertas.
+describe('F15-H2/H3 · el panel común descarga solo por el contrato de H1', () => {
+  const RUTA = 'src/ui/PanelGeneracionTecnica.tsx';
 
   it('usa autorizarDescargaTecnica y no bytes, serializadores, fachadas ni compuertas', () => {
     const texto = leer(RUTA);
@@ -139,5 +141,31 @@ describe('F15-H2 · el panel Patagonia descarga solo por el contrato de H1', () 
       'downloadBlob(entregado.manifiesto, entregado.nombreManifiesto)',
     ]);
     expect(texto).not.toMatch(/new Blob\(/);
+  });
+
+  it.each([
+    ['src/ui/PanelGeneracionTecnicaPatagonia.tsx', 'PATAGONIA_B2'],
+    ['src/ui/PanelGeneracionTecnicaBna.tsx', 'BNA_GT_HABERES'],
+  ])('%s solo delega en el panel común con banco %s', (ruta, banco) => {
+    const texto = leer(ruta);
+    expect(texto).toContain(`<PanelGeneracionTecnica banco="${banco}"`);
+    for (const prohibido of [
+      /downloadBlob|downloadBytes/,
+      /autorizarDescargaTecnica|generarArchivoTecnico|\.entregar\(/,
+      /copiaBytesArchivoTecnico|new Blob\(/,
+      COMPUERTA,
+    ]) {
+      expect(texto).not.toMatch(prohibido);
+    }
+  });
+
+  it('los parámetros Nación se evalúan solo con los validadores públicos vigentes de BNA', () => {
+    const texto = leer('src/run/parametrosTecnicosBna.ts')
+      .split('\n')
+      .filter((linea) => !linea.trimStart().startsWith('//'))
+      .join('\n');
+    expect(texto).toMatch(/from '\.\.\/banks\/bna';/);
+    expect(texto).not.toMatch(COMPUERTA);
+    expect(texto).not.toMatch(/toUpperCase|normalize\(|padStart|padEnd/);
   });
 });

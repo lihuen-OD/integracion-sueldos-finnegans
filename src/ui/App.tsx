@@ -57,6 +57,9 @@ import { PanelDescargaHomologacionSintetica } from './PanelDescargaHomologacionS
 import { PanelVistaPreviaPatagonia } from './PanelVistaPreviaPatagonia';
 import { PanelTxtSinteticoCorridaPatagonia } from './PanelTxtSinteticoCorridaPatagonia';
 import { PanelGeneracionTecnicaPatagonia } from './PanelGeneracionTecnicaPatagonia';
+import { PanelGeneracionTecnicaBna } from './PanelGeneracionTecnicaBna';
+import { PanelParametrosTecnicosBna } from './PanelParametrosTecnicosBna';
+import { parametrosTecnicosBnaIniciales, type ParametrosTecnicosBna } from './orquestacion';
 import { PanelParametrosEnvioPatagonia } from './PanelParametrosEnvioPatagonia';
 import { vistaPreviaPatagonia } from '../run/vistaPreviaPatagonia';
 import {
@@ -94,6 +97,11 @@ export function App() {
   // fecha de presentación arranca como propuesta editable; los demás, vacíos.
   const [parametrosEnvioPatagonia, setParametrosEnvioPatagonia] =
     useState<ParametrosEnvioCapturadosPatagonia>(parametrosEnvioPatagoniaIniciales);
+  // F15-H3: parámetros de envío Nación para la generación técnica. Solo en la sesión (D-065),
+  // sin valores predeterminados; se reinician con la corrida, como los de Patagonia.
+  const [parametrosTecnicosBna, setParametrosTecnicosBna] = useState<ParametrosTecnicosBna>(
+    parametrosTecnicosBnaIniciales,
+  );
   const ticketConciliacion = useRef(0);
   // El feedback de edición es del EMPLEADO del detalle; se descarta al abrir/cerrar detalle,
   // al reemplazar insumos, al cargar el perfil, la demo o al reiniciar la corrida. Nunca
@@ -263,6 +271,7 @@ export function App() {
     setVersionFinnegans((version) => version + 1);
     setVersionConfiguracion((version) => version + 1);
     setParametrosEnvioPatagonia(parametrosEnvioPatagoniaIniciales());
+    setParametrosTecnicosBna(parametrosTecnicosBnaIniciales());
     limpiarEdicion();
     setPasoActivo('paso-carga');
   }
@@ -890,6 +899,14 @@ export function App() {
               cambiar={setParametrosEnvioPatagonia}
             />
           </div>
+          {/* F15-H3: captura de parámetros Nación para la generación técnica; igual que los de
+              Patagonia, completarlos no declara aptitud, homologación ni descarga. */}
+          <div className="mt-4">
+            <PanelParametrosTecnicosBna
+              valor={parametrosTecnicosBna}
+              cambiar={setParametrosTecnicosBna}
+            />
+          </div>
 
           {resultado === null ? (
             <div className="mt-4">
@@ -924,6 +941,8 @@ export function App() {
                 estado={estado}
                 parametros={parametrosEnvioPatagonia}
               />
+              {/* F15-H3 (D-106): mismo panel común para Banco Nación GT200. */}
+              <PanelGeneracionTecnicaBna estado={estado} parametros={parametrosTecnicosBna} />
               {/* D-104 (F14-E): TXT de prueba desde la corrida, solo para escenarios
                   sintéticos autorizados por huella; la fachada vuelve a verificar todo. */}
               <PanelTxtSinteticoCorridaPatagonia

@@ -24,6 +24,7 @@ import {
   escenarioAutorizadoDeCorrida,
   prepararTxtSinteticoCorridaPatagonia,
 } from '../../src/run/txtSinteticoCorridaPatagonia';
+import { evaluarParametrosTecnicosBna } from '../../src/run/parametrosTecnicosBna';
 import { CONFIGURACION_TECNICA_VISTA_PREVIA_PATAGONIA } from '../../src/run/vistaPreviaPatagonia';
 import { finnegansXlsx, maestroXlsx } from '../fixtures/synthetic/escenarios';
 import {
@@ -265,9 +266,42 @@ describe('F15-H1 · corridas inválidas: rechazo tipado y sin bytes', () => {
       corrida,
       parametros: { ...PARAMETROS_BNA_TECNICOS, fechaCompensacion: '20260231' },
     });
-    expect(resultado.estado).toBe('RECHAZADO');
+    // F15-H3: rechazo tipado antes del mapeo (mismos validadores que el mapeo BNA).
+    expect(resultado).toMatchObject({ estado: 'RECHAZADO', codigo: 'PARAMETROS_INVALIDOS' });
     expect('bytes' in resultado).toBe(false);
   });
+
+  it.each<[string, Partial<typeof PARAMETROS_BNA_TECNICOS>, boolean]>([
+    ['válidos', {}, true],
+    [
+      'criterio y referencia vacíos (validador vigente; BNA-11 pendiente)',
+      { infoCriterioEmpresa: '', referenciaUnivoca: '' },
+      true,
+    ],
+    ['envío de 6 dígitos', { numeroEnvio: '000001' }, true],
+    ['envío vacío', { numeroEnvio: '' }, false],
+    ['envío de 7 dígitos', { numeroEnvio: '1234567' }, false],
+    ['criterio con minúsculas (BNA-8)', { infoCriterioEmpresa: 'haberes' }, false],
+    ['criterio de 21 caracteres', { infoCriterioEmpresa: 'A'.repeat(21) }, false],
+    ['referencia con signos', { referenciaUnivoca: 'REF-1' }, false],
+  ])(
+    'F15-H3 · parámetros Nación %s: genera solo si los validadores vigentes los aceptan',
+    async (_caso, cambios, genera) => {
+      const corrida = await corridaTecnicaLista(ESCENARIO_TECNICO_A);
+      const parametros = { ...PARAMETROS_BNA_TECNICOS, ...cambios };
+      expect(evaluarParametrosTecnicosBna(parametros).completos).toBe(genera);
+      const resultado = await generarArchivoTecnico({
+        banco: 'BNA_GT_HABERES',
+        corrida,
+        parametros,
+      });
+      if (genera) {
+        expect(resultado.estado).toBe('GENERADO_TECNICO');
+      } else {
+        expect(resultado).toMatchObject({ estado: 'RECHAZADO', codigo: 'PARAMETROS_INVALIDOS' });
+      }
+    },
+  );
 
   it('un banco sin filas asignadas no genera archivo vacío', async () => {
     const corrida = await corridaTecnicaLista({ ...ESCENARIO_TECNICO_A, nacion: 0 });
