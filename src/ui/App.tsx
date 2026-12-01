@@ -59,6 +59,8 @@ import { PanelTxtSinteticoCorridaPatagonia } from './PanelTxtSinteticoCorridaPat
 import { PanelGeneracionTecnicaPatagonia } from './PanelGeneracionTecnicaPatagonia';
 import { PanelGeneracionTecnicaBna } from './PanelGeneracionTecnicaBna';
 import { PanelParametrosTecnicosBna } from './PanelParametrosTecnicosBna';
+import { PanelEntregasTecnicas } from './PanelEntregasTecnicas';
+import { ProveedorEntregasTecnicas } from './historialEntregasTecnicas';
 import { parametrosTecnicosBnaIniciales, type ParametrosTecnicosBna } from './orquestacion';
 import { PanelParametrosEnvioPatagonia } from './PanelParametrosEnvioPatagonia';
 import { vistaPreviaPatagonia } from '../run/vistaPreviaPatagonia';
@@ -438,581 +440,593 @@ export function App() {
   ];
 
   return (
-    <div className="min-h-screen bg-slate-100">
-      <header className="bg-marca-950 text-white">
-        <div className="mx-auto flex max-w-6xl flex-col gap-4 px-4 py-6 sm:flex-row sm:items-start sm:justify-between">
-          <div>
-            <p className="text-xs font-semibold tracking-[0.18em] text-marca-300 uppercase">
-              Recursos Humanos · asistente local
-            </p>
-            <h1 className="mt-1 text-2xl font-semibold tracking-tight sm:text-3xl">
-              Conciliación de liquidaciones
-            </h1>
-            <p className="mt-1 max-w-2xl text-sm text-marca-200">
-              De Finnegans a los archivos de Banco Nación y Banco Patagonia, con revisión paso a
-              paso y sin enviar datos a internet.
+    // F15-H3 (R2 #5 P2): historial de entregas técnicas de la sesión, en la raíz estable de la
+    // app para que ningún manifiesto se pierda al cambiar la corrida o desmontar un panel.
+    <ProveedorEntregasTecnicas>
+      <div className="min-h-screen bg-slate-100">
+        <header className="bg-marca-950 text-white">
+          <div className="mx-auto flex max-w-6xl flex-col gap-4 px-4 py-6 sm:flex-row sm:items-start sm:justify-between">
+            <div>
+              <p className="text-xs font-semibold tracking-[0.18em] text-marca-300 uppercase">
+                Recursos Humanos · asistente local
+              </p>
+              <h1 className="mt-1 text-2xl font-semibold tracking-tight sm:text-3xl">
+                Conciliación de liquidaciones
+              </h1>
+              <p className="mt-1 max-w-2xl text-sm text-marca-200">
+                De Finnegans a los archivos de Banco Nación y Banco Patagonia, con revisión paso a
+                paso y sin enviar datos a internet.
+              </p>
+            </div>
+            <div
+              className="rounded-xl border border-marca-700 bg-marca-900/70 p-3 sm:min-w-72"
+              data-testid="corrida-barra"
+            >
+              <p className="text-xs font-semibold tracking-wide text-marca-300 uppercase">
+                Estado de la corrida
+              </p>
+              <p className="mt-1 text-sm text-marca-50" data-testid="resumen-carga">
+                {[
+                  `Finnegans: ${estado.finnegans === null ? 'pendiente' : 'cargada'}`,
+                  `Maestro: ${estado.maestroRevision === null ? 'pendiente' : 'cargado'}`,
+                  `Empresa: ${estado.perfil === null ? 'sin configurar' : 'configurada'}`,
+                ].join(' · ')}
+              </p>
+              <button
+                type="button"
+                onClick={reiniciar}
+                data-testid="boton-reiniciar"
+                className="mt-2 rounded-lg border border-marca-500 px-3 py-1.5 text-sm font-medium text-marca-50 hover:bg-marca-800"
+              >
+                Reiniciar corrida (descarta todo)
+              </button>
+            </div>
+          </div>
+        </header>
+
+        <div className="border-b border-amber-300 bg-amber-50">
+          <div className="mx-auto max-w-6xl px-4 py-3">
+            <p role="note" className="text-sm text-amber-950">
+              <strong>Todo funciona en tu computadora</strong> (sin internet ni almacenamiento).{' '}
+              <strong>No apto para pagos.</strong> Los archivos bancarios quedan pendientes de
+              homologación.
             </p>
           </div>
-          <div
-            className="rounded-xl border border-marca-700 bg-marca-900/70 p-3 sm:min-w-72"
-            data-testid="corrida-barra"
-          >
-            <p className="text-xs font-semibold tracking-wide text-marca-300 uppercase">
-              Estado de la corrida
-            </p>
-            <p className="mt-1 text-sm text-marca-50" data-testid="resumen-carga">
-              {[
-                `Finnegans: ${estado.finnegans === null ? 'pendiente' : 'cargada'}`,
-                `Maestro: ${estado.maestroRevision === null ? 'pendiente' : 'cargado'}`,
-                `Empresa: ${estado.perfil === null ? 'sin configurar' : 'configurada'}`,
-              ].join(' · ')}
-            </p>
-            <button
-              type="button"
-              onClick={reiniciar}
-              data-testid="boton-reiniciar"
-              className="mt-2 rounded-lg border border-marca-500 px-3 py-1.5 text-sm font-medium text-marca-50 hover:bg-marca-800"
-            >
-              Reiniciar corrida (descarta todo)
-            </button>
-          </div>
-        </div>
-      </header>
-
-      <div className="border-b border-amber-300 bg-amber-50">
-        <div className="mx-auto max-w-6xl px-4 py-3">
-          <p role="note" className="text-sm text-amber-950">
-            <strong>Todo funciona en tu computadora</strong> (sin internet ni almacenamiento).{' '}
-            <strong>No apto para pagos.</strong> Los archivos bancarios quedan pendientes de
-            homologación.
-          </p>
-        </div>
-      </div>
-
-      <ProgresoPasos
-        pasos={pasos}
-        activoId={pasoActivo}
-        onNavegar={(id) => {
-          setPasoActivo(id);
-        }}
-      />
-
-      <main className="mx-auto max-w-6xl px-4 py-8">
-        <div aria-live="polite">
-          {aviso !== null && (
-            <p
-              role="alert"
-              data-testid="aviso-orquesta"
-              className="mb-4 rounded-lg border border-red-300 bg-red-50 px-3 py-2 text-sm font-medium text-red-800"
-            >
-              {aviso}
-            </p>
-          )}
         </div>
 
-        <ZonaCarga
-          cargarFinnegans={cargarFinnegans}
-          cargarMaestro={cargarMaestro}
-          extrasMaestro={
-            estado.maestroRevision === null ? null : (
-              <div className="mt-3 rounded-lg border border-slate-200 bg-slate-50 p-2.5">
-                <p className="text-sm font-medium" data-testid="revision-maestro">
-                  {`Versión del maestro: ${String(estado.maestroRevision.numero)}`}
-                </p>
-                <p className="mt-1 text-xs text-slate-500">
-                  El archivo original no se modifica: la app guarda tus cambios de esta sesión y
-                  puede descargar el maestro actualizado con ellos.
-                </p>
-                <button
-                  type="button"
-                  data-testid="boton-exportar-maestro"
-                  onClick={() => void exportarMaestro()}
-                  className="mt-2 rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-sm font-medium hover:bg-slate-100"
-                >
-                  Descargar maestro con mis cambios (XLSX)
-                </button>
-              </div>
-            )
-          }
-          cargado={{
-            finnegans: estado.finnegans === null ? null : { filas: estado.finnegans.lineas.length },
-            maestro:
-              estado.maestroRevision === null
-                ? null
-                : { registros: estado.maestroRevision.registros.length },
+        <ProgresoPasos
+          pasos={pasos}
+          activoId={pasoActivo}
+          onNavegar={(id) => {
+            setPasoActivo(id);
           }}
-          demo={
-            import.meta.env.DEV ? (
-              <Boton
-                onClick={() => void cargarDemo()}
-                disabled={empujandoDemo}
-                data-testid="boton-demo"
-              >
-                Cargar corrida demo (desarrollo, datos sintéticos)
-              </Boton>
-            ) : null
-          }
         />
-        <div data-testid="paso-empresa">
-          <PanelPerfil
-            key={`configuracion-${String(versionConfiguracion)}`}
-            perfil={estado.perfil}
-            cargarPerfil={cargarPerfil}
-          />
-        </div>
 
-        <section
-          id="paso-selecciones"
-          className="mt-10 scroll-mt-24"
-          aria-labelledby="selecciones-titulo"
-          data-testid="paso-selecciones"
-        >
-          <EncabezadoSeccion
-            id="selecciones-titulo"
-            numero="2"
-            titulo="Configurar tipos de haberes"
-            descripcion="Definí, por descripción exacta de Finnegans, el identificador de haberes de Banco Nación y el tipo de liquidación (R2) de Banco Patagonia. Nunca se elige por vos."
-            acciones={<Insignia tono="atencion">Sin preselección</Insignia>}
-          />
-
-          {estado.finnegans === null ? (
-            <div className="mt-4">
-              <Vacio
-                titulo="Primero cargá la liquidación de Finnegans."
-                acciones={<EnlaceBoton href="#paso-carga">Volver a Cargar archivos</EnlaceBoton>}
+        <main className="mx-auto max-w-6xl px-4 py-8">
+          <div aria-live="polite">
+            {aviso !== null && (
+              <p
+                role="alert"
+                data-testid="aviso-orquesta"
+                className="mb-4 rounded-lg border border-red-300 bg-red-50 px-3 py-2 text-sm font-medium text-red-800"
               >
-                <p>Las descripciones a configurar salen de la liquidación cargada.</p>
-              </Vacio>
-            </div>
-          ) : (
-            <div className="mt-4 space-y-4">
-              <div className="grid gap-2 sm:grid-cols-2">
-                <Metrica
-                  etiqueta="Descripciones Banco Nación"
-                  valor={String(descripcionesBna.length)}
-                  detalle={
-                    pendientesSeleccionBna === 0
-                      ? 'Sin pendientes de selección'
-                      : `${String(pendientesSeleccionBna)} sin selección aplicada`
-                  }
-                  tono={pendientesSeleccionBna === 0 ? 'exito' : 'atencion'}
-                />
-                <Metrica
-                  etiqueta="Descripciones Banco Patagonia"
-                  valor={String(descripcionesPatagonia.length)}
-                  detalle={
-                    pendientesSeleccionPatagonia === 0
-                      ? 'Sin pendientes de selección'
-                      : `${String(pendientesSeleccionPatagonia)} sin selección aplicada`
-                  }
-                  tono={pendientesSeleccionPatagonia === 0 ? 'exito' : 'atencion'}
-                />
-              </div>
-
-              {descripcionesBna.length > 0 ? (
-                <PanelIdentificadorHaberesBna
-                  key={`bna-${String(versionFinnegans)}`}
-                  huellaFinnegans={
-                    preparacionSeleccionBna.ok ? preparacionSeleccionBna.value.huellaFinnegans : ''
-                  }
-                  descripciones={descripcionesBna}
-                  aplicar={aplicarSeleccionesBna}
-                  invalidar={invalidarSeleccionBna}
-                />
-              ) : (
-                <Tarjeta
-                  titulo="Banco Nación · identificador de haberes"
-                  descripcion="No hay descripciones de Banco Nación en esta liquidación."
-                >
-                  <p className="text-sm text-slate-600">
-                    Si cargás otra liquidación con filas de Banco Nación, acá vas a poder asignar el
-                    identificador de haberes.
-                  </p>
-                </Tarjeta>
-              )}
-
-              {descripcionesPatagonia.length > 0 ? (
-                <PanelTipoLiquidacionPatagonia
-                  key={`patagonia-${String(versionFinnegans)}`}
-                  huellaFinnegans={
-                    preparacionSeleccionPatagonia.ok
-                      ? preparacionSeleccionPatagonia.value.huellaFinnegans
-                      : ''
-                  }
-                  descripciones={descripcionesPatagonia}
-                  aplicar={aplicarSeleccionesPatagonia}
-                  invalidar={invalidarSeleccionPatagonia}
-                />
-              ) : (
-                <Tarjeta
-                  titulo="Banco Patagonia · tipo de liquidación (R2)"
-                  descripcion="No hay descripciones de Banco Patagonia en esta liquidación."
-                >
-                  <p className="text-sm text-slate-600">
-                    Si cargás otra liquidación con filas de Banco Patagonia, acá vas a poder asignar
-                    el tipo de liquidación (R2).
-                  </p>
-                </Tarjeta>
-              )}
-
-              <Mensaje
-                tono="info"
-                rol="status"
-                titulo="Los cambios de selección se notan al validar"
-              >
-                <p>
-                  Esta pantalla no aplica códigos por defecto. Después de configurar, volvé a
-                  «Validar liquidación» para que la corrida use las selecciones aplicadas.
-                </p>
-              </Mensaje>
-            </div>
-          )}
-        </section>
-
-        <section
-          id="paso-validacion"
-          className="mt-10 scroll-mt-24"
-          aria-labelledby="validacion-titulo"
-          data-testid="paso-conciliar"
-        >
-          <EncabezadoSeccion
-            id="validacion-titulo"
-            numero="3"
-            titulo="Validar liquidación"
-            descripcion="La conciliación es siempre explícita. Si cambiaste archivos, datos, la configuración de la empresa, las selecciones o las decisiones, presioná el botón nuevamente."
-            acciones={
-              <Insignia tono={resultado === null ? 'neutral' : 'exito'}>
-                {resultado === null ? 'Pendiente' : 'Validación vigente'}
-              </Insignia>
-            }
-          />
-
-          <div className="mt-4 grid gap-4 lg:grid-cols-[1.35fr_1fr]">
-            <Tarjeta
-              titulo="Ejecutar la validación"
-              descripcion="Cruza la liquidación, el maestro, la configuración de la empresa y las decisiones de esta corrida. No modifica los archivos originales."
-            >
-              <ul className="space-y-2 text-sm">
-                <li className="flex flex-wrap items-center gap-2">
-                  <Insignia tono={estado.finnegans === null ? 'atencion' : 'exito'}>
-                    {estado.finnegans === null ? 'Pendiente' : 'Cargada'}
-                  </Insignia>
-                  Liquidación de Finnegans
-                </li>
-                <li className="flex flex-wrap items-center gap-2">
-                  <Insignia tono={estado.maestroRevision === null ? 'atencion' : 'exito'}>
-                    {estado.maestroRevision === null ? 'Pendiente' : 'Cargado'}
-                  </Insignia>
-                  Maestro de empleados
-                </li>
-                <li className="flex flex-wrap items-center gap-2">
-                  <Insignia tono={estado.perfil === null ? 'neutral' : 'exito'}>
-                    {estado.perfil === null ? 'Sin configurar' : 'Configurada'}
-                  </Insignia>
-                  Configuración de la empresa
-                </li>
-              </ul>
-
-              {(pendientesSeleccionBna > 0 || pendientesSeleccionPatagonia > 0) && (
-                <Mensaje tono="atencion" rol="status" className="mt-3">
-                  <p>
-                    Quedan {String(pendientesSeleccionBna)} descripciones de Banco Nación y{' '}
-                    {String(pendientesSeleccionPatagonia)} de Banco Patagonia sin selección
-                    aplicada. Mientras falte al menos una descripción, la selección queda como
-                    borrador y no resuelve ninguna fila: la validación las seguirá marcando como
-                    bloqueos. Completá todas en el paso 2.
-                  </p>
-                  <a
-                    href="#paso-selecciones"
-                    className="mt-1 inline-block font-semibold text-marca-800 underline"
-                  >
-                    Ir a Configurar tipos de haberes
-                  </a>
-                </Mensaje>
-              )}
-
-              <div className="mt-4">
-                <Boton
-                  variante="primario"
-                  className="px-5 py-2.5 text-base"
-                  onClick={() => void conciliar()}
-                  disabled={!ambos}
-                  data-testid="boton-conciliar"
-                >
-                  {resultado === null ? 'Conciliar ahora' : 'Conciliar nuevamente'}
-                </Boton>
-              </div>
-              <div aria-live="polite">
-                {resultado === null && (
-                  <p className="mt-2 text-sm text-amber-800" data-testid="sin-conciliar">
-                    {ambos
-                      ? (mensajeCorrida ??
-                        'Los archivos están listos. Falta ejecutar la conciliación.')
-                      : 'Cargá Finnegans y el maestro para habilitar la conciliación.'}
-                  </p>
-                )}
-                {resultado !== null && (
-                  <p className="mt-2 text-sm text-emerald-800" data-testid="conciliacion-vigente">
-                    Los resultados visibles corresponden al estado actual de la corrida.
-                  </p>
-                )}
-              </div>
-            </Tarjeta>
-
-            <Tarjeta titulo="Qué revisa la validación">
-              <ul className="list-disc space-y-1.5 pl-5 text-sm text-slate-700">
-                <li>Cada fila termina incluida, excluida por neto cero o pendiente.</li>
-                <li>Los datos bancarios se comparan con el maestro, sin completar faltantes.</li>
-                <li>Las decisiones del operador se revalidan contra los datos vigentes.</li>
-                <li>El resultado por banco no afirma homologación ni autoriza pagos.</li>
-              </ul>
-            </Tarjeta>
+                {aviso}
+              </p>
+            )}
           </div>
 
-          {resultado !== null && proyeccion !== null && (
-            <div className="mt-6 space-y-6">
-              <PanelAccion
-                accionables={proyeccion.accionables}
-                filas={resultado.filas}
-                resolver={resolver}
-              />
-              <PanelDecisiones
-                aplicadas={resultado.decisiones.aplicadas}
-                noAplicadas={resultado.decisiones.noAplicadas}
-              />
-            </div>
-          )}
-        </section>
-
-        <section
-          id="paso-revision"
-          className="mt-10 scroll-mt-24"
-          aria-labelledby="revision-titulo"
-          data-testid="paso-revision"
-        >
-          <EncabezadoSeccion
-            id="revision-titulo"
-            numero="4"
-            titulo="Revisar empleados"
-            descripcion="Después de validar, acá ves cada empleado con su destino, sus datos bancarios y las incidencias que requieren revisión."
-            acciones={
-              <Insignia tono={resultado === null ? 'neutral' : 'exito'}>
-                {resultado === null ? 'Sin validar' : 'Revisión disponible'}
-              </Insignia>
+          <ZonaCarga
+            cargarFinnegans={cargarFinnegans}
+            cargarMaestro={cargarMaestro}
+            extrasMaestro={
+              estado.maestroRevision === null ? null : (
+                <div className="mt-3 rounded-lg border border-slate-200 bg-slate-50 p-2.5">
+                  <p className="text-sm font-medium" data-testid="revision-maestro">
+                    {`Versión del maestro: ${String(estado.maestroRevision.numero)}`}
+                  </p>
+                  <p className="mt-1 text-xs text-slate-500">
+                    El archivo original no se modifica: la app guarda tus cambios de esta sesión y
+                    puede descargar el maestro actualizado con ellos.
+                  </p>
+                  <button
+                    type="button"
+                    data-testid="boton-exportar-maestro"
+                    onClick={() => void exportarMaestro()}
+                    className="mt-2 rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-sm font-medium hover:bg-slate-100"
+                  >
+                    Descargar maestro con mis cambios (XLSX)
+                  </button>
+                </div>
+              )
+            }
+            cargado={{
+              finnegans:
+                estado.finnegans === null ? null : { filas: estado.finnegans.lineas.length },
+              maestro:
+                estado.maestroRevision === null
+                  ? null
+                  : { registros: estado.maestroRevision.registros.length },
+            }}
+            demo={
+              import.meta.env.DEV ? (
+                <Boton
+                  onClick={() => void cargarDemo()}
+                  disabled={empujandoDemo}
+                  data-testid="boton-demo"
+                >
+                  Cargar corrida demo (desarrollo, datos sintéticos)
+                </Boton>
+              ) : null
             }
           />
+          <div data-testid="paso-empresa">
+            <PanelPerfil
+              key={`configuracion-${String(versionConfiguracion)}`}
+              perfil={estado.perfil}
+              cargarPerfil={cargarPerfil}
+            />
+          </div>
 
-          {resultado === null ? (
-            <div className="mt-4 space-y-4">
-              <div className="grid gap-2 sm:grid-cols-3">
-                <Metrica
-                  etiqueta="Filas de Finnegans"
-                  valor={estado.finnegans === null ? '—' : String(estado.finnegans.lineas.length)}
-                  detalle={estado.finnegans === null ? 'Sin cargar' : 'Leídas'}
+          <section
+            id="paso-selecciones"
+            className="mt-10 scroll-mt-24"
+            aria-labelledby="selecciones-titulo"
+            data-testid="paso-selecciones"
+          >
+            <EncabezadoSeccion
+              id="selecciones-titulo"
+              numero="2"
+              titulo="Configurar tipos de haberes"
+              descripcion="Definí, por descripción exacta de Finnegans, el identificador de haberes de Banco Nación y el tipo de liquidación (R2) de Banco Patagonia. Nunca se elige por vos."
+              acciones={<Insignia tono="atencion">Sin preselección</Insignia>}
+            />
+
+            {estado.finnegans === null ? (
+              <div className="mt-4">
+                <Vacio
+                  titulo="Primero cargá la liquidación de Finnegans."
+                  acciones={<EnlaceBoton href="#paso-carga">Volver a Cargar archivos</EnlaceBoton>}
+                >
+                  <p>Las descripciones a configurar salen de la liquidación cargada.</p>
+                </Vacio>
+              </div>
+            ) : (
+              <div className="mt-4 space-y-4">
+                <div className="grid gap-2 sm:grid-cols-2">
+                  <Metrica
+                    etiqueta="Descripciones Banco Nación"
+                    valor={String(descripcionesBna.length)}
+                    detalle={
+                      pendientesSeleccionBna === 0
+                        ? 'Sin pendientes de selección'
+                        : `${String(pendientesSeleccionBna)} sin selección aplicada`
+                    }
+                    tono={pendientesSeleccionBna === 0 ? 'exito' : 'atencion'}
+                  />
+                  <Metrica
+                    etiqueta="Descripciones Banco Patagonia"
+                    valor={String(descripcionesPatagonia.length)}
+                    detalle={
+                      pendientesSeleccionPatagonia === 0
+                        ? 'Sin pendientes de selección'
+                        : `${String(pendientesSeleccionPatagonia)} sin selección aplicada`
+                    }
+                    tono={pendientesSeleccionPatagonia === 0 ? 'exito' : 'atencion'}
+                  />
+                </div>
+
+                {descripcionesBna.length > 0 ? (
+                  <PanelIdentificadorHaberesBna
+                    key={`bna-${String(versionFinnegans)}`}
+                    huellaFinnegans={
+                      preparacionSeleccionBna.ok
+                        ? preparacionSeleccionBna.value.huellaFinnegans
+                        : ''
+                    }
+                    descripciones={descripcionesBna}
+                    aplicar={aplicarSeleccionesBna}
+                    invalidar={invalidarSeleccionBna}
+                  />
+                ) : (
+                  <Tarjeta
+                    titulo="Banco Nación · identificador de haberes"
+                    descripcion="No hay descripciones de Banco Nación en esta liquidación."
+                  >
+                    <p className="text-sm text-slate-600">
+                      Si cargás otra liquidación con filas de Banco Nación, acá vas a poder asignar
+                      el identificador de haberes.
+                    </p>
+                  </Tarjeta>
+                )}
+
+                {descripcionesPatagonia.length > 0 ? (
+                  <PanelTipoLiquidacionPatagonia
+                    key={`patagonia-${String(versionFinnegans)}`}
+                    huellaFinnegans={
+                      preparacionSeleccionPatagonia.ok
+                        ? preparacionSeleccionPatagonia.value.huellaFinnegans
+                        : ''
+                    }
+                    descripciones={descripcionesPatagonia}
+                    aplicar={aplicarSeleccionesPatagonia}
+                    invalidar={invalidarSeleccionPatagonia}
+                  />
+                ) : (
+                  <Tarjeta
+                    titulo="Banco Patagonia · tipo de liquidación (R2)"
+                    descripcion="No hay descripciones de Banco Patagonia en esta liquidación."
+                  >
+                    <p className="text-sm text-slate-600">
+                      Si cargás otra liquidación con filas de Banco Patagonia, acá vas a poder
+                      asignar el tipo de liquidación (R2).
+                    </p>
+                  </Tarjeta>
+                )}
+
+                <Mensaje
+                  tono="info"
+                  rol="status"
+                  titulo="Los cambios de selección se notan al validar"
+                >
+                  <p>
+                    Esta pantalla no aplica códigos por defecto. Después de configurar, volvé a
+                    «Validar liquidación» para que la corrida use las selecciones aplicadas.
+                  </p>
+                </Mensaje>
+              </div>
+            )}
+          </section>
+
+          <section
+            id="paso-validacion"
+            className="mt-10 scroll-mt-24"
+            aria-labelledby="validacion-titulo"
+            data-testid="paso-conciliar"
+          >
+            <EncabezadoSeccion
+              id="validacion-titulo"
+              numero="3"
+              titulo="Validar liquidación"
+              descripcion="La conciliación es siempre explícita. Si cambiaste archivos, datos, la configuración de la empresa, las selecciones o las decisiones, presioná el botón nuevamente."
+              acciones={
+                <Insignia tono={resultado === null ? 'neutral' : 'exito'}>
+                  {resultado === null ? 'Pendiente' : 'Validación vigente'}
+                </Insignia>
+              }
+            />
+
+            <div className="mt-4 grid gap-4 lg:grid-cols-[1.35fr_1fr]">
+              <Tarjeta
+                titulo="Ejecutar la validación"
+                descripcion="Cruza la liquidación, el maestro, la configuración de la empresa y las decisiones de esta corrida. No modifica los archivos originales."
+              >
+                <ul className="space-y-2 text-sm">
+                  <li className="flex flex-wrap items-center gap-2">
+                    <Insignia tono={estado.finnegans === null ? 'atencion' : 'exito'}>
+                      {estado.finnegans === null ? 'Pendiente' : 'Cargada'}
+                    </Insignia>
+                    Liquidación de Finnegans
+                  </li>
+                  <li className="flex flex-wrap items-center gap-2">
+                    <Insignia tono={estado.maestroRevision === null ? 'atencion' : 'exito'}>
+                      {estado.maestroRevision === null ? 'Pendiente' : 'Cargado'}
+                    </Insignia>
+                    Maestro de empleados
+                  </li>
+                  <li className="flex flex-wrap items-center gap-2">
+                    <Insignia tono={estado.perfil === null ? 'neutral' : 'exito'}>
+                      {estado.perfil === null ? 'Sin configurar' : 'Configurada'}
+                    </Insignia>
+                    Configuración de la empresa
+                  </li>
+                </ul>
+
+                {(pendientesSeleccionBna > 0 || pendientesSeleccionPatagonia > 0) && (
+                  <Mensaje tono="atencion" rol="status" className="mt-3">
+                    <p>
+                      Quedan {String(pendientesSeleccionBna)} descripciones de Banco Nación y{' '}
+                      {String(pendientesSeleccionPatagonia)} de Banco Patagonia sin selección
+                      aplicada. Mientras falte al menos una descripción, la selección queda como
+                      borrador y no resuelve ninguna fila: la validación las seguirá marcando como
+                      bloqueos. Completá todas en el paso 2.
+                    </p>
+                    <a
+                      href="#paso-selecciones"
+                      className="mt-1 inline-block font-semibold text-marca-800 underline"
+                    >
+                      Ir a Configurar tipos de haberes
+                    </a>
+                  </Mensaje>
+                )}
+
+                <div className="mt-4">
+                  <Boton
+                    variante="primario"
+                    className="px-5 py-2.5 text-base"
+                    onClick={() => void conciliar()}
+                    disabled={!ambos}
+                    data-testid="boton-conciliar"
+                  >
+                    {resultado === null ? 'Conciliar ahora' : 'Conciliar nuevamente'}
+                  </Boton>
+                </div>
+                <div aria-live="polite">
+                  {resultado === null && (
+                    <p className="mt-2 text-sm text-amber-800" data-testid="sin-conciliar">
+                      {ambos
+                        ? (mensajeCorrida ??
+                          'Los archivos están listos. Falta ejecutar la conciliación.')
+                        : 'Cargá Finnegans y el maestro para habilitar la conciliación.'}
+                    </p>
+                  )}
+                  {resultado !== null && (
+                    <p className="mt-2 text-sm text-emerald-800" data-testid="conciliacion-vigente">
+                      Los resultados visibles corresponden al estado actual de la corrida.
+                    </p>
+                  )}
+                </div>
+              </Tarjeta>
+
+              <Tarjeta titulo="Qué revisa la validación">
+                <ul className="list-disc space-y-1.5 pl-5 text-sm text-slate-700">
+                  <li>Cada fila termina incluida, excluida por neto cero o pendiente.</li>
+                  <li>Los datos bancarios se comparan con el maestro, sin completar faltantes.</li>
+                  <li>Las decisiones del operador se revalidan contra los datos vigentes.</li>
+                  <li>El resultado por banco no afirma homologación ni autoriza pagos.</li>
+                </ul>
+              </Tarjeta>
+            </div>
+
+            {resultado !== null && proyeccion !== null && (
+              <div className="mt-6 space-y-6">
+                <PanelAccion
+                  accionables={proyeccion.accionables}
+                  filas={resultado.filas}
+                  resolver={resolver}
                 />
-                <Metrica
-                  etiqueta="Registros del maestro"
-                  valor={
-                    estado.maestroRevision === null
-                      ? '—'
-                      : String(estado.maestroRevision.registros.length)
-                  }
-                  detalle={estado.maestroRevision === null ? 'Sin cargar' : 'Leídos'}
-                />
-                <Metrica
-                  etiqueta="Paso previo"
-                  valor={ambos ? 'Listo' : 'Falta cargar'}
-                  detalle="La tabla se arma con la validación explícita"
-                  tono={ambos ? 'exito' : 'atencion'}
+                <PanelDecisiones
+                  aplicadas={resultado.decisiones.aplicadas}
+                  noAplicadas={resultado.decisiones.noAplicadas}
                 />
               </div>
-              <Vacio
-                titulo="La tabla de empleados se habilita después de validar la liquidación."
-                acciones={
-                  <EnlaceBoton href="#paso-validacion" variante="primario">
-                    Ir a Validar liquidación
-                  </EnlaceBoton>
-                }
-              >
-                <p>
-                  La validación cruza Finnegans con el maestro y recién ahí muestra estados,
-                  bloqueos y datos bancarios. No se inventan resultados antes de ejecutarla.
-                </p>
-              </Vacio>
-            </div>
-          ) : (
-            <>
-              <TablaFilas
-                resultado={resultado}
-                abrirFila={(indice) => {
-                  setDetalleFila(indice);
-                  limpiarEdicion();
-                }}
-                resolver={resolver}
-              />
-              {detalleFila !== null && resultado.filas[detalleFila] !== undefined && (
-                <DetalleDetalle
-                  fila={resultado.filas[detalleFila]}
-                  cerrar={() => {
-                    setDetalleFila(null);
+            )}
+          </section>
+
+          <section
+            id="paso-revision"
+            className="mt-10 scroll-mt-24"
+            aria-labelledby="revision-titulo"
+            data-testid="paso-revision"
+          >
+            <EncabezadoSeccion
+              id="revision-titulo"
+              numero="4"
+              titulo="Revisar empleados"
+              descripcion="Después de validar, acá ves cada empleado con su destino, sus datos bancarios y las incidencias que requieren revisión."
+              acciones={
+                <Insignia tono={resultado === null ? 'neutral' : 'exito'}>
+                  {resultado === null ? 'Sin validar' : 'Revisión disponible'}
+                </Insignia>
+              }
+            />
+
+            {resultado === null ? (
+              <div className="mt-4 space-y-4">
+                <div className="grid gap-2 sm:grid-cols-3">
+                  <Metrica
+                    etiqueta="Filas de Finnegans"
+                    valor={estado.finnegans === null ? '—' : String(estado.finnegans.lineas.length)}
+                    detalle={estado.finnegans === null ? 'Sin cargar' : 'Leídas'}
+                  />
+                  <Metrica
+                    etiqueta="Registros del maestro"
+                    valor={
+                      estado.maestroRevision === null
+                        ? '—'
+                        : String(estado.maestroRevision.registros.length)
+                    }
+                    detalle={estado.maestroRevision === null ? 'Sin cargar' : 'Leídos'}
+                  />
+                  <Metrica
+                    etiqueta="Paso previo"
+                    valor={ambos ? 'Listo' : 'Falta cargar'}
+                    detalle="La tabla se arma con la validación explícita"
+                    tono={ambos ? 'exito' : 'atencion'}
+                  />
+                </div>
+                <Vacio
+                  titulo="La tabla de empleados se habilita después de validar la liquidación."
+                  acciones={
+                    <EnlaceBoton href="#paso-validacion" variante="primario">
+                      Ir a Validar liquidación
+                    </EnlaceBoton>
+                  }
+                >
+                  <p>
+                    La validación cruza Finnegans con el maestro y recién ahí muestra estados,
+                    bloqueos y datos bancarios. No se inventan resultados antes de ejecutarla.
+                  </p>
+                </Vacio>
+              </div>
+            ) : (
+              <>
+                <TablaFilas
+                  resultado={resultado}
+                  abrirFila={(indice) => {
+                    setDetalleFila(indice);
                     limpiarEdicion();
                   }}
                   resolver={resolver}
-                  guardarEdicion={(campo, texto) => {
-                    const seleccionada = resultado.filas[detalleFila];
-                    if (seleccionada?.registro != null) {
-                      guardarEdicion(seleccionada.registro, campo, texto);
-                    }
-                  }}
-                  estadoEdicion={estadoEdicion}
                 />
-              )}
-              <PanelIncidencias incidencias={resultado.incidencias} filas={resultado.filas} />
-            </>
-          )}
-        </section>
+                {detalleFila !== null && resultado.filas[detalleFila] !== undefined && (
+                  <DetalleDetalle
+                    fila={resultado.filas[detalleFila]}
+                    cerrar={() => {
+                      setDetalleFila(null);
+                      limpiarEdicion();
+                    }}
+                    resolver={resolver}
+                    guardarEdicion={(campo, texto) => {
+                      const seleccionada = resultado.filas[detalleFila];
+                      if (seleccionada?.registro != null) {
+                        guardarEdicion(seleccionada.registro, campo, texto);
+                      }
+                    }}
+                    estadoEdicion={estadoEdicion}
+                  />
+                )}
+                <PanelIncidencias incidencias={resultado.incidencias} filas={resultado.filas} />
+              </>
+            )}
+          </section>
 
-        <section
-          id="paso-resultados"
-          className="mt-10 scroll-mt-24"
-          aria-labelledby="resultados-titulo"
-          data-testid="paso-resultados"
-        >
-          <EncabezadoSeccion
-            id="resultados-titulo"
-            numero="5"
-            titulo="Resultados y descargas"
-            descripcion="Totales, comprobaciones y estado por banco. Las salidas productivas siguen bloqueadas: acá no se genera ningún archivo de pago."
-            acciones={
-              <Insignia tono={resultado === null ? 'neutral' : 'info'}>
-                {resultado === null ? 'Sin resultados' : 'Resultado vigente'}
-              </Insignia>
-            }
-          />
+          <section
+            id="paso-resultados"
+            className="mt-10 scroll-mt-24"
+            aria-labelledby="resultados-titulo"
+            data-testid="paso-resultados"
+          >
+            <EncabezadoSeccion
+              id="resultados-titulo"
+              numero="5"
+              titulo="Resultados y descargas"
+              descripcion="Totales, comprobaciones y estado por banco. Las salidas productivas siguen bloqueadas: acá no se genera ningún archivo de pago."
+              acciones={
+                <Insignia tono={resultado === null ? 'neutral' : 'info'}>
+                  {resultado === null ? 'Sin resultados' : 'Resultado vigente'}
+                </Insignia>
+              }
+            />
 
-          {/* F14-D.1: captura de parámetros, siempre visible e independiente de los
+            {/* F14-D.1: captura de parámetros, siempre visible e independiente de los
               resultados: vaciarlos no bloquea la consulta y completarlos no declara
               aptitud, homologación ni descarga. */}
-          <div className="mt-4">
-            <PanelParametrosEnvioPatagonia
-              valor={parametrosEnvioPatagonia}
-              cambiar={setParametrosEnvioPatagonia}
-            />
-          </div>
-          {/* F15-H3: captura de parámetros Nación para la generación técnica; igual que los de
-              Patagonia, completarlos no declara aptitud, homologación ni descarga. */}
-          <div className="mt-4">
-            <PanelParametrosTecnicosBna
-              valor={parametrosTecnicosBna}
-              cambiar={setParametrosTecnicosBna}
-            />
-          </div>
-
-          {resultado === null ? (
             <div className="mt-4">
-              <Vacio
-                titulo="Todavía no hay un resultado vigente."
-                acciones={
-                  <EnlaceBoton href="#paso-validacion" variante="primario">
-                    Ir a Validar liquidación
-                  </EnlaceBoton>
-                }
-              >
-                <p>
-                  Ejecutá la validación del paso anterior para ver los totales y el estado por
-                  banco.
-                </p>
-              </Vacio>
+              <PanelParametrosEnvioPatagonia
+                valor={parametrosEnvioPatagonia}
+                cambiar={setParametrosEnvioPatagonia}
+              />
             </div>
-          ) : (
-            <div className="mt-4 space-y-6">
-              <Mensaje tono="atencion" rol="note">
-                Una conciliación correcta no significa que el banco esté homologado ni que exista
-                autorización para generar archivos. Las salidas productivas siguen bloqueadas.
-              </Mensaje>
-              <PanelResumen resultado={resultado} />
-              {readiness !== null && (
-                <PanelReadiness bna={readiness.bna} patagonia={readiness.patagonia} />
-              )}
-              {vistaPatagonia !== null && <PanelVistaPreviaPatagonia vista={vistaPatagonia} />}
-              {/* F15-H2 (D-106): generación técnica general desde cualquier corrida válida;
-                  descarga solo vía autorizarDescargaTecnica. Pendiente de homologación. */}
-              <PanelGeneracionTecnicaPatagonia
-                estado={estado}
-                parametros={parametrosEnvioPatagonia}
+            {/* F15-H3: captura de parámetros Nación para la generación técnica; igual que los de
+              Patagonia, completarlos no declara aptitud, homologación ni descarga. */}
+            <div className="mt-4">
+              <PanelParametrosTecnicosBna
+                valor={parametrosTecnicosBna}
+                cambiar={setParametrosTecnicosBna}
               />
-              {/* F15-H3 (D-106): mismo panel común para Banco Nación GT200. */}
-              <PanelGeneracionTecnicaBna estado={estado} parametros={parametrosTecnicosBna} />
-              {/* D-104 (F14-E): TXT de prueba desde la corrida, solo para escenarios
-                  sintéticos autorizados por huella; la fachada vuelve a verificar todo. */}
-              <PanelTxtSinteticoCorridaPatagonia
-                estado={estado}
-                parametros={parametrosEnvioPatagonia}
-              />
+            </div>
+            {/* F15-H3 (R2 #5 P2): fuera del condicional de resultado, para que los manifiestos
+              de los TXT ya solicitados sigan disponibles al cambiar la corrida. */}
+            <div className="mt-4">
+              <PanelEntregasTecnicas />
+            </div>
 
-              <div>
-                <h3 className="text-lg font-semibold text-marca-950">
-                  Descarga de archivos bancarios (producción)
-                </h3>
-                <p className="mt-1 text-sm text-slate-600">
-                  Estas salidas no están disponibles en esta versión. La app no muestra botones de
-                  descarga productiva.
-                </p>
-                <div className="mt-3 grid gap-4 lg:grid-cols-2">
-                  <Tarjeta
-                    titulo="Banco Nación · GT 200"
-                    tono="peligro"
-                    testid="produccion-bloqueada-BNA_GT_HABERES"
-                    acciones={<Insignia tono="peligro">Bloqueado</Insignia>}
+            {resultado === null ? (
+              <div className="mt-4">
+                <Vacio
+                  titulo="Todavía no hay un resultado vigente."
+                  acciones={
+                    <EnlaceBoton href="#paso-validacion" variante="primario">
+                      Ir a Validar liquidación
+                    </EnlaceBoton>
+                  }
+                >
+                  <p>
+                    Ejecutá la validación del paso anterior para ver los totales y el estado por
+                    banco.
+                  </p>
+                </Vacio>
+              </div>
+            ) : (
+              <div className="mt-4 space-y-6">
+                <Mensaje tono="atencion" rol="note">
+                  Una conciliación correcta no significa que el banco esté homologado ni que exista
+                  autorización para generar archivos. Las salidas productivas siguen bloqueadas.
+                </Mensaje>
+                <PanelResumen resultado={resultado} />
+                {readiness !== null && (
+                  <PanelReadiness bna={readiness.bna} patagonia={readiness.patagonia} />
+                )}
+                {vistaPatagonia !== null && <PanelVistaPreviaPatagonia vista={vistaPatagonia} />}
+                {/* F15-H2 (D-106): generación técnica general desde cualquier corrida válida;
+                  descarga solo vía autorizarDescargaTecnica. Pendiente de homologación. */}
+                <PanelGeneracionTecnicaPatagonia
+                  estado={estado}
+                  parametros={parametrosEnvioPatagonia}
+                />
+                {/* F15-H3 (D-106): mismo panel común para Banco Nación GT200. */}
+                <PanelGeneracionTecnicaBna estado={estado} parametros={parametrosTecnicosBna} />
+                {/* D-104 (F14-E): TXT de prueba desde la corrida, solo para escenarios
+                  sintéticos autorizados por huella; la fachada vuelve a verificar todo. */}
+                <PanelTxtSinteticoCorridaPatagonia
+                  estado={estado}
+                  parametros={parametrosEnvioPatagonia}
+                />
+
+                <div>
+                  <h3 className="text-lg font-semibold text-marca-950">
+                    Descarga de archivos bancarios (producción)
+                  </h3>
+                  <p className="mt-1 text-sm text-slate-600">
+                    Estas salidas no están disponibles en esta versión. La app no muestra botones de
+                    descarga productiva.
+                  </p>
+                  <div className="mt-3 grid gap-4 lg:grid-cols-2">
+                    <Tarjeta
+                      titulo="Banco Nación · GT 200"
+                      tono="peligro"
+                      testid="produccion-bloqueada-BNA_GT_HABERES"
+                      acciones={<Insignia tono="peligro">Bloqueado</Insignia>}
+                    >
+                      <ul className="list-disc space-y-1 pl-5 text-sm text-slate-700">
+                        <li>Salida pendiente de homologación bancaria.</li>
+                        <li>Generador productivo no habilitado.</li>
+                        <li>No apto para pagos reales.</li>
+                      </ul>
+                    </Tarjeta>
+                    <Tarjeta
+                      titulo="Banco Patagonia · B.2"
+                      tono="peligro"
+                      testid="produccion-bloqueada-PATAGONIA_B2"
+                      acciones={<Insignia tono="peligro">Bloqueado</Insignia>}
+                    >
+                      <ul className="list-disc space-y-1 pl-5 text-sm text-slate-700">
+                        <li>Catálogo documentado provisional, no confirmado ni homologado.</li>
+                        <li>Generador productivo no habilitado.</li>
+                        <li>No apto para pagos reales.</li>
+                      </ul>
+                    </Tarjeta>
+                  </div>
+                </div>
+
+                <div className="rounded-xl border border-slate-300 bg-slate-50 p-4 text-sm text-slate-700">
+                  <p className="font-semibold text-slate-900">¿Necesitás probar el formato?</p>
+                  <p className="mt-1">
+                    Más abajo hay descargas sintéticas de prueba, separadas del circuito de pago.
+                    Nunca contienen los empleados ni los importes de esta liquidación.
+                  </p>
+                  <a
+                    href="#descargas-sinteticas"
+                    className="mt-2 inline-block font-semibold text-marca-800 underline"
                   >
-                    <ul className="list-disc space-y-1 pl-5 text-sm text-slate-700">
-                      <li>Salida pendiente de homologación bancaria.</li>
-                      <li>Generador productivo no habilitado.</li>
-                      <li>No apto para pagos reales.</li>
-                    </ul>
-                  </Tarjeta>
-                  <Tarjeta
-                    titulo="Banco Patagonia · B.2"
-                    tono="peligro"
-                    testid="produccion-bloqueada-PATAGONIA_B2"
-                    acciones={<Insignia tono="peligro">Bloqueado</Insignia>}
-                  >
-                    <ul className="list-disc space-y-1 pl-5 text-sm text-slate-700">
-                      <li>Catálogo documentado provisional, no confirmado ni homologado.</li>
-                      <li>Generador productivo no habilitado.</li>
-                      <li>No apto para pagos reales.</li>
-                    </ul>
-                  </Tarjeta>
+                    Ir a las descargas sintéticas
+                  </a>
                 </div>
               </div>
+            )}
+          </section>
 
-              <div className="rounded-xl border border-slate-300 bg-slate-50 p-4 text-sm text-slate-700">
-                <p className="font-semibold text-slate-900">¿Necesitás probar el formato?</p>
-                <p className="mt-1">
-                  Más abajo hay descargas sintéticas de prueba, separadas del circuito de pago.
-                  Nunca contienen los empleados ni los importes de esta liquidación.
-                </p>
-                <a
-                  href="#descargas-sinteticas"
-                  className="mt-2 inline-block font-semibold text-marca-800 underline"
-                >
-                  Ir a las descargas sintéticas
-                </a>
-              </div>
-            </div>
-          )}
-        </section>
+          <div className="mt-12 border-t-2 border-dashed border-slate-300 pt-8">
+            <PanelDescargaHomologacionSintetica />
+          </div>
 
-        <div className="mt-12 border-t-2 border-dashed border-slate-300 pt-8">
-          <PanelDescargaHomologacionSintetica />
-        </div>
-
-        <footer className="mt-10 border-t border-slate-200 pt-4 text-xs text-slate-500">
-          Todo local, sin persistencia. Salidas bancarias pendientes de homologación bancaria; no
-          apto para pagos reales.
-        </footer>
-      </main>
-    </div>
+          <footer className="mt-10 border-t border-slate-200 pt-4 text-xs text-slate-500">
+            Todo local, sin persistencia. Salidas bancarias pendientes de homologación bancaria; no
+            apto para pagos reales.
+          </footer>
+        </main>
+      </div>
+    </ProveedorEntregasTecnicas>
   );
 }
 

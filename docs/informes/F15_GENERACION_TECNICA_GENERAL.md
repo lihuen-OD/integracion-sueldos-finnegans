@@ -18,33 +18,29 @@
 Resumen para retomar (actualizado 01-12-2026).
 
 - **H0 cerrado** con commit local `7e60ce6` (documental; R2 1 de 3 usada, dos P2 corregidos).
-- **H1 cerrado localmente y condicionado** (R3, núcleo de generación técnica, §7; commit
-  local, §7.10): la corrección del P2 de la R2 #3 debe revisarse en la R2 #4 junto con H2.
-  Revisiones Codex de H1 (ejecutadas por el usuario): adversarial R3 (1 de 1,
-  `needs-attention`: HIGH y MEDIUM, corregidos, §7.7) y `/codex:review` R2 sobre esas
-  correcciones (R2 #2: un P2 de vigencia de la corrida durante la descarga, corregido, §7.8) y
-  `/codex:review` R2 #3 sobre esa corrección (un P2: la instantánea omitía `maestro.hallazgos`,
-  corregido, §7.9). `npm run verify` en verde tras la última corrección. **La corrección del P2
-  de la R2 #3 no tuvo revisión Codex posterior**: Codex no aprobó H1. Sin interfaz de descarga
-  general (H2/H3).
-- **H2 cerrado localmente y condicionado** (R2, descarga técnica general Patagonia, §8): la
-  R2 #4 (`/codex:review --base 7e60ce6`) encontró **dos P2** en H2, corregidos (§8.8) e
-  incluidos en un commit local de corrección (§8.9) **sin revisión Codex posterior**: Codex no
-  aprobó H2. La R2 #5 debe revisarlos junto con H3.
-- **Subpaso en curso: H3** (R2, descarga técnica general Banco Nación GT200, §9):
-  implementado, con **commit local solo para fijar el alcance de la R2 #5** (§9.8); panel común
-  para ambos bancos, parámetros Nación con los validadores vigentes y rechazo tipado
-  `PARAMETROS_INVALIDOS`. `npm run verify` en verde. **Pendiente de auditoría independiente:**
-  R2 #5 (`/codex:review --base 054bbb0`, última del cupo). **No iniciar H4 sin instrucción explícita.**
+- **H1 cerrado localmente** (R3, núcleo de generación técnica, §7; commit `f205777`, §7.10).
+  Revisiones: adversarial R3 (1 de 1; HIGH y MEDIUM corregidos, §7.7), R2 #2 (P2 de vigencia,
+  §7.8) y R2 #3 (P2 de `maestro.hallazgos`, §7.9); esa última corrección quedó dentro de la
+  R2 #4 (`--base 7e60ce6`), que no encontró defectos en H1 (§8.8). Cambio posterior en H3:
+  rechazo `PARAMETROS_INVALIDOS` para BNA, revisado en la R2 #5 sin hallazgos sobre él.
+- **H2 y H3 cerrados localmente** (R2; §8 y §9; cierre técnico local, §9.13): H2 Patagonia
+  (`054bbb0`, correcciones R2 #4 en `d8118c0`), H3 Banco Nación GT200 (`ef99bc3`) y las
+  correcciones de las R2 #5, #6 y #7 en el commit de cierre (§9.13). La **R2 #8**
+  (`/codex:review --scope working-tree`) terminó **sin hallazgos** sobre esas correcciones
+  acumuladas. Las revisiones Codex son estáticas (no ejecutan pruebas) y no implican
+  aceptación bancaria. **Homologación bancaria pendiente.** **No iniciar H4 sin instrucción
+  explícita.**
 - **Compuertas productivas:** ambas en `false`; D-106 prohíbe modificarlas o reutilizarlas
   con otro significado (§2).
 - **Revisión de H0:** `/codex:review --scope working-tree` ejecutada por el usuario (R2 1 de 3):
   dos P2 documentales en docs/04 (§7 punto 1 y §2.2 campos 9–11 de R2 BNA), **corregidas**
   (§6.1). Sus correcciones entraron en el diff de la revisión adversarial de H1, cuyos dos
   hallazgos no se refieren a la documentación de H0.
-- **Cupo Codex de F15:** ampliado a **5 R2** por autorización expresa del responsable
-  (01-12-2026, D-106, §5). R2 **4 de 5** usadas (H0; correcciones R3 de H1; corrección
-  final de H1; H1+H2), **1** disponible (sin contar ninguna revisión no ejecutada); adversarial R3 **1 de 1** usada (H1). Distribución en §5.
+- **Cupo Codex de F15:** ampliado a **5**, luego a **7** y luego a **8 R2** por autorización
+  expresa del responsable (01-12-2026, D-106, §5). R2 **8 de 8** usadas (H0; correcciones R3 de H1;
+  corrección final de H1; H1+H2; correcciones de H2 + H3; correcciones de la R2 #5;
+  corrección de la R2 #6; correcciones acumuladas de las R2 #5–#7), **0** disponibles; adversarial R3
+  **1 de 1** usada (H1). Distribución en §5.
 - **Pendientes bancarios:** §3 (sin cambios de estado en H0, salvo la corrección documental
   de BNA-1, que ya era `CONFIRMADA` en el código desde F12-B).
 
@@ -163,6 +159,21 @@ F15 se declara homologado.
   fijada antes de consumir revisiones adicionales: **no** reinicia cupos, **no** es
   retroactiva y **no** se aplica a otras fases ni proyectos. Los demás controles de
   `AGENTS.md` §Política Codex no cambian.
+- **Segunda ampliación del cupo R2 (01-12-2026, autorización expresa del responsable, tras la
+  R2 #5 y antes de consumir revisiones adicionales; D-106):** máximo de F15 **7 R2** (antes 5);
+  usadas 5, disponibles 2; R3 adversarial 1 de 1, sin cambios. *Justificación técnica:* la
+  R2 #5 detectó un defecto de integridad y recuperabilidad (pérdida de manifiestos de TXT ya
+  entregados) y un desvío de la regla de capas (posiciones GT200 en React), cuyas correcciones
+  deben revisarse antes de cerrar H3. Solo F15: no reinicia el contador, no es retroactiva y no
+  altera la política global.
+- **Tercera ampliación del cupo R2 (01-12-2026, autorización expresa del responsable, tras la
+  R2 #7 y antes de consumir revisiones adicionales; D-106):** máximo de F15 **8 R2** (antes 7);
+  usadas 7, disponible 1; R3 adversarial 1 de 1, sin cambios. *Justificación técnica:* la
+  R2 #7 encontró un P3 por el que la interfaz podía informar que se había limpiado el historial
+  de entregas aunque la limpieza hubiera sido rechazada; la corrección se implementó y se
+  reprodujo con pruebas que fallaban antes y pasan después, y requiere revisión independiente
+  antes de cerrar H2 y H3 (§9.11). Solo F15: no reinicia el contador, no es retroactiva y no
+  altera la política global.
 - Si una corrección queda sin revisión por falta de cupo, se detiene el trabajo y se
   informa; no se aplica una excepción por analogía.
 - Antes de cada revisión: working tree sin archivos ajenos, `git diff --name-only` sin
@@ -506,7 +517,7 @@ working tree esté limpio. Si la R2 #4 encuentra un defecto en H1, se corrige an
 
 ---
 
-## 8. H2 — descarga técnica general Patagonia (01-12-2026; R2; cierre local condicionado, §8.9)
+## 8. H2 — descarga técnica general Patagonia (01-12-2026; R2; cerrado localmente, §9.13)
 
 ### 8.1 Alcance
 
@@ -681,7 +692,7 @@ correcciones de §8.8 y H3. Compuertas productivas en `false`.
 
 ---
 
-## 9. H3 — descarga técnica general Banco Nación GT200 (01-12-2026; R2; commit local para la R2 #5, pendiente de auditoría)
+## 9. H3 — descarga técnica general Banco Nación GT200 (01-12-2026; R2; cerrado localmente, §9.13)
 
 Autorizado por el usuario el 01-12-2026 junto con el cierre condicionado de H2 (§8.9). Sin
 commit hasta la revisión del usuario; pendiente de la R2 #5.
@@ -806,3 +817,189 @@ imposibilidad de autorizar descargas obsoletas, correspondencia exacta de TXT y 
 la corrida validada, validación BNA sin efecto en bytes y sin aceptar parámetros inválidos,
 liberación de controles ante errores asíncronos y no exposición de datos personales o
 bancarios. Sin push, PR ni merge; H4 no iniciado.
+
+### 9.9 Revisión R2 #5 y correcciones P2 y P3 (01-12-2026)
+
+`/codex:review --base 054bbb0` ejecutada por el usuario (R2 **5** de F15) sobre
+`054bbb0...ef99bc3` (correcciones de H2 + H3). La revisión **no** aprueba H3. El usuario
+autorizó corregir ambos hallazgos y ampliar el cupo R2 de F15 a 7 (§5, D-106). Las
+correcciones están **sin commit y sin revisión Codex posterior**.
+
+**P2 — pérdida de manifiestos entregados** (`src/ui/PanelGeneracionTecnica.tsx`). *Causa:* el
+`Blob` del manifiesto de un TXT ya solicitado al navegador se guardaba en el estado del panel
+de generación. Ese panel se monta solo con un resultado de conciliación vigente: al cargar otra
+liquidación u otro maestro (o cualquier cambio que invalide la conciliación) se desmontaba y el
+manifiesto se perdía; además, una segunda entrega lo reemplazaba. Como el TXT es de un solo
+uso, el manifiesto de un archivo ya descargado quedaba irrecuperable. *Corrección:* historial de
+entregas de la sesión, en memoria, en un proveedor de contexto montado en la raíz de `App`
+(`src/ui/historialEntregasTecnicas.tsx`) y un panel propio fuera del condicional de resultado
+(`src/ui/PanelEntregasTecnicas.tsx`). El panel de generación registra la entrega en el mismo
+turno en que `entregar` solicitó el TXT, solo si la entrega fue efectiva; ya no guarda estado
+de entrega propio. Cada entrada tiene un `id` secuencial que nunca se reutiliza (ni tras
+limpiar), banco, nombre del TXT, SHA-256, tamaño, nombre del manifiesto y el `Blob` del
+manifiesto de esa entrega; **no** contiene el TXT ni sus bytes, de modo que el historial no
+puede volver a descargar un TXT ni reutilizar una autorización consumida. Se copia campo por
+campo y se congela. Acciones: descargar el manifiesto (clic explícito, repetible), descartar
+una entrada y limpiar el historial (con confirmación). Sin localStorage, IndexedDB, cookies ni
+red. Sin proveedor, el panel de generación no puede montarse (falla en lugar de descartar en
+silencio). El historial se conserva al reiniciar la corrida, cargar la demo o cambiar insumos;
+solo se vacía por acción explícita o al cerrar la aplicación.
+
+**P3 — offsets GT200 en React** (`src/ui/PanelParametrosTecnicosBna.tsx`). *Causa:* las ayudas
+de los cuatro parámetros citaban registros y posiciones del layout, contra la regla de que la UI
+no conoce posiciones. *Corrección:* textos funcionales sin registros ni posiciones. Sin cambios
+en `FieldSpec`, `RecordSpec`, serializadores ni validadores. *Observación fuera de alcance:* el
+panel de parámetros Patagonia de F14-D (`PanelParametrosEnvioPatagonia.tsx`) también cita
+posiciones B.2 en sus ayudas; no se modificó (pendiente a decidir).
+
+**Pruebas.** Nueva `tests/unit/ui/PanelEntregasTecnicas.test.tsx` (13): ids no reutilizados,
+copia sin TXT ni propiedades extra, proveedor obligatorio; manifiesto disponible tras
+desmontar el panel de generación y tras cambiar la corrida; dos entregas del mismo banco con el
+mismo nombre y con nombres distintos sin sobrescribirse, cada una con SHA, tamaño y nombre de
+su TXT; Nación y Patagonia coexistiendo; descartar una entrada conserva las demás; limpieza con
+confirmación; el historial solo descarga manifiestos (un TXT consumido no se repite); falla del
+navegador, falla de Web Crypto y cancelación no registran entregas. P3: prueba del panel de
+parámetros y guardrail de fuente sin posiciones ni specs (ambas fallan con la versión anterior).
+Guardrails: el panel común solo descarga el TXT y registra la entrega; el historial no
+referencia TXT, bytes, autorización ni almacenamiento persistente. Suites H2/H3 adaptadas a los
+`data-testid` del historial (`entrega-tecnica-<id>`, `descargar-manifiesto-<id>`,
+`descartar-entrega-<id>`) sin reducir aserciones. E2E nuevo: descargar el TXT Nación, cargar
+otra liquidación (el panel de generación se desmonta) y recuperar el manifiesto, que coincide en
+nombre, tamaño y SHA con el TXT. E2E de H2, H3 y F14-E en verde.
+
+**Próxima revisión.** R2 #6 de 7 sobre estas correcciones. Como son el único cambio sin commit
+sobre `ef99bc3` (H3 ya revisado por la R2 #5), `/codex:review --scope working-tree` (cambios
+staged, unstaged y archivos sin seguimiento respecto de `HEAD`, opción verificada en el plugin
+1.0.6) cubre exactamente su alcance sin necesidad de commit. Queda una R2 (#7) para lo que
+surja de esa revisión.
+`npm run verify` en verde tras las correcciones: 2246 tests (157 archivos), 51 E2E,
+`check:sensitive` sin hallazgos, `check:dist` OK.
+
+### 9.10 Revisión R2 #6 y corrección del P2 de la confirmación de limpieza (01-12-2026)
+
+`/codex:review --scope working-tree` ejecutada por el usuario (R2 **6 de 7** de F15) sobre las
+correcciones de §9.9 (sin commit). Un hallazgo **P2** en `src/ui/PanelEntregasTecnicas.tsx`.
+La revisión **no** aprueba las correcciones de la R2 #5; la corrección de este P2 está **sin
+commit y sin revisión Codex posterior**.
+
+**Causa exacta.** La confirmación de «Limpiar historial» era un booleano local del panel
+(`confirmandoLimpieza`) sin relación con el contenido del historial. Al descartar la última
+entrega, el panel seguía montado (por el aviso) con el booleano en `true`; los botones se
+ocultaban solo porque la lista estaba vacía. Al registrar otro TXT, la lista volvía a tener
+elementos y reaparecía «Sí, limpiar», que llamaba a `limpiar()` sin condición y borraba el
+manifiesto nuevo, que el operador nunca había pedido limpiar. Lo mismo ocurría si se agregaba o
+descartaba una entrega con la confirmación abierta.
+
+**Reproducción.** Tres pruebas de `tests/unit/ui/PanelEntregasTecnicas.test.tsx` fallaron con el
+código anterior: abrir la confirmación, descartar la última entrega y registrar otra (la
+confirmación reaparecía); abrir la confirmación y registrar otra entrega (Nación + Patagonia);
+abrir la confirmación y descartar una entrega.
+
+**Corrección.** El historial lleva una `version` que aumenta con cada alta, descarte efectivo o
+limpieza y nunca vuelve atrás. Al pedir la limpieza, el panel guarda la versión que ve el
+operador; la confirmación se muestra solo mientras esa versión sea la actual (se oculta en el
+mismo render en que cambia el historial, sin `useEffect`). `limpiar(versionConfirmada)` compara
+la versión **dentro del actualizador de estado**, sobre el historial vigente al aplicar la
+acción: si cambió, devuelve el historial intacto y no borra nada; hace falta una nueva
+solicitud explícita. Descartar un id inexistente no cambia la versión.
+
+**Pruebas.** Además de las tres de reproducción: versión estrictamente creciente con cada
+cambio; limpieza pura con versión obsoleta que no borra (tras descartar la última y registrar
+otra); la misma situación ejecutando `limpiar` directamente por el contexto (conserva el
+manifiesto nuevo; con la versión actual, limpia); limpieza sin cambios intermedios; descargas y
+descartes individuales y coexistencia Nación/Patagonia siguen cubiertos.
+
+**Próxima revisión.** R2 #7, la **última** del cupo de F15. Si encuentra defectos, sus
+correcciones quedarían sin revisión independiente: se detiene el trabajo y se informa (§5); una
+nueva ampliación requeriría autorización y justificación previas.
+
+### 9.11 Revisión R2 #7 y corrección del P3 del aviso de limpieza (01-12-2026)
+
+`/codex:review --scope working-tree` ejecutada por el usuario (R2 **7 de 7** de F15, última del
+cupo) sobre las correcciones de §9.9 y §9.10 (sin commit). Un hallazgo **P3** en
+`src/ui/PanelEntregasTecnicas.tsx`. La corrección está **sin commit y sin revisión Codex
+posterior**: Codex no la revisó ni la aprobó.
+
+**Causa exacta.** El proveedor ya rechazaba una limpieza con versión obsoleta (§9.10), pero el
+manejador de «Sí, limpiar» llamaba a `limpiar()` y, a continuación y sin condición, fijaba el
+aviso «Se limpió el historial». Si una entrega se registraba entre la apertura de la confirmación
+y la aplicación efectiva de la limpieza (por ejemplo, en el mismo lote de actualizaciones de
+React), el historial conservaba todas las entregas pero la interfaz anunciaba un éxito falso.
+
+**Corrección.** El actualizador puro `limpiarHistorialEntregasTecnicas(historial, versión,
+solicitud)` deja en el estado del historial el resultado efectivo de esa solicitud
+(`ultimaLimpieza: { solicitud, resultado: 'LIMPIADO' | 'RECHAZADA' }`); en el rechazo conserva
+entregas, versión y contador. `limpiar(versión)` asigna el número de solicitud en el manejador
+(fuera del actualizador) y lo devuelve. El panel guarda ese número y deriva el aviso del estado
+ya aplicado: «Se limpió el historial…» solo con `LIMPIADO` para su solicitud; con `RECHAZADA`,
+«No se eliminó ninguna entrega: el historial cambió… volvé a solicitar la limpieza». Sin efectos
+dentro de actualizadores (React puede ejecutarlos dos veces) ni `useEffect`; los mensajes no
+incluyen datos de la corrida. Las demás acciones del panel (descargar manifiesto, descartar)
+reemplazan el aviso de limpieza. Se mantiene la protección de §9.10.
+
+**Pruebas.** Dos pruebas nuevas fallaron con el código anterior (aviso «Se limpió» con las
+entregas intactas) y pasan ahora: alta de una entrega Nación con la confirmación abierta y
+confirmación aplicada en el mismo lote (no borra nada, informa el rechazo, conserva Patagonia y
+Nación); y nueva solicitud explícita tras el rechazo (limpia e informa el éxito). Además: limpieza
+exitosa con mensaje correcto; pruebas puras del rechazo (entregas, versión y contador intactos,
+resultado registrado por solicitud), del éxito y de la pureza del actualizador.
+
+**Situación metodológica.** Cupo R2 de F15 agotado (7 de 7; R3 1 de 1). D-106 y §5 establecen
+que, si una corrección queda sin revisión por falta de cupo, se detiene el trabajo y se informa,
+sin excepciones por analogía; `AGENTS.md` admite ampliaciones solo por autorización expresa,
+justificada y fijada antes de consumirlas. Por lo tanto, cerrar H2/H3 con esta corrección sin
+revisión independiente **no** está permitido por las reglas vigentes sin una decisión expresa y
+documentada del responsable: (a) ampliar el cupo de F15 a 8 R2 con justificación y revisar esta
+corrección (`/codex:review --scope working-tree`); o (b) modificar documentadamente, para este
+caso, la regla de D-106, aceptando el riesgo residual de una corrección P3 de interfaz sin
+revisión (cambio documental R2 sobre una decisión de docs/07).
+
+### 9.12 Tercera ampliación del cupo y alcance de la R2 #8 (01-12-2026)
+
+**Autorización expresa del responsable** (01-12-2026), conforme a la excepción de la regla
+global de cupos y a `AGENTS.md` §Política Codex: máximo R2 de F15 **8** (antes 7); usadas **7**,
+disponible **1**; R3 adversarial **1 de 1**. Justificación técnica en §5. Se fija antes de
+consumir la revisión adicional; no reinicia el contador, no es retroactiva ni se extiende a
+otras fases o proyectos.
+
+**Estado de las correcciones.** Las correcciones posteriores a la R2 #5 (§9.9: historial de
+entregas y offsets GT200), a la R2 #6 (§9.10: confirmación de limpieza ligada a la versión) y a
+la R2 #7 (§9.11: aviso de limpieza según el resultado real) **no tienen aprobación de Codex**.
+Están sin commit sobre `ef99bc3`.
+
+**Alcance de la R2 #8.** `/codex:review --scope working-tree` revisa los cambios staged,
+unstaged y los archivos sin seguimiento respecto de `HEAD` (`ef99bc3`; opción verificada en el
+plugin `codex` 1.0.6). Comprobado: el working tree contiene exactamente las correcciones de
+§9.9–§9.11, sus pruebas y su documentación (código: `historialEntregasTecnicas.tsx`,
+`PanelEntregasTecnicas.tsx`, `PanelGeneracionTecnica.tsx`, `PanelParametrosTecnicosBna.tsx`,
+`App.tsx`; pruebas: `PanelEntregasTecnicas.test.tsx`, `arnesEntregasTecnicas.tsx`, suites
+unitarias de los paneles H2/H3 y de parámetros Nación, guardrails y E2E de H2/H3), sin archivos
+ajenos, rutas protegidas ni datos sensibles. Si la R2 #8 encuentra defectos, sus correcciones
+quedarían sin revisión: se detiene el trabajo y se informa (§5).
+
+### 9.13 Revisión R2 #8 y cierre local de H2 y H3 (01-12-2026)
+
+**Auditoría.** `/codex:review --scope working-tree` ejecutada por el usuario (R2 **8 de 8** de
+F15; R3 **1 de 1**) sobre las correcciones acumuladas posteriores a las R2 #5 (§9.9), #6
+(§9.10) y #7 (§9.11), sin commit sobre `ef99bc3`: **sin hallazgos**. Es una revisión estática
+del código: Codex no ejecutó pruebas. No implica aceptación bancaria de los archivos.
+
+**Cadena de revisión.** H1 y H2 (R2 #4, `7e60ce6...054bbb0`); correcciones de H2 y todo H3
+(R2 #5, `054bbb0...ef99bc3`); correcciones de la R2 #5 (R2 #6); de la R2 #6 (R2 #7); y las
+correcciones acumuladas de las R2 #5–#7 (R2 #8, sin hallazgos). Ninguna corrección queda sin
+revisión independiente posterior.
+
+**Decisión del responsable (01-12-2026):** cierre **técnico local** de H2 y H3, sujeto a las
+comprobaciones finales: rama `f15-generacion-tecnica-general`, HEAD `ef99bc3`; cambios
+pendientes limitados a las correcciones auditadas y su documentación; sin archivos inesperados,
+datos sensibles ni cambios en specs, serializadores, golden o compuertas productivas;
+`npm run verify` completo en verde sobre el estado final. Commit local único
+`fix(finnegans): cerrar correcciones auditadas F15-H2-H3`. Sin push, PR ni merge.
+
+**Lo que el cierre no significa.** No hay homologación bancaria ni autorización de
+presentación: los TXT son técnicos, `PENDIENTE_DE_HOMOLOGACION`, `productivo: false`; las
+compuertas productivas siguen en `false`; BNA-2, BNA-5, BNA-6, BNA-7, BNA-9, BNA-11, PAT-14 y
+los demás pendientes de §3 siguen abiertos. Pendiente fuera de alcance: las ayudas del panel de
+parámetros Patagonia (F14-D) citan posiciones B.2 (§9.9). H4 (correcciones, pruebas finales,
+documentación y cierre de F15) no se inicia sin instrucción explícita; F15 no tiene cupo Codex
+disponible.

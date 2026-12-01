@@ -3,8 +3,9 @@
 // instantánea, autorización y entrega). Solo se intercalan «puertas» antes de las llamadas
 // asíncronas para cambiar corrida, perfil o parámetros, cancelar o desmontar MIENTRAS la
 // operación está pendiente, y se captura la descarga del navegador. Datos sintéticos.
-import { act, cleanup, render, screen, waitFor } from '@testing-library/react';
+import { act, cleanup, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
+import { renderConHistorial } from './arnesEntregasTecnicas';
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { Hallazgo } from '../../../src/domain/incidencias';
 import { calcularHuella } from '../../../src/import/huella';
@@ -117,7 +118,9 @@ afterEach(() => {
 
 async function prepararResumen(estado: EstadoCorrida, valores = parametros()) {
   const usuario = userEvent.setup();
-  const vista = render(<PanelGeneracionTecnicaPatagonia estado={estado} parametros={valores} />);
+  const vista = renderConHistorial(
+    <PanelGeneracionTecnicaPatagonia estado={estado} parametros={valores} />,
+  );
   await usuario.click(screen.getByTestId('preparar-tecnico-patagonia'));
   expect(await screen.findByTestId('resumen-tecnico-patagonia')).toBeVisible();
   return { usuario, vista, valores };
@@ -154,7 +157,7 @@ describe('PanelGeneracionTecnicaPatagonia · flujo normal', () => {
     // Descarga única: el resumen preparado se retira y no hay otra descarga del TXT.
     expect(screen.queryByTestId('resumen-tecnico-patagonia')).toBeNull();
     expect(screen.queryByTestId('descargar-tecnico-patagonia')).toBeNull();
-    expect(screen.getByTestId('entregado-tecnico-patagonia-sha256')).toHaveTextContent(shaResumen);
+    expect(screen.getByTestId('entrega-tecnica-1-sha256')).toHaveTextContent(shaResumen);
 
     // El manifiesto se recupera con un clic explícito, aunque cambien los parámetros, y es el
     // mismo Blob de la entrega (repetible, sin regenerar la corrida).
@@ -164,8 +167,8 @@ describe('PanelGeneracionTecnicaPatagonia · flujo normal', () => {
         parametros={parametros({ numeroEnvio: '09' })}
       />,
     );
-    await usuario.click(screen.getByTestId('descargar-manifiesto-tecnico-patagonia'));
-    await usuario.click(screen.getByTestId('descargar-manifiesto-tecnico-patagonia'));
+    await usuario.click(screen.getByTestId('descargar-manifiesto-1'));
+    await usuario.click(screen.getByTestId('descargar-manifiesto-1'));
     expect(mocks.downloadBlob).toHaveBeenCalledTimes(3);
     const [manifiestoBlob, nombreManifiesto] = mocks.downloadBlob.mock.calls[1] as [Blob, string];
     expect(mocks.downloadBlob.mock.calls[2]?.[0]).toBe(manifiestoBlob);
@@ -188,8 +191,8 @@ describe('PanelGeneracionTecnicaPatagonia · flujo normal', () => {
       aptoParaPresentacionBancaria: false,
     });
 
-    await usuario.click(screen.getByTestId('cerrar-tecnico-patagonia'));
-    expect(screen.queryByTestId('entregado-tecnico-patagonia')).toBeNull();
+    await usuario.click(screen.getByTestId('descartar-entrega-1'));
+    expect(screen.queryByTestId('entrega-tecnica-1')).toBeNull();
     expect(mocks.downloadBlob).toHaveBeenCalledTimes(3);
   });
 
@@ -221,7 +224,7 @@ describe('PanelGeneracionTecnicaPatagonia · flujo normal', () => {
 describe('PanelGeneracionTecnicaPatagonia · errores bloqueantes', () => {
   it('corrida con un error bloqueante: no genera y lo informa', async () => {
     const usuario = userEvent.setup();
-    render(
+    renderConHistorial(
       <PanelGeneracionTecnicaPatagonia
         estado={conHallazgoBloqueante(CORRIDA)}
         parametros={parametros()}
@@ -237,7 +240,7 @@ describe('PanelGeneracionTecnicaPatagonia · errores bloqueantes', () => {
 
   it('parámetros inválidos: no genera', async () => {
     const usuario = userEvent.setup();
-    render(
+    renderConHistorial(
       <PanelGeneracionTecnicaPatagonia
         estado={CORRIDA}
         parametros={parametros({ fechaAcreditacion: '' })}
@@ -256,7 +259,7 @@ describe('PanelGeneracionTecnicaPatagonia · vigencia durante operaciones asínc
     const espera = puerta();
     mocks.puertaGenerar = espera.promesa;
     const usuario = userEvent.setup();
-    const vista = render(
+    const vista = renderConHistorial(
       <PanelGeneracionTecnicaPatagonia estado={CORRIDA} parametros={parametros()} />,
     );
     await usuario.click(screen.getByTestId('preparar-tecnico-patagonia'));
@@ -356,7 +359,9 @@ describe('PanelGeneracionTecnicaPatagonia · fallas asíncronas (R2 #4 P2)', () 
       .spyOn(globalThis.crypto.subtle, 'digest')
       .mockRejectedValueOnce(new Error(`falla simulada con dato ${IDENTIFICADOR_SINTETICO}`));
     const usuario = userEvent.setup();
-    render(<PanelGeneracionTecnicaPatagonia estado={CORRIDA} parametros={parametros()} />);
+    renderConHistorial(
+      <PanelGeneracionTecnicaPatagonia estado={CORRIDA} parametros={parametros()} />,
+    );
     await usuario.click(screen.getByTestId('preparar-tecnico-patagonia'));
     const aviso = await screen.findByTestId('diagnostico-tecnico-patagonia');
     expect(aviso).toHaveTextContent('error interno');
@@ -397,7 +402,7 @@ describe('PanelGeneracionTecnicaPatagonia · fallas asíncronas (R2 #4 P2)', () 
       };
     });
     const usuario = userEvent.setup();
-    const vista = render(
+    const vista = renderConHistorial(
       <PanelGeneracionTecnicaPatagonia estado={CORRIDA} parametros={parametros()} />,
     );
     await usuario.click(screen.getByTestId('preparar-tecnico-patagonia'));
@@ -450,7 +455,7 @@ describe('PanelGeneracionTecnicaPatagonia · fallas asíncronas (R2 #4 P2)', () 
     );
     expect(mocks.downloadBlob).toHaveBeenCalledTimes(1);
     expect(screen.queryByTestId('resumen-tecnico-patagonia')).toBeNull();
-    expect(screen.queryByTestId('entregado-tecnico-patagonia')).toBeNull();
+    expect(screen.queryByTestId('entrega-tecnica-1')).toBeNull();
     expect(screen.queryByTestId('tecnico-patagonia-ocupado')).toBeNull();
   });
 });

@@ -399,7 +399,14 @@ acredita con evidencia externa.
     (`tests/unit/run/parametrosTecnicosBna.test.ts`) y rechazo `PARAMETROS_INVALIDOS`
     equivalente (`tests/integration/generacionTecnica.integracion.test.ts`). E2E desde Excel
     (`tests/e2e/f15-h3-generacion-tecnica-nacion.spec.ts`): escenarios A y B, ambos bancos en la
-    misma corrida, compuertas bloqueadas y sin red.
+    misma corrida, compuertas bloqueadas y sin red. Correcciones R2 #5: historial de entregas
+    de la sesión en memoria (`tests/unit/ui/PanelEntregasTecnicas.test.tsx`): manifiestos
+    disponibles tras desmontar el panel o cambiar de liquidación, sin sobrescribirse (mismo
+    banco, mismo nombre o bancos distintos), descarte individual, limpieza explícita, sin TXT ni
+    persistencia, operaciones fallidas sin registro; ayudas de parámetros Nación sin posiciones
+    del layout. Corrección R2 #6: una confirmación de limpieza abierta antes de un alta o un
+    descarte deja de mostrarse y, aun ejecutada, no borra nada (versión del historial). Corrección
+    R2 #7: el aviso de limpieza refleja el resultado efectivo (limpiado o rechazado).
 -   **CP-F7-D2 / CP-F7-E:** no hay test automatizado que pruebe aceptación
     bancaria. La evidencia es el acuse, la respuesta y el hash del archivo
     enviado.

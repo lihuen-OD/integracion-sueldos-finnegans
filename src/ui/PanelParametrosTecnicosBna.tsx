@@ -30,28 +30,28 @@ const CAMPOS: readonly Campo[] = [
     clave: 'fechaCompensacion',
     etiqueta: 'Fecha de compensación (Nación)',
     ayuda:
-      'R1, posiciones 32–39, formato AAAAMMDD. El documento del banco indica el día hábil anterior a la acreditación: la app solo controla que la fecha exista en el calendario; el día hábil no se verifica (BNA-7 pendiente).',
+      'Fecha de compensación del envío, en formato AAAAMMDD. El documento del banco indica el día hábil anterior a la acreditación: la app solo controla que la fecha exista en el calendario; el día hábil no se verifica (BNA-7 pendiente).',
     numerico: true,
   },
   {
     clave: 'numeroEnvio',
     etiqueta: 'Nº de envío del día (Nación)',
     ayuda:
-      'R1, posiciones 74–79. Según el documento, 1 para el primer envío del día, 2 para el segundo. Solo dígitos, hasta 6 posiciones. Sin valor predeterminado.',
+      'Identifica el envío dentro del día: según el documento del banco, 1 para el primer envío, 2 para el segundo. Solo dígitos (hasta 6). Sin valor predeterminado.',
     numerico: true,
   },
   {
     clave: 'infoCriterioEmpresa',
     etiqueta: 'Información criterio empresa (Nación)',
     ayuda:
-      'R1, posiciones 40–59, hasta 20 caracteres A–Z, 0–9 y espacios. Si queda vacío se completa con espacios; si el banco lo acepta vacío sigue pendiente (BNA-11). No se incluye en el manifiesto.',
+      'Texto libre de la empresa en la cabecera del archivo: hasta 20 caracteres A–Z, 0–9 y espacios. Puede quedar vacío; si el banco lo acepta vacío sigue pendiente (BNA-11). No se incluye en el manifiesto.',
     numerico: false,
   },
   {
     clave: 'referenciaUnivoca',
     etiqueta: 'Referencia unívoca (Nación)',
     ayuda:
-      'R2, posiciones 35–49, hasta 15 caracteres A–Z, 0–9 y espacios, a criterio de la empresa; vacía queda en espacios. Se repite en cada registro de pago. No se incluye en el manifiesto.',
+      'Referencia a criterio de la empresa que acompaña cada pago: hasta 15 caracteres A–Z, 0–9 y espacios. Puede quedar vacía. No se incluye en el manifiesto.',
     numerico: false,
   },
 ];

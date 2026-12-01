@@ -196,8 +196,8 @@ Estas prohibiciones son instruccionales. Los controles técnicos son
     para una fase concreta, con justificación técnica documentada y el
     nuevo máximo fijado antes de consumir revisiones adicionales; no
     retroactivas ni extensibles a otras fases o proyectos (excepción de
-    la regla global). Vigente: **F15 ≤ 5 R2** (D-106, 01-12-2026); R3
-    sigue ≤ 1.
+    la regla global). Vigente: **F15 ≤ 8 R2** (D-106; ampliado de 3 a 5,
+    de 5 a 7 y de 7 a 8 el 01-12-2026); R3 sigue ≤ 1.
 -   Los comandos de revisión los ejecuta el usuario; Claude solo los
     recomienda. Rescue y Transfer restringidos; Review Gate desactivado.
 -   Antes de cada revisión, comprobar que el material sensible no

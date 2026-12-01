@@ -5,8 +5,9 @@
 // cancelar o desmontar MIENTRAS la operación está pendiente, y se captura la descarga del
 // navegador. Los bytes se validan con un decodificador independiente (docs/04 §2.2) contra las
 // filas de origen. Datos sintéticos generados en ejecución (D-042).
-import { act, cleanup, render, screen, waitFor } from '@testing-library/react';
+import { act, cleanup, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
+import { renderConHistorial } from './arnesEntregasTecnicas';
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { Hallazgo } from '../../../src/domain/incidencias';
 import { calcularHuella } from '../../../src/import/huella';
@@ -145,7 +146,9 @@ afterEach(() => {
 
 async function prepararResumen(estado: EstadoCorrida, valores = parametros()) {
   const usuario = userEvent.setup();
-  const vista = render(<PanelGeneracionTecnicaBna estado={estado} parametros={valores} />);
+  const vista = renderConHistorial(
+    <PanelGeneracionTecnicaBna estado={estado} parametros={valores} />,
+  );
   await usuario.click(screen.getByTestId('preparar-tecnico-nacion'));
   expect(await screen.findByTestId('resumen-tecnico-nacion')).toBeVisible();
   return { usuario, vista, valores };
@@ -191,14 +194,14 @@ describe('PanelGeneracionTecnicaBna · flujo normal', () => {
     );
     expect(screen.queryByTestId('resumen-tecnico-nacion')).toBeNull();
     expect(screen.queryByTestId('descargar-tecnico-nacion')).toBeNull();
-    expect(screen.getByTestId('entregado-tecnico-nacion-sha256')).toHaveTextContent(shaResumen);
+    expect(screen.getByTestId('entrega-tecnica-1-sha256')).toHaveTextContent(shaResumen);
 
     // Manifiesto: clic explícito, repetible, mismo Blob aun tras cambiar parámetros.
     vista.rerender(
       <PanelGeneracionTecnicaBna estado={CORRIDA} parametros={parametros({ numeroEnvio: '2' })} />,
     );
-    await usuario.click(screen.getByTestId('descargar-manifiesto-tecnico-nacion'));
-    await usuario.click(screen.getByTestId('descargar-manifiesto-tecnico-nacion'));
+    await usuario.click(screen.getByTestId('descargar-manifiesto-1'));
+    await usuario.click(screen.getByTestId('descargar-manifiesto-1'));
     expect(mocks.downloadBlob).toHaveBeenCalledTimes(3);
     const [manifiestoBlob, nombreManifiesto] = mocks.downloadBlob.mock.calls[1] as [Blob, string];
     expect(mocks.downloadBlob.mock.calls[2]?.[0]).toBe(manifiestoBlob);
@@ -247,8 +250,8 @@ describe('PanelGeneracionTecnicaBna · flujo normal', () => {
       clasePagos: '1',
     });
 
-    await usuario.click(screen.getByTestId('cerrar-tecnico-nacion'));
-    expect(screen.queryByTestId('entregado-tecnico-nacion')).toBeNull();
+    await usuario.click(screen.getByTestId('descartar-entrega-1'));
+    expect(screen.queryByTestId('entrega-tecnica-1')).toBeNull();
     expect(mocks.downloadBlob).toHaveBeenCalledTimes(3);
   });
 
@@ -285,7 +288,7 @@ describe('PanelGeneracionTecnicaBna · flujo normal', () => {
 describe('PanelGeneracionTecnicaBna · validaciones y errores bloqueantes', () => {
   it('corrida con un error bloqueante: no genera y lo informa', async () => {
     const usuario = userEvent.setup();
-    render(
+    renderConHistorial(
       <PanelGeneracionTecnicaBna
         estado={conHallazgoBloqueante(CORRIDA)}
         parametros={parametros()}
@@ -303,7 +306,7 @@ describe('PanelGeneracionTecnicaBna · validaciones y errores bloqueantes', () =
     const importada = await corridaTecnicaImportada(ESCENARIO_TECNICO_A);
     const sinNacion = conSeleccionPatagonia(importada, ESCENARIO_TECNICO_A.descripcionesPatagonia);
     const usuario = userEvent.setup();
-    render(<PanelGeneracionTecnicaBna estado={sinNacion} parametros={parametros()} />);
+    renderConHistorial(<PanelGeneracionTecnicaBna estado={sinNacion} parametros={parametros()} />);
     await usuario.click(screen.getByTestId('preparar-tecnico-nacion'));
     const aviso = await screen.findByTestId('diagnostico-tecnico-nacion');
     expect(aviso).toHaveTextContent('identificador de haberes');
@@ -320,7 +323,9 @@ describe('PanelGeneracionTecnicaBna · validaciones y errores bloqueantes', () =
     ['referencia demasiado larga', { referenciaUnivoca: 'R'.repeat(16) }],
   ])('parámetros inválidos (%s): no genera', async (_caso, cambios) => {
     const usuario = userEvent.setup();
-    render(<PanelGeneracionTecnicaBna estado={CORRIDA} parametros={parametros(cambios)} />);
+    renderConHistorial(
+      <PanelGeneracionTecnicaBna estado={CORRIDA} parametros={parametros(cambios)} />,
+    );
     await usuario.click(screen.getByTestId('preparar-tecnico-nacion'));
     expect(await screen.findByTestId('diagnostico-tecnico-nacion')).toHaveTextContent(
       'parámetros de envío de Banco Nación',
@@ -360,7 +365,9 @@ describe('PanelGeneracionTecnicaBna · vigencia durante operaciones asíncronas'
     const espera = puerta();
     mocks.puertaGenerar = espera.promesa;
     const usuario = userEvent.setup();
-    const vista = render(<PanelGeneracionTecnicaBna estado={CORRIDA} parametros={parametros()} />);
+    const vista = renderConHistorial(
+      <PanelGeneracionTecnicaBna estado={CORRIDA} parametros={parametros()} />,
+    );
     await usuario.click(screen.getByTestId('preparar-tecnico-nacion'));
     vista.rerender(
       <PanelGeneracionTecnicaBna
@@ -454,7 +461,7 @@ describe('PanelGeneracionTecnicaBna · fallas asíncronas', () => {
       .spyOn(globalThis.crypto.subtle, 'digest')
       .mockRejectedValueOnce(new Error(`falla simulada con dato ${IDENTIFICADOR_SINTETICO}`));
     const usuario = userEvent.setup();
-    render(<PanelGeneracionTecnicaBna estado={CORRIDA} parametros={parametros()} />);
+    renderConHistorial(<PanelGeneracionTecnicaBna estado={CORRIDA} parametros={parametros()} />);
     await usuario.click(screen.getByTestId('preparar-tecnico-nacion'));
     const aviso = await screen.findByTestId('diagnostico-tecnico-nacion');
     expect(aviso).toHaveTextContent('error interno');
@@ -493,7 +500,9 @@ describe('PanelGeneracionTecnicaBna · fallas asíncronas', () => {
       };
     });
     const usuario = userEvent.setup();
-    const vista = render(<PanelGeneracionTecnicaBna estado={CORRIDA} parametros={parametros()} />);
+    const vista = renderConHistorial(
+      <PanelGeneracionTecnicaBna estado={CORRIDA} parametros={parametros()} />,
+    );
     await usuario.click(screen.getByTestId('preparar-tecnico-nacion'));
     vista.rerender(
       <PanelGeneracionTecnicaBna estado={CORRIDA} parametros={parametros({ numeroEnvio: '4' })} />,
@@ -542,7 +551,7 @@ describe('PanelGeneracionTecnicaBna · fallas asíncronas', () => {
     );
     expect(mocks.downloadBlob).toHaveBeenCalledTimes(1);
     expect(screen.queryByTestId('resumen-tecnico-nacion')).toBeNull();
-    expect(screen.queryByTestId('entregado-tecnico-nacion')).toBeNull();
+    expect(screen.queryByTestId('entrega-tecnica-1')).toBeNull();
     expect(screen.queryByTestId('tecnico-nacion-ocupado')).toBeNull();
   });
 });
@@ -550,7 +559,7 @@ describe('PanelGeneracionTecnicaBna · fallas asíncronas', () => {
 describe('Paneles Nación y Patagonia juntos (compatibilidad)', () => {
   it('cada panel prepara y entrega su propio archivo sin afectar al otro', async () => {
     const usuario = userEvent.setup();
-    render(
+    renderConHistorial(
       <>
         <PanelGeneracionTecnicaPatagonia
           estado={CORRIDA}

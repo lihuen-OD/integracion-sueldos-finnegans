@@ -94,6 +94,7 @@ async function cargarCorrida(page: Page, opciones: OpcionesEscenarioTecnico): Pr
 async function descargarTecnico(
   page: Page,
   sufijo: 'nacion' | 'patagonia',
+  entrega = 1,
 ): Promise<{ txt: Download; manifiesto: Download }> {
   const descargas: Download[] = [];
   const escuchar = (descarga: Download) => {
@@ -106,11 +107,11 @@ async function descargarTecnico(
   await page.getByTestId(`confirmar-revision-tecnico-${sufijo}`).check();
   await page.getByTestId(`descargar-tecnico-${sufijo}`).click();
   await expect.poll(() => descargas.length).toBe(1);
-  await expect(page.getByTestId(`entregado-tecnico-${sufijo}`)).toBeVisible();
+  await expect(page.getByTestId(`entrega-tecnica-${String(entrega)}`)).toBeVisible();
   // Ninguna segunda descarga automática.
   await page.waitForTimeout(300);
   expect(descargas).toHaveLength(1);
-  await page.getByTestId(`descargar-manifiesto-tecnico-${sufijo}`).click();
+  await page.getByTestId(`descargar-manifiesto-${String(entrega)}`).click();
   await expect.poll(() => descargas.length).toBe(2);
   page.off('download', escuchar);
   const [txt, manifiesto] = descargas as [Download, Download];
@@ -156,7 +157,7 @@ test.describe('F15-H3 · generación técnica Banco Nación desde Excel compatib
       expect(datos.nombreArchivo).toBe(txt.suggestedFilename());
       expect(bytes.byteLength).toBe(datos.cantidadBytes);
       expect(sha256(bytes)).toBe(datos.sha256);
-      await expect(page.getByTestId('entregado-tecnico-nacion-sha256')).toHaveText(datos.sha256);
+      await expect(page.getByTestId('entrega-tecnica-1-sha256')).toHaveText(datos.sha256);
       expect(datos).toMatchObject({
         productivo: false,
         aptoParaPresentacionBancaria: false,
@@ -214,7 +215,7 @@ test.describe('F15-H3 · generación técnica Banco Nación desde Excel compatib
     await page.getByLabel('Concepto del R1').fill('HAB1126');
 
     const nacion = await descargarTecnico(page, 'nacion');
-    const patagonia = await descargarTecnico(page, 'patagonia');
+    const patagonia = await descargarTecnico(page, 'patagonia', 2);
     for (const [{ txt, manifiesto }, prefijo] of [
       [nacion, 'BNA_GT200'],
       [patagonia, 'PATAGONIA_B2'],
@@ -225,10 +226,49 @@ test.describe('F15-H3 · generación técnica Banco Nación desde Excel compatib
       expect(sha256(bytes)).toBe(datos.sha256);
       expect(datos.nombreArchivo).toBe(txt.suggestedFilename());
     }
-    // El TXT Nación descargado no se altera por la entrega posterior de Patagonia.
-    await expect(page.getByTestId('entregado-tecnico-nacion-nombre')).toHaveText(
+    // La entrega Nación no se sobrescribe con la entrega posterior de Patagonia.
+    await expect(page.getByTestId('entrega-tecnica-1-nombre')).toHaveText(
       nacion.txt.suggestedFilename(),
     );
+  });
+
+  test('R2 #5 P2: cargar otra liquidación después de descargar conserva el manifiesto', async ({
+    page,
+  }) => {
+    await cargarCorrida(page, ESCENARIO_TECNICO_B);
+    const descargas: Download[] = [];
+    page.on('download', (descarga) => {
+      descargas.push(descarga);
+    });
+    await page.getByTestId('preparar-tecnico-nacion').click();
+    await page.getByTestId('confirmar-revision-tecnico-nacion').check();
+    await page.getByTestId('descargar-tecnico-nacion').click();
+    await expect.poll(() => descargas.length).toBe(1);
+    const [txt] = descargas as [Download];
+
+    // Otra liquidación: la conciliación deja de estar vigente y el panel de generación se
+    // desmonta, pero el historial de la sesión conserva el manifiesto del TXT ya solicitado.
+    await page.getByLabel('Archivo de la liquidación', { exact: true }).setInputFiles({
+      name: 'otra-liquidacion.xlsx',
+      mimeType: XLSX_MIME,
+      buffer: Buffer.from(archivosEscenarioTecnico(ESCENARIO_TECNICO_A).finnegans),
+    });
+    await expect(page.getByTestId('panel-generacion-tecnica-nacion')).toHaveCount(0);
+    await expect(page.getByTestId('entrega-tecnica-1-nombre')).toHaveText(txt.suggestedFilename());
+    await page.getByTestId('descargar-manifiesto-1').click();
+    await expect.poll(() => descargas.length).toBe(2);
+    const [, manifiesto] = descargas as [Download, Download];
+    const bytes = new Uint8Array(await readFile(await txt.path()));
+    const datos = JSON.parse(await readFile(await manifiesto.path(), 'utf8')) as ManifiestoLeido;
+    expect(datos.nombreArchivo).toBe(txt.suggestedFilename());
+    expect(datos.cantidadBytes).toBe(bytes.byteLength);
+    expect(datos.sha256).toBe(sha256(bytes));
+    // El historial no ofrece volver a descargar el TXT.
+    await expect(page.getByTestId('historial-entregas-tecnicas').getByRole('button')).toHaveText([
+      'Descargar manifiesto',
+      'Descartar',
+      'Limpiar historial',
+    ]);
   });
 
   test('cambiar un parámetro Nación después de preparar retira el resumen', async ({ page }) => {

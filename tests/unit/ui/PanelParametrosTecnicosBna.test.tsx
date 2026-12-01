@@ -67,6 +67,14 @@ describe('PanelParametrosTecnicosBna', () => {
     expect(resumen).toHaveTextContent('permanece bloqueada');
   });
 
+  it('R2 #5 P3: la interfaz no muestra posiciones ni offsets del layout GT200', () => {
+    render(<Contenedor />);
+    const texto = screen.getByTestId('panel-parametros-tecnicos-bna').textContent;
+    expect(texto).not.toMatch(/posici[oó]n/i);
+    expect(texto).not.toMatch(/\b\d{2,3}\s*[–-]\s*\d{2,3}\b/);
+    expect(texto).not.toMatch(/\bR[123],/);
+  });
+
   it('una fecha inexistente es inválida', async () => {
     const usuario = userEvent.setup();
     render(<Contenedor />);

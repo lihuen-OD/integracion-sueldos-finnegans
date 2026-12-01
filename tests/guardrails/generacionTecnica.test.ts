@@ -135,11 +135,10 @@ describe('F15-H2/H3 · el panel común descarga solo por el contrato de H1', () 
     // R2 #4 P2: una sola descarga programática por entrega; el manifiesto se descarga con un
     // clic separado usando el MISMO Blob recibido en la entrega (sin regenerarlo).
     expect(callback).not.toMatch(/downloadBlob\(contenido\.manifiesto/);
+    // R2 #5 P2: el manifiesto se descarga desde el historial de sesión, no desde este panel.
     const llamadas = texto.match(/downloadBlob\([^)]*\)/g) ?? [];
-    expect(llamadas).toEqual([
-      'downloadBlob(contenido.txt, contenido.nombreTxt)',
-      'downloadBlob(entregado.manifiesto, entregado.nombreManifiesto)',
-    ]);
+    expect(llamadas).toEqual(['downloadBlob(contenido.txt, contenido.nombreTxt)']);
+    expect(texto).toMatch(/registrar\(\{/);
     expect(texto).not.toMatch(/new Blob\(/);
   });
 
@@ -157,6 +156,31 @@ describe('F15-H2/H3 · el panel común descarga solo por el contrato de H1', () 
     ]) {
       expect(texto).not.toMatch(prohibido);
     }
+  });
+
+  it('R2 #5 P3: el panel de parámetros Nación no declara posiciones del layout', () => {
+    const texto = leer('src/ui/PanelParametrosTecnicosBna.tsx');
+    expect(texto).not.toMatch(/posici[oó]n/i);
+    expect(texto).not.toMatch(/\b\d{2,3}\s*[–-]\s*\d{2,3}\b/);
+    expect(texto).not.toMatch(/FieldSpec|RecordSpec|REGISTRO_BNA|longitudCampoBna/);
+  });
+
+  it('R2 #5 P2: el historial de entregas guarda y descarga solo manifiestos, sin persistencia', () => {
+    for (const ruta of [
+      'src/ui/historialEntregasTecnicas.tsx',
+      'src/ui/PanelEntregasTecnicas.tsx',
+    ]) {
+      const texto = leer(ruta)
+        .split('\n')
+        .filter((linea) => !linea.trimStart().startsWith('//'))
+        .join('\n');
+      expect(texto, ruta).not.toMatch(
+        /localStorage|sessionStorage|indexedDB|document\.cookie|fetch\(|XMLHttpRequest/,
+      );
+      expect(texto, ruta).not.toMatch(/\btxt\b|Uint8Array|autorizarDescargaTecnica|entregar\(/);
+    }
+    const llamadas = leer('src/ui/PanelEntregasTecnicas.tsx').match(/downloadBlob\([^)]*\)/g) ?? [];
+    expect(llamadas).toEqual(['downloadBlob(entrega.manifiesto, entrega.nombreManifiesto)']);
   });
 
   it('los parámetros Nación se evalúan solo con los validadores públicos vigentes de BNA', () => {
