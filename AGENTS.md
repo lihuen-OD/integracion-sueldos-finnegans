@@ -86,6 +86,7 @@ leer solo ese rango.
 
 | Tarea | Documento y sección |
 |---|---|
+| Retomar F15 | `docs/informes/F15_GENERACION_TECNICA_GENERAL.md` §Estado vigente; D-106 en `docs/07` |
 | Retomar F14 | `docs/informes/F14_PRUEBAS_CONTROLADAS_PATAGONIA.md` §Estado vigente; luego solo la §10.x del subpaso |
 | Bytes/layout Patagonia B.2 | `docs/04` §3 y §6 |
 | Bytes/layout BNA GT | `docs/04` §2 y §6; `docs/homologacion/BNA_REQUISITOS_PARA_HOMOLOGACION.md` |

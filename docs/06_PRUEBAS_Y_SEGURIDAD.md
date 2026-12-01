@@ -141,6 +141,9 @@ Pruebas mínimas del núcleo contractual (sin mapper ni TXT productivo):
     al menos una página y solo los issues BNA documentados.
 -   **Estados:** BNA-1 `BLOQUEADA`; BNA-2/5/6/7/8/9/11 `I` que afectan
     bytes; BNA-10 `I` sin impacto; BNA-3 documentada; BNA-4 confirmada.
+    *(Estado de F5. Desde F12-B C-4, BNA-1 es `CONFIRMADA` por diseño
+    documental, sin homologación; los CP posteriores que mencionan BNA-1
+    bloqueando describen su fecha: docs/04 §6.1; nota F15-H0.)*
 -   **D-075:** un test elimina el único `B` y comprueba que las `I`
     siguen informadas, el generador queda habilitado por ausencia de B y
     la homologación sigue `PENDIENTE_DE_HOMOLOGACION`. `I` nunca se

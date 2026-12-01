@@ -1,7 +1,8 @@
 # 04 · Contratos bancarios y puntos a confirmar
 
 **Versión:** F0 v1 + consolidación CP-F7-C1 · **Fecha:** 14-10-2026 ·
-**Actualizado:** 30-10-2026
+**Actualizado:** 30-10-2026 (último ajuste: F15-H0, 01-12-2026 — corrección
+documental de BNA-1 y §7 punto 4, D-106)
 
 > **Alcance de CP-F7-C1.** Este checkpoint incorpora al contrato documental
 > las respuestas escritas de Banco Patagonia y el diseño B.2 corregido. Las
@@ -105,9 +106,9 @@ espacios + 4 ceros + "96 espacios" (9+4+6+15+62) = 200.
 | 6 | Importe | 25–34 | 10 | N | Centavos: 8 enteros + 2 decimales | Finnegans `Neto` | p.8, 11 | C |
 | 7 | Referencia unívoca | 35–49 | 15 | A | A criterio de la empresa; espacios si no se completa | Envío | p.9 | C |
 | 8 | Identificación cliente beneficiario | 50–71 | 22 | A | Libre integración (CUIT/CUIL/CDI, documento, legajo…) | Perfil (qué dato) | p.9 | C · obligatoriedad **I** (BNA-11) |
-| 9 | Clase de documento | 72–72 | 1 | N | `1` clave fiscal · `2` otros documentos | Perfil | p.9 | C |
-| 10 | Tipo documento beneficiario | 73–74 | 2 | N | p.9: `96` para DNI. p.11: `02` con clave fiscal. p.15: `96` con CUIL. Otros códigos remiten a un documento no disponible | Perfil | p.9, 11, 15 | **B** (BNA-1) |
-| 11 | Número de documento beneficiario | 75–85 | 11 | N | CUIL (11 dígitos) o `000` + documento | Finnegans `Cuil` | p.9, 11 | C |
+| 9 | Clase de documento | 72–72 | 1 | N | **Implementado:** `1` (clave fiscal). *Antecedente documental, no implementado:* `2` otros documentos | Política (`POLITICA_BNA_PRODUCTIVA.documento`); origen en spec `PERFIL` | p.9 | C |
+| 10 | Tipo documento beneficiario | 73–74 | 2 | N | **Implementado:** `02` (camino CUIL; BNA-1, F12-B C-4, ver §6.1). *Antecedentes documentales, no implementados ni disponibles:* p.9 `96` para DNI; p.15 `96` con CUIL (ejemplo compuesto inconsistente, BNA-3); otros códigos remiten a un documento no disponible | Política (`POLITICA_BNA_PRODUCTIVA.documento`); origen en spec `PERFIL` | p.9, 11, 15 | **C** (BNA-1, por diseño documental; no homologada) |
+| 11 | Número de documento beneficiario | 75–85 | 11 | N | **Implementado:** CUIL de 11 dígitos (`String(pago.cuil)` en `src/banks/bna/mapeo.ts`). *Antecedente documental, no implementado:* `000` + documento | Finnegans `Cuil` (pago conciliado) | p.9, 11 | C |
 | 12 | Estado | 86–87 | 2 | N | `00` (uso BNA) | Fijo | p.9, 11 | C |
 | 13 | Datos de la empresa | 88–100 | 13 | A | Uso interno; espacios si no se usa | Perfil | p.9, 11 | C |
 | 14 | Identificador préstamo | 101–104 | 4 | N | `0000` haberes ordinarios · `0003` extraordinarios | Mapeo de liquidación | p.10 | C (códigos) · mapeo **PENDIENTE** (D-026) |
@@ -836,7 +837,7 @@ los PDF: BNA p.5, 7, 8 y 11; PAT-DR p.3.
 
 | ID | Tema | Detalle | Fuente | Estado | Afecta bytes |
 |---|---|---|---|---|---|
-| BNA-1 | Tipo de documento | `96` para DNI (p.9) vs clase `1` + tipo `02` + CUIL (p.11) vs clase `1` + tipo `96` + CUIL (p.15). Otros códigos en un documento no disponible. **No se elige `02` ni `96` como default** | p.9, 11, 15 | **B** | Sí |
+| BNA-1 | Tipo de documento | `96` para DNI (p.9) vs clase `1` + tipo `02` + CUIL (p.11) vs clase `1` + tipo `96` + CUIL (p.15). Otros códigos en un documento no disponible. **Desde F12-B (C-4, `8cf3526`):** camino CUIL = clase `1` + tipo `02` + CUIL de 11 dígitos, por el ejemplo dedicado de p.11; p.15 se descarta como ejemplo compuesto inconsistente (BNA-3). No se emite `96` ni `000` + DNI: un beneficiario sin CUIL no puede pagarse por BNA. `CONFIRMADA` por diseño documental, **no** por homologación bancaria. *Corrección documental F15-H0 (D-106): esta fila seguía en **B** aunque el código (`ISSUES_BNA`, `r2_tipoDocumento`) y `docs/informes/F12_MATRIZ_RESOLUCION_BNA_GT200.md` §BNA-1 la tienen `CONFIRMADA` desde el 12-11-2026* | p.9, 11, 15 | **C** (por diseño documental; no homologada) | Sí |
 | BNA-2 | CBU en registro 2 | El texto dice "2do bloque del CBU de la empresa"; el ejemplo usa el CBU del beneficiario. **Nunca** copiar el CBU de origen al destino | p.8, 11 | **I** | Sí |
 | BNA-3 | Ejemplos inconsistentes | p.11: el ejemplo muestra `00` en las posiciones 80–81, mientras la descripción del campo 12 ("Sistema original", p.6) indica 2 espacios. p.14: cantidad `0000004` vs leyenda "1". p.15: ejemplo compuesto no coherente: el total del registro 3 (80.545,23) ≠ el único registro 2 (66.876,54). Sirven solo para validar posiciones; no son golden files | p.6, 11, 14, 15 | Documentado | No |
 | BNA-4 | Posiciones derivadas | Aprobadas (D-023); se conserva la trazabilidad a longitudes y ejemplos | p.4–15 | C | — |
@@ -878,20 +879,29 @@ significa “`C` propuesto que requiere aprobación humana explícita”.
 
 | Generador | Bloqueos (B) | Interpretaciones (I) que afectan bytes | Estado |
 |---|---|---|---|
-| BNA GT Haberes | BNA-1 | BNA-2, 5, 6, 7, 8, 9, 11 | **No habilitado.** Desarrollo permitido (F4–F5); producción PENDIENTE DE HOMOLOGACION |
+| BNA GT Haberes | Ninguno (BNA-1 `CONFIRMADA` por diseño documental desde F12-B C-4; corrección F15-H0) | BNA-2, 5, 6, 7, 8, 9, 11 | **No habilitado.** Desarrollo permitido (F4–F5, F12); producción PENDIENTE DE HOMOLOGACION. La producción sigue bloqueada por `produccionBnaHabilitada()` (`src/banks/bna/autorizacion.ts`, siempre `false`) y P-09/P-10 se resuelve por la selección explícita BNA-B1/B2 de cada corrida |
 | Patagonia B.2 | Ninguno (PAT-1 y PAT-2 confirmados en sus hipótesis) | PAT-4, 5, 6, 7, 8, 9, 11, 12, 13, 14, 15, 16, 17 | **No habilitado.** Desarrollo permitido (F4; F6 CP-F6-A); producción PENDIENTE DE HOMOLOGACION. PAT-1 quedó `CONFIRMADA` para `ESPACIOS` en C2.2 y PAT-2 para `ALFANUMERICA` en C2.3; la producción sigue bloqueada por la compuerta de §3.5.6 |
 
-**Dos mecanismos de bloqueo distintos (no mezclar):**
+**Mecanismos de bloqueo distintos (no mezclar):**
 
-1.  **Contrato bancario:** BNA-1 es `BLOQUEADA`; PAT-1 quedó `CONFIRMADA` para
-    `ESPACIOS` en C2.2 y PAT-2 para `ALFANUMERICA` en C2.3. `hallarBloqueosGeneracion()`
-    los informa y la condición 7 de docs/03 §G.3 mantiene el generador deshabilitado.
-    Las `INTERPRETACION_PENDIENTE` **no** se convierten en `BLOQUEADA` (D-075,
-    D-078). PAT-17 es `I`: no bloquea por sí sola, pero mantiene la salida
-    PENDIENTE DE HOMOLOGACION y la regla actual de entidad Patagonia `034`
-    congelada (no fija el valor de R2 campo 8). **C2.3:** aunque
-    PAT-1 y PAT-2 ya no bloqueen, la compuerta de homologación de §3.5.6 es
-    independiente y *fail-closed*: la producción no genera bytes.
+1.  **Contrato bancario.** `hallarBloqueosGeneracion()`
+    (`src/banks/fixed-width/aptitud.ts`) informa solo los campos y separadores de la
+    spec que estén **efectivamente** en `BLOQUEADA`; `aptitudBna` y `aptitudPatagonia`
+    fijan `generadorHabilitado = bloqueos.length === 0`, y ese valor alimenta la
+    condición 7 de docs/03 §G.3, que **solo** falla si existe algún `BLOQUEADA`
+    aplicable. Estado actual del código: la spec BNA no tiene ningún campo ni
+    separador `BLOQUEADA` (BNA-1 quedó `CONFIRMADA` por diseño documental en F12-B
+    C-4; antes `BLOQUEADA`; texto corregido en F15-H0), y la spec Patagonia en su
+    configuración vigente tampoco (PAT-1 `CONFIRMADA` para `ESPACIOS` en C2.2; PAT-2
+    `CONFIRMADA` para `ALFANUMERICA` en C2.3). Solo las hipótesis históricas `CEROS`
+    (PAT-1) y `NUMERICA` (PAT-2), si se configuran, dejan su campo `BLOQUEADA` y
+    bloquean el generador. Por lo tanto, hoy la condición 7 **no** deshabilita
+    ninguno de los dos generadores. Las `INTERPRETACION_PENDIENTE` **no** se
+    convierten en `BLOQUEADA` (D-075, D-078): se informan aparte y mantienen la salida
+    PENDIENTE DE HOMOLOGACION. PAT-17 es `I`: no bloquea por sí sola y la regla actual
+    de entidad Patagonia `034` sigue congelada (no fija el valor de R2 campo 8). Lo que
+    impide producir bytes productivos es la compuerta del punto 3, que es
+    independiente del contrato y no depende de BNA-1 ni de ningún otro issue.
 2.  **Datos de la corrida:** si P-09/P-10 no están resueltos, una fila
     puede quedar `LIQUIDACION_SIN_MAPEO` **BLOQUEANTE** en la conciliación
     (docs/03 §E.2 regla 14, D-026/D-037). Es una incidencia por fila, no
@@ -903,6 +913,26 @@ significa “`C` propuesto que requiere aprobación humana explícita”.
     `HOMOLOGACION_PATAGONIA_PENDIENTE` sin bytes aunque no queden `B`. La
     habilitación (fila 3 de §3.5.6) no está implementada. *Texto anterior a C2.0
     (“propuesta C2… No se implementa en C1”) superado; aclaración F14-D.7.*
+    BNA tiene la compuerta equivalente `produccionBnaHabilitada()`
+    (`src/banks/bna/autorizacion.ts`): siempre `false`; `generarBna` devuelve
+    `HOMOLOGACION_BNA_PENDIENTE` sin bytes. Ninguna de las dos compuertas recibe
+    argumentos ni consulta el estado de los issues: siguen cerradas aunque la
+    condición 7 se cumpla.
+4.  **Generación técnica (F15, D-106; diseño aprobado, no implementado en H0).**
+    Se distinguen tres conceptos: **generación técnica** (construir un TXT desde una
+    corrida válida, con validaciones, inspección y manifiesto), **homologación
+    bancaria** (el banco acepta el archivo y sus reglas) y **presentación operativa**
+    (acto humano en la plataforma del banco, fuera de la aplicación). La generación
+    técnica tendrá un control propio y separado; `produccionPatagoniaHabilitada()` y
+    `produccionBnaHabilitada()` **no cambian** de significado ni de valor y no se
+    reutilizan con otro sentido. Un TXT técnicamente generado se declara
+    **pendiente de homologación**; no es homologado ni apto para producción (regla 9
+    de `AGENTS.md`). Mientras sigan pendientes PAT-10, PAT-14 y BNA-9, el nombre de
+    descarga es de prueba e identificable y el formato físico usa la hipótesis
+    CRLF + CRLF final (D-101; BNA-9 §3 de
+    `docs/homologacion/BNA_REQUISITOS_PARA_HOMOLOGACION.md`), sin cambiar los golden
+    históricos. La regla conocida de Patagonia (`ACRE` + número de convenio, `.txt`)
+    sigue documentada en PAT-10 y no se afirma que el nombre de prueba sea aceptado.
 
 ## 8. Homologación (F7)
 

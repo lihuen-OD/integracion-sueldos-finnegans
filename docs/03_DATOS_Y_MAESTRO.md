@@ -254,7 +254,7 @@ ni datos de empleados**. Al importarlo se rechazan claves desconocidas.
 | Contenido | Detalle |
 |---|---|
 | Empresa | CUIT empleador (D-011) |
-| BNA | CBU de la cuenta de la empresa, código de convenio y moneda (sección `bna` de v2, conservada íntegra en v3, §C.1). Clase/tipo de documento y opciones BNA-11 quedan fuera hasta resolver BNA-1/P-17 |
+| BNA | CBU de la cuenta de la empresa, código de convenio y moneda (sección `bna` de v2, conservada íntegra en v3, §C.1). Clase/tipo de documento **no** se configuran en el perfil: los fija la política productiva (`1`/`02` + CUIL; BNA-1 `CONFIRMADA` por diseño documental desde F12-B C-4, sin homologación; nota F15-H0). Las opciones BNA-11 quedan fuera hasta resolver P-17 |
 | Patagonia | Número de empresa (`patagonia.numeroEmpresa`, solo en v3). **No** incluye dependencia por defecto, cuenta, documento, sucursal ni `PAT_CODIGO_BANCO` de empleados; la semántica bancaria de `numeroEmpresa` sigue sujeta a PAT-6 |
 | Catálogo de bancos | Texto Finnegans → destino y código de entidad esperado (§D) |
 | Mapeo de liquidaciones | `tipoLiquidacionNormalizado` → código BNA / código Patagonia. **Vacío hasta definición** (D-026, D-037, P-09, P-10) |
@@ -297,8 +297,10 @@ canónicos existentes. El contrato v2 no incluye nada más:
     de sucursal mientras BNA-6 siga abierto. La sucursal se relaciona
     con el CBU y el código BCRA; no se usa un campo aparte para
     “resolver” BNA-6 por otra vía.
--   **No existe tipo/clase documental BNA en v2** mientras BNA-1 siga
-    abierto. No se elige `02` ni `96`.
+-   **No existe tipo/clase documental BNA en v2.** *(Nota F15-H0: desde F12-B
+    C-4 la política productiva fija clase `1` + tipo `02` + CUIL —BNA-1
+    `CONFIRMADA` por diseño documental, sin homologación—; el perfil sigue sin
+    configurarlos y `96` no está implementado.)*
 -   **No se agrega configuración de BNA-11/P-17** todavía.
 -   **No se agregan códigos `0000`/`0003` reales** al perfil: el byte de
     `r2_identificadorPrestamo` es derivado por mapeo de la liquidación
@@ -387,14 +389,15 @@ existentes de F3. Para la generación BNA de F5, un perfil v1 da
 `CONFIGURACION_INCOMPLETA` con `PERFIL_VERSION_INCOMPATIBLE`. Un perfil
 v2 o v3 explícito y válido satisface la parte BNA de la configuración
 (D-089, implementado en CP-F7-0-B). En todos los casos, un perfil válido
-**no habilita por sí solo la generación**: BNA-1, P-09/P-10 y las demás
-condiciones siguen aplicando de forma independiente. Para Patagonia, la
+**no habilita por sí solo la generación**: P-09/P-10, las compuertas
+productivas y las demás condiciones siguen aplicando de forma independiente
+(BNA-1 ya no bloquea: `CONFIRMADA` por diseño documental desde F12-B C-4). Para Patagonia, la
 fachada exige v3 desde CP-F6-C.
 
 **Sin migración ni defaults silenciosos:** no hay conversión v1 → v2 ni
 v2 → v3, no se completan campos ausentes y no se reasigna una versión. La
-implementación conserva esas reglas; P-09/P-10 y BNA-1 permanecen
-abiertos.
+implementación conserva esas reglas; P-09/P-10 permanecen abiertos (BNA-1
+`CONFIRMADA` por diseño documental desde F12-B C-4, sin homologación).
 
 ## D. Destino bancario y parámetros de envío
 

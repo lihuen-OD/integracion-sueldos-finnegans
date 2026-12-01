@@ -159,7 +159,8 @@ la fachada de integración en `src/run/` **sin** tocar UI ni descargar:
 -   `contrato.ts`: ids, unión cerrada de issues BNA-1…BNA-11, estados y
     temas. BNA-1 es `BLOQUEADA`; BNA-2/5/6/7/8/9/11 son `I` que afectan
     bytes; BNA-10 es `I` sin impacto en bytes; BNA-3 queda documentada;
-    BNA-4 confirmada.
+    BNA-4 confirmada. *(Estado de F5. Desde F12-B C-4, BNA-1 es `CONFIRMADA`
+    por diseño documental, sin homologación: docs/04 §6.1; nota F15-H0.)*
 -   `spec.ts`: los 47 campos documentados en tres `RecordSpec` de 200
     bytes (15 + 19 + 13) y la estructura `1 2+ 3`. `crearSpecBna` exige
     una **hipótesis explícita** de separador y salto final; no hay

@@ -572,6 +572,26 @@ ingesta (`docs/homologacion/PATAGONIA_REQUISITOS_PARA_HOMOLOGACION.md`). Detalle
 estado vigente: `docs/informes/F14_PRUEBAS_CONTROLADAS_PATAGONIA.md`. Las compuertas
 productivas siguen en `false`.
 
+## F15 · Generación técnica general de TXT (BNA GT200 y Patagonia B.2) — **en curso en `f15-generacion-tecnica-general`; NO HOMOLOGADA** (D-106)
+
+Rama creada desde `1938825` (HEAD local de `f14-pruebas-controladas-patagonia`): **depende
+de los commits de F14 no integrados en `main`**. Objetivo: desde cualquier par de Excel
+compatibles, generar, inspeccionar y descargar el TXT de cada banco y su manifiesto cuando
+la corrida cumple sus validaciones, reutilizando conciliación, selección, fachadas, motor
+fixed-width, serializadores e inspectores existentes. La aplicación no ejecuta pagos ni
+abre las compuertas productivas; cada archivo queda **pendiente de homologación**.
+
+| Hito | Alcance | Riesgo | Criterio de salida |
+|---|---|---|---|
+| H0 | D-106, fase e hitos, inventario de dependencias de compuertas, corrección BNA-1, pendientes bancarios. Solo documentación | R2 documental | Revisión del usuario; `/codex:review` ejecutada (R2 1 de 3, dos P2 corregidos); correcciones incluidas en la revisión adversarial de H1 |
+| H1 | Núcleo compartido de generación técnica (control separado de las compuertas), manifiesto común, correspondencia registro↔pago sobre bytes, instantánea inmutable y vigencia | R3 | Tests de equivalencia byte a byte, intercambio de importes con igual total, datos obsoletos, compuertas en `false`; `npm run verify`; `/codex:adversarial-review` |
+| H2 | Descarga general Patagonia desde cualquier Excel compatible; F14-E como regresión; escenario sintético nuevo | R2 | Integración, integridad, descarga, negativos y E2E desde Excel; `npm run verify`; `/codex:review` |
+| H3 | Parámetros, vista previa y descarga general BNA con el mismo núcleo; escenario sintético | R2 | Ídem H2 para BNA; independencia entre bancos; `/codex:review` |
+| H4 | Correcciones, pruebas finales, docs/06, informe y cierre | según cambios | `npm run verify`; cobertura de correcciones a decidir antes de H2 (no queda R2 reservada) |
+
+Cupo Codex de F15: ≤ 3 R2 y ≤ 1 R3 (D-106), sin trasladar cupos de F14 ni aplicar D-105.
+Detalle y estado vigente: `docs/informes/F15_GENERACION_TECNICA_GENERAL.md`.
+
 ## Ritmo de trabajo
 
 Una fase por vez; plan detallado aprobado antes de cada fase; commits
