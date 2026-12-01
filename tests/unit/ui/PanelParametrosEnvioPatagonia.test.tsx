@@ -176,3 +176,18 @@ describe('PanelParametrosEnvioPatagonia · captura', () => {
     expect(panel.querySelectorAll('button, a')).toHaveLength(0);
   });
 });
+
+describe('PanelParametrosEnvioPatagonia · sin offsets del layout (F15-H4)', () => {
+  it('las ayudas no citan posiciones ni registros de cabecera B.2; la UI no conoce el layout', () => {
+    render(<PanelConEstado />);
+    const ayudas = ['fechaPresentacion', 'fechaAcreditacion', 'numeroEnvio', 'concepto'].map(
+      (clave) => document.getElementById(`param-envio-${clave}-ayuda`)?.textContent ?? '',
+    );
+    expect(ayudas.every((texto) => texto.length > 0)).toBe(true);
+    for (const texto of ayudas) {
+      expect(texto).not.toMatch(/posici[oó]n/i);
+      // «tipo de liquidación (R2)» es el nombre del concepto en toda la interfaz, no un offset.
+      expect(texto).not.toMatch(/\bR[01]\b/);
+    }
+  });
+});

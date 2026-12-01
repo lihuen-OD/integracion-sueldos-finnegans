@@ -38,25 +38,25 @@ const CAMPOS: readonly Campo[] = [
     clave: 'fechaPresentacion',
     etiqueta: 'Fecha de presentación',
     ayuda:
-      'R0, posiciones 14–21. Es el día en que se envía el archivo al banco. Formato AAAAMMDD. La fecha de hoy en Argentina se sugiere como propuesta: revisala y cambiala si corresponde; la app no la toma por confirmada.',
+      'Es el día en que se envía el archivo al banco. Formato AAAAMMDD. La fecha de hoy en Argentina se sugiere como propuesta: revisala y cambiala si corresponde; la app no la toma por confirmada.',
   },
   {
     clave: 'fechaAcreditacion',
     etiqueta: 'Fecha de acreditación',
     ayuda:
-      'R1, posiciones 35–42. Es el día en que los fondos quedan disponibles para los empleados. Sin valor predeterminado. El banco define los plazos: la app no calcula días hábiles ni aplica acreditaciones no homologadas.',
+      'Es el día en que los fondos quedan disponibles para los empleados. Sin valor predeterminado. El banco define los plazos: la app no calcula días hábiles ni aplica acreditaciones no homologadas.',
   },
   {
     clave: 'numeroEnvio',
     etiqueta: 'Número de envío',
     ayuda:
-      'R0, posiciones 22–23 y R1, posiciones 43–44 (deben coincidir entre sí). Dos dígitos, rango técnico 01–97, provisional mientras PAT-5 siga pendiente. Debe coincidir con el número registrado en la plataforma bancaria: la app no consulta esa plataforma.',
+      'Se informa en la cabecera del archivo y en la del lote con el mismo valor. Dos dígitos, rango técnico 01–97, provisional mientras PAT-5 siga pendiente. Debe coincidir con el número registrado en la plataforma bancaria: la app no consulta esa plataforma.',
   },
   {
     clave: 'concepto',
     etiqueta: 'Concepto del R1',
     ayuda:
-      'R1, posiciones 7–16, de 1 a 10 caracteres: letras mayúsculas A–Z, números 0–9 y espacios simples entre palabras (por ejemplo HABERES o SUELDO NOV). Sin Ñ, tildes ni signos. Es el concepto de pago del registro 1; NO es el tipo de liquidación (R2) que se configura en el paso 2. Criterio técnico provisional: PAT-12 sigue pendiente de homologación.',
+      'De 1 a 10 caracteres: letras mayúsculas A–Z, números 0–9 y espacios simples entre palabras (por ejemplo HABERES o SUELDO NOV). Sin Ñ, tildes ni signos. Es el concepto de pago del lote; NO es el tipo de liquidación (R2) que se configura en el paso 2. Criterio técnico provisional: PAT-12 sigue pendiente de homologación.',
   },
 ];
 

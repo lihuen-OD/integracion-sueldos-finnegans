@@ -28,8 +28,15 @@ Resumen para retomar (actualizado 01-12-2026).
   correcciones de las R2 #5, #6 y #7 en el commit de cierre (§9.13). La **R2 #8**
   (`/codex:review --scope working-tree`) terminó **sin hallazgos** sobre esas correcciones
   acumuladas. Las revisiones Codex son estáticas (no ejecutan pruebas) y no implican
-  aceptación bancaria. **Homologación bancaria pendiente.** **No iniciar H4 sin instrucción
-  explícita.**
+  aceptación bancaria. **Homologación bancaria pendiente.**
+- **H4 cerrado localmente** (pruebas integrales y cierre técnico, §10): E2E integral de ambos
+  bancos aprobado; ayudas Patagonia sin offsets B.2; rótulo de exclusiones aclarado. Cambios
+  de código solo de texto (R1): sin auditoría Codex adicional según las reglas vigentes,
+  decisión del responsable (§10.7).
+- **F15: cierre técnico local (01-12-2026, §10.7).** H1–H4 completados técnicamente; generación
+  técnica disponible para ambos bancos con compuertas productivas cerradas. **No homologado:**
+  sin aceptación bancaria ni autorización de presentación. Sin integrar a `main` (requiere
+  autorización expresa).
 - **Compuertas productivas:** ambas en `false`; D-106 prohíbe modificarlas o reutilizarlas
   con otro significado (§2).
 - **Revisión de H0:** `/codex:review --scope working-tree` ejecutada por el usuario (R2 1 de 3):
@@ -1003,3 +1010,121 @@ los demás pendientes de §3 siguen abiertos. Pendiente fuera de alcance: las ay
 parámetros Patagonia (F14-D) citan posiciones B.2 (§9.9). H4 (correcciones, pruebas finales,
 documentación y cierre de F15) no se inicia sin instrucción explícita; F15 no tiene cupo Codex
 disponible.
+
+---
+
+## 10. H4 — pruebas integrales y cierre técnico (01-12-2026; sin commit)
+
+Autorizado por el usuario el 01-12-2026 sobre `54853ef`. Objetivo: comprobar de punta a punta
+la generación técnica de ambos bancos desde Excel sintéticos hasta los TXT y sus manifiestos,
+sin funcionalidades nuevas.
+
+### 10.1 Pruebas integrales
+
+Nuevo `tests/e2e/f15-h4-integral.spec.ts` (4 E2E, build de producción, datos sintéticos
+generados en ejecución; variantes armadas en memoria con los constructores existentes, sin
+modificar `tests/fixtures/synthetic/`):
+
+1. **Ambos bancos desde la misma corrida, con netos cero.** Escenario A no registrado con la
+   primera fila de cada banco en neto cero (componentes coherentes con la regla 17):
+   importación, selecciones, conciliación cerrada, parámetros de ambos bancos, TXT Nación y TXT
+   Patagonia. Por banco: decodificación independiente (docs/04 §2.2 y §3) y correspondencia de
+   cada R2 con su fila de origen (Nación: CBU, importe y CUIL; Patagonia: cuenta, importe y tipo
+   de liquidación); filas con neto cero ausentes; cantidades y totales (R3 Nación, R0 Patagonia)
+   iguales a la suma de los R2 y al manifiesto; ASCII, 200 posiciones por registro, CRLF y CRLF
+   final, tamaño = registros × 202; SHA-256, tamaño y nombre del manifiesto iguales al TXT;
+   `productivo: false`, `PENDIENTE_DE_HOMOLOGACION`; manifiestos sin CUIL, CBU, cuentas ni
+   apellidos de la corrida. La suma de ambos TXT es exactamente el neto de las filas pagadas.
+   Compuertas productivas bloqueadas. Luego se carga otra liquidación: los paneles de
+   generación se retiran y el historial conserva ambas entregas, cuyos manifiestos se recuperan
+   idénticos; el historial no ofrece TXT. Sin tráfico externo.
+2. **Bloqueante solo en Nación** (CBU inválido de un empleado Nación): Nación informa errores
+   bloqueantes y no genera; Patagonia genera desde la misma corrida.
+3. **Cancelación y parámetros cambiados antes de confirmar:** sin descargas ni entregas.
+4. **Falla de Web Crypto en el navegador** (`crypto.subtle.digest` rechaza una vez): aviso de
+   error interno, panel liberado, sin entrega; el reintento manual genera y descarga.
+
+Los errores asíncronos y las descargas obsoletas durante la autorización (cambio de corrida,
+perfil, hallazgos o parámetros; desmontaje) siguen cubiertos por las pruebas unitarias de H2/H3
+con el núcleo real; las validaciones de CUIL, CBU, cuentas e importes, por las suites de
+conciliación, generación e integración de H1.
+
+### 10.2 Revisión de interfaz
+
+Las ayudas de `src/ui/PanelParametrosEnvioPatagonia.tsx` (F14-D) citaban registros y
+posiciones B.2 («R0, posiciones 14–21», etc.), contra `AGENTS.md` (la UI no conoce posiciones).
+Se reescribieron sin offsets y con el mismo significado funcional. Se conservan «Concepto del R1»
+(rótulo del campo) y «tipo de liquidación (R2)», nombre del concepto en toda la interfaz y
+exigido por las pruebas de F14-D. Sin cambios en `FieldSpec`, `RecordSpec`, serializadores ni
+validadores. Prueba nueva en `tests/unit/ui/PanelParametrosEnvioPatagonia.test.tsx` (falla con
+el texto anterior, pasa con el nuevo).
+
+### 10.3 Hallazgo H4-1 — alcance del conteo de exclusiones (presentación)
+
+*Reproducción:* la prueba integral esperaba `exclusiones.netoCero = 1` en cada manifiesto (una
+fila por banco) y obtuvo `2`. *Causa:* las fachadas cuentan todas las filas `EXCLUIDA` de la
+corrida; una fila con neto cero se excluye antes de asignarle banco, por lo que el conteo no es
+atribuible a un banco. El manifiesto ya documentaba el campo como «filas de la corrida
+excluidas» (`src/run/generacionTecnica.ts`): el dato es correcto. El defecto era el rótulo del
+resumen de cada banco, «Excluidas (neto cero)», que podía leerse como «de este archivo».
+*Corrección acotada:* rótulo «Excluidas de la corrida (neto cero)» en
+`src/ui/PanelGeneracionTecnica.tsx`; sin cambios en el manifiesto, la conciliación ni las
+fachadas. La prueba integral verifica rótulo y valor (2) en el resumen y en ambos manifiestos.
+
+### 10.4 Validación técnica frente a aceptación bancaria
+
+Las pruebas demuestran que los TXT se construyen desde la corrida, cumplen el layout documentado
+en `references/` (docs/04) según las interpretaciones vigentes y corresponden registro por
+registro a los pagos conciliados. **No** demuestran que el banco los acepte: siguen abiertos
+BNA-2, BNA-5, BNA-6, BNA-7 (día hábil), BNA-9 (fin de línea) y BNA-11, y PAT-14 y los demás de
+§3. Ningún TXT es apto para presentación sin homologación y autorización del banco.
+
+### 10.5 Revisión independiente
+
+Los cambios de código de H4 son solo textos de la interfaz (ayudas Patagonia y un rótulo), sin
+lógica, importes, bytes ni compuertas: **R1** según `AGENTS.md`, que no prevé Codex para R0/R1.
+Las pruebas nuevas no alteran golden. El cupo R2 de F15 está agotado (8 de 8).
+
+### 10.6 Verificación
+
+`npm run verify` en verde (01-12-2026): 2256 tests (157 archivos), 55 E2E (incluidos los 4
+integrales de H4), `check:sensitive` sin hallazgos, `check:dist` OK.
+
+### 10.7 Cierre técnico local de F15 (01-12-2026)
+
+**Decisión del responsable:** cierre técnico local de H4 y de F15. H4 se clasifica **R1** (solo
+textos de interfaz cubiertos por pruebas) y no requiere nueva auditoría Codex según `AGENTS.md`
+(nada en R0/R1), siempre que su alcance sea el informado: comprobado antes del commit (rótulo de
+exclusiones en `PanelGeneracionTecnica.tsx` y ayudas de `PanelParametrosEnvioPatagonia.tsx`; sin
+cambios en `src/banks`, `src/run`, specs, serializadores, golden, fixtures ni compuertas).
+
+**Estado de F15.** H1 (núcleo, R3), H2 (Patagonia, R2), H3 (Nación, R2) y H4 (pruebas
+integrales, R1) completados técnicamente. Pruebas integrales aprobadas para Banco Nación GT200 y
+Banco Patagonia B.2 (§10.1). Revisiones Codex: R2 **8 de 8** (ampliaciones autorizadas en
+D-106) y R3 **1 de 1**; la última revisión (R2 #8) sin hallazgos. La generación técnica queda
+disponible desde cualquier par de Excel compatibles, con las compuertas productivas en `false`.
+
+**Definición de terminado (docs/06).**
+
+| Criterio | Estado |
+|---|---|
+| `typecheck`, `lint`, unit, e2e, `build` (`npm run verify`) | Cumplido (§10.8) |
+| Validación independiente de TXT | Cumplido: decodificadores independientes (docs/04 §2.2 y §3) contra el origen, por registro (§10.1) |
+| Matriz trazable | Cumplido para el layout: docs/04 §2.2/§3 (documento, página, estado) y `tests/unit/banks/{bna,patagonia-b2}/trazabilidad.test.ts` |
+| Sin bloqueantes abiertos del banco para ese generador | **No cumplido (bancario):** interpretaciones pendientes BNA-2, BNA-5, BNA-6, BNA-7, BNA-9, BNA-11 y PAT-14 y demás de §3; sin campos `BLOQUEADA` que impidan la generación técnica |
+| Reporte de riesgos | Cumplido (§9.6, §10.4 y este apartado) |
+| Evidencia de homologación antes de producción | **Pendiente (bancario):** no hay homologación; producción no habilitada |
+
+Los criterios técnicos están cumplidos. Los bancarios siguen abiertos por diseño (D-106): los
+TXT son técnicos y **no** están homologados ni aptos para presentación. Excepción conocida y
+aceptada: la confirmación de que el navegador guardó el archivo no es verificable por la app.
+
+**Pendientes.** Homologación con cada banco (archivos de prueba, respuesta y evidencia); pruebas
+manuales en el navegador del operador con datos sintéticos; integración a `main` con
+autorización expresa; fuera de alcance de F15: vista previa registro por registro de Nación.
+
+### 10.8 Verificación final de F15
+
+`npm run verify` completo tras los cambios documentales de cierre (01-12-2026): **en verde**.
+2256 tests (157 archivos), 55 E2E —incluidos los 4 integrales de H4 (Nación y Patagonia) y los
+10 de H2/H3—, `check:sensitive` sin hallazgos (407 archivos), `check:dist` OK.

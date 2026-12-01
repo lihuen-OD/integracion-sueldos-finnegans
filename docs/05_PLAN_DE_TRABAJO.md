@@ -572,7 +572,7 @@ ingesta (`docs/homologacion/PATAGONIA_REQUISITOS_PARA_HOMOLOGACION.md`). Detalle
 estado vigente: `docs/informes/F14_PRUEBAS_CONTROLADAS_PATAGONIA.md`. Las compuertas
 productivas siguen en `false`.
 
-## F15 · Generación técnica general de TXT (BNA GT200 y Patagonia B.2) — **en curso en `f15-generacion-tecnica-general`; NO HOMOLOGADA** (D-106)
+## F15 · Generación técnica general de TXT (BNA GT200 y Patagonia B.2) — **cierre técnico local en `f15-generacion-tecnica-general` (01-12-2026), sin integrar a `main`; NO HOMOLOGADA** (D-106)
 
 Rama creada desde `1938825` (HEAD local de `f14-pruebas-controladas-patagonia`): **depende
 de los commits de F14 no integrados en `main`**. Objetivo: desde cualquier par de Excel
@@ -587,11 +587,11 @@ abre las compuertas productivas; cada archivo queda **pendiente de homologación
 | H1 | Núcleo compartido de generación técnica (control separado de las compuertas), manifiesto común, correspondencia registro↔pago sobre bytes, instantánea inmutable y vigencia. **Cerrado localmente (01-12-2026), condicionado:** la corrección del P2 de la R2 #3 se revisa en la R2 #4 junto con H2 (informe F15 §7.10) | R3 | Tests de equivalencia byte a byte, intercambio de importes con igual total, datos obsoletos, compuertas en `false`; `npm run verify`; `/codex:adversarial-review` (R3 1 de 1) y `/codex:review` (R2 #2 y #3) |
 | H2 | Descarga general Patagonia desde cualquier Excel compatible; F14-E como regresión; escenario sintético nuevo. **Cerrado localmente (01-12-2026):** correcciones de la R2 #4 en `d8118c0`, revisadas en la R2 #5; cadena de revisión completa hasta la R2 #8 sin hallazgos (informe F15 §9.13) | R2 | Integración, integridad, descarga, negativos y E2E desde Excel; `npm run verify`; `/codex:review` |
 | H3 | Parámetros, vista previa y descarga general BNA con el mismo núcleo; escenario sintético. **Cerrado localmente (01-12-2026):** `ef99bc3` y correcciones de las R2 #5–#7 revisadas en la R2 #8 sin hallazgos; homologación pendiente (informe F15 §9.13) | R2 | Ídem H2 para BNA; independencia entre bancos; `/codex:review` |
-| H4 | Correcciones, pruebas finales, docs/06, informe y cierre | según cambios | `npm run verify`; cobertura de correcciones a decidir antes de H2 (no queda R2 reservada) |
+| H4 | Correcciones, pruebas finales, docs/06, informe y cierre. **Cerrado localmente (01-12-2026):** E2E integral de ambos bancos aprobado, ayudas Patagonia sin offsets, rótulo de exclusiones; R1, sin auditoría Codex adicional (informe F15 §10) | según cambios | `npm run verify`; cobertura de correcciones a decidir antes de H2 (no queda R2 reservada) |
 
 Cupo Codex de F15: ≤ 3 R2 y ≤ 1 R3 (D-106), sin trasladar cupos de F14 ni aplicar D-105.
-Ampliado el 01-12-2026 por autorización expresa del responsable a ≤ 5 R2 (R3 sigue ≤ 1;
-no retroactivo, solo F15; D-106).
+Ampliado el 01-12-2026 por autorización expresa del responsable a ≤ 5, ≤ 7 y ≤ 8 R2 (R3
+sigue ≤ 1; no retroactivo, solo F15; D-106). Usadas: R2 8 de 8, R3 1 de 1.
 Detalle y estado vigente: `docs/informes/F15_GENERACION_TECNICA_GENERAL.md`.
 
 ## Ritmo de trabajo

@@ -407,6 +407,16 @@ acredita con evidencia externa.
     del layout. Corrección R2 #6: una confirmación de limpieza abierta antes de un alta o un
     descarte deja de mostrarse y, aun ejecutada, no borra nada (versión del historial). Corrección
     R2 #7: el aviso de limpieza refleja el resultado efectivo (limpiado o rechazado).
+-   **F15-H4 (prueba integral, D-106):** `tests/e2e/f15-h4-integral.spec.ts` sobre el build de
+    producción con Excel sintéticos no registrados: TXT Nación y Patagonia desde la misma corrida
+    con netos cero excluidos, decodificación independiente y correspondencia por registro con el
+    origen (CBU/cuenta, importe, CUIL), cantidades, totales, 200 posiciones, CRLF, SHA-256,
+    tamaño y nombre contra el manifiesto, manifiestos sin datos personales, recuperación desde el
+    historial tras cambiar de liquidación, bloqueante solo en Nación, cancelación, parámetros
+    cambiados y falla de Web Crypto en el navegador; compuertas cerradas y sin red. Es validación
+    técnica: no acredita aceptación bancaria. Cierre técnico de F15 (01-12-2026): criterios
+    técnicos de la Definición de terminado cumplidos; «sin bloqueantes abiertos del banco» y
+    «evidencia de homologación» siguen pendientes (informe F15 §10.7).
 -   **CP-F7-D2 / CP-F7-E:** no hay test automatizado que pruebe aceptación
     bancaria. La evidencia es el acuse, la respuesta y el hash del archivo
     enviado.

@@ -471,7 +471,9 @@ export function PanelGeneracionTecnica(props: PropsPanelGeneracionTecnica) {
             <dd data-testid={`tecnico-${sufijo}-verificaciones`}>
               {`Inspección OK · correspondencia registro ↔ pago OK (${String(manifiesto.verificaciones.pagosVerificados)} pagos, ${etiquetaImporte(BigInt(manifiesto.verificaciones.importeVerificadoCentavos))})`}
             </dd>
-            <dt className="font-medium text-slate-600">Excluidas (neto cero)</dt>
+            {/* F15-H4: el conteo es de toda la corrida (una fila con neto cero se excluye antes de
+                asignarle banco), no solo de este archivo. */}
+            <dt className="font-medium text-slate-600">Excluidas de la corrida (neto cero)</dt>
             <dd data-testid={`tecnico-${sufijo}-exclusiones`}>
               {String(manifiesto.exclusiones.netoCero)}
             </dd>
