@@ -56,6 +56,7 @@ import { PanelIdentificadorHaberesBna } from './PanelIdentificadorHaberesBna';
 import { PanelDescargaHomologacionSintetica } from './PanelDescargaHomologacionSintetica';
 import { PanelVistaPreviaPatagonia } from './PanelVistaPreviaPatagonia';
 import { PanelTxtSinteticoCorridaPatagonia } from './PanelTxtSinteticoCorridaPatagonia';
+import { PanelGeneracionTecnicaPatagonia } from './PanelGeneracionTecnicaPatagonia';
 import { PanelParametrosEnvioPatagonia } from './PanelParametrosEnvioPatagonia';
 import { vistaPreviaPatagonia } from '../run/vistaPreviaPatagonia';
 import {
@@ -917,6 +918,12 @@ export function App() {
                 <PanelReadiness bna={readiness.bna} patagonia={readiness.patagonia} />
               )}
               {vistaPatagonia !== null && <PanelVistaPreviaPatagonia vista={vistaPatagonia} />}
+              {/* F15-H2 (D-106): generación técnica general desde cualquier corrida válida;
+                  descarga solo vía autorizarDescargaTecnica. Pendiente de homologación. */}
+              <PanelGeneracionTecnicaPatagonia
+                estado={estado}
+                parametros={parametrosEnvioPatagonia}
+              />
               {/* D-104 (F14-E): TXT de prueba desde la corrida, solo para escenarios
                   sintéticos autorizados por huella; la fachada vuelve a verificar todo. */}
               <PanelTxtSinteticoCorridaPatagonia

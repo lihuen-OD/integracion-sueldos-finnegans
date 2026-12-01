@@ -27,8 +27,10 @@ Resumen para retomar (actualizado 01-12-2026).
   corregido, §7.9). `npm run verify` en verde tras la última corrección. **La corrección del P2
   de la R2 #3 no tuvo revisión Codex posterior**: Codex no aprobó H1. Sin interfaz de descarga
   general (H2/H3).
-- **Siguiente:** H2 (Patagonia), solo con instrucción explícita. La R2 #4 debe cubrir H1 y H2
-  con `--base 7e60ce6` (§7.10). **No iniciar H2 sin instrucción explícita.**
+- **Subpaso en curso: H2** (R2, descarga técnica general Patagonia, §8): implementado, con
+  **commit local para la revisión** (§8.7), **no cerrado**: pendiente de la R2 #4 con
+  `/codex:review --base 7e60ce6` (H1 completo, incluida la corrección §7.9, + H2). H2 no se
+  considera aprobado antes de esa revisión. **No iniciar H3 sin instrucción explícita.**
 - **Compuertas productivas:** ambas en `false`; D-106 prohíbe modificarlas o reutilizarlas
   con otro significado (§2).
 - **Revisión de H0:** `/codex:review --scope working-tree` ejecutada por el usuario (R2 1 de 3):
@@ -199,7 +201,7 @@ Sin cambios de código, tests, golden, fixtures, contratos de bytes ni compuerta
   CP-F7-0-B en docs/03 no se reescribe.
 - Sin cambios de código ni de decisiones bancarias; compuertas en `false`.
 
-## 7. H1 — núcleo de generación técnica (01-12-2026; R3; sin commit)
+## 7. H1 — núcleo de generación técnica (01-12-2026; R3; commit local `f205777`, condicionado)
 
 ### 7.1 Arquitectura
 
@@ -496,3 +498,105 @@ ejecutarla se comprueba que `git diff --name-only 7e60ce6...HEAD` contenga los a
 corrección (`src/run/generacionTecnica.ts`,
 `tests/integration/generacionTecnicaIntegridad.integracion.test.ts`) y los de H2, y que el
 working tree esté limpio. Si la R2 #4 encuentra un defecto en H1, se corrige antes de cerrar H2.
+
+---
+
+## 8. H2 — descarga técnica general Patagonia (01-12-2026; R2; commit local para revisión, no cerrado)
+
+### 8.1 Alcance
+
+El operador configura la empresa, importa Finnegans y maestro (cualquier par compatible, sin
+lista de huellas), concilia, selecciona el tipo de liquidación Patagonia, completa los
+parámetros de envío, consulta resultados e incidencias, prepara el TXT, revisa el resumen,
+confirma y descarga TXT y manifiesto. Sin serializador ni fachada nuevos: la UI usa
+`generarArchivoTecnico` y `autorizarDescargaTecnica` de H1 (reexportados en
+`src/ui/orquestacion.ts`). El panel F14-E (`PanelTxtSinteticoCorridaPatagonia`) se conserva
+sin cambios y sigue restringido a escenarios autorizados.
+
+### 8.2 Archivos
+
+| Archivo | Cambio |
+|---|---|
+| `src/ui/PanelGeneracionTecnicaPatagonia.tsx` | Nuevo panel: preparar, resumen, confirmación explícita, descarga, cancelar, cerrar |
+| `src/ui/App.tsx` | Monta el panel en «Resultados y descargas» (con resultado vigente), antes del panel F14-E |
+| `src/ui/orquestacion.ts` | Reexporta la API pública de `src/run/generacionTecnica.ts` |
+| `src/export/download.ts` | `downloadBlob` (sincrónica; descarga un `Blob` ya verificado sin copiarlo); `downloadBytes` sin cambios |
+| `tests/unit/ui/PanelGeneracionTecnicaPatagonia.test.tsx` | 13 pruebas con el núcleo real de H1 |
+| `tests/guardrails/generacionTecnica.test.ts` | 2 guardrails del panel |
+| `tests/e2e/f15-h2-generacion-tecnica-patagonia.spec.ts` | 4 E2E desde Excel |
+
+Sin cambios en `src/banks/`, `src/run/`, serializadores, specs, golden, fixtures, compuertas,
+F8 ni F14-E.
+
+### 8.3 Control de vigencia aportado por la interfaz
+
+- `entradaActual()` lee una `ref` con `{ banco, corrida, parámetros }` vigentes y
+  `revisionActual()` un contador; ambos se actualizan en un `useLayoutEffect` sobre
+  `[estado, parámetros]`, cuyo cleanup incrementa la revisión y aborta la descarga en curso
+  (cambio de corrida, perfil, decisiones, selección o parámetros, y desmontaje). Al ser de
+  layout, se aplican en el mismo commit del cambio.
+- `revisionEsperada` es la revisión con que se preparó el archivo; `senal` es un
+  `AbortController` por operación, abortado por «Cancelar» o por el cleanup.
+- Tras `await autorizarDescargaTecnica(...)`, el panel descarta la operación si caducó (ticket,
+  señal o revisión) y, si no, llama a `entregar(descargar)` sin `await` intermedio; `descargar`
+  invoca `downloadBlob` para el TXT y el manifiesto del mismo archivo. Uso único: tras la
+  entrega no se ofrece otra descarga.
+- La preparación y los avisos están atados a sus insumos: un cambio los retira de la vista.
+
+### 8.4 Reglas bancarias y advertencias
+
+Sin cambios de reglas de B.2: separador y PAT-14 según D-103/D-106; los campos pendientes
+siguen como en H1 (interpretaciones pendientes listadas desde el manifiesto). El panel declara
+«Generación técnica · pendiente de homologación bancaria», que no hay garantía de aceptación y
+que la app no envía archivos ni autoriza ni ejecuta pagos; la confirmación explícita
+(checkbox) lo repite. Antes de habilitar la descarga muestra destino, archivo, registros por
+tipo, pagos y lotes, importe total, verificaciones (correspondencia registro ↔ pago), excluidas
+por neto cero, fechas y envío, origen (huellas abreviadas, versión del maestro, decisiones),
+bytes, SHA-256, formato e interpretaciones pendientes. El concepto (texto libre) no se muestra
+en el manifiesto.
+
+### 8.5 Pruebas
+
+- **Unitarias del panel (13):** Excel no registrados → preparación, confirmación obligatoria,
+  descarga de TXT + manifiesto con SHA y tamaño coincidentes, descarga única; el control lee
+  entrada y revisión vigentes y se aborta al desmontar; error bloqueante (hallazgo global) y
+  parámetros inválidos sin generar; parámetros cambiados durante la preparación; cambio de
+  parámetros, texto libre, corrida, perfil o hallazgos del maestro durante la autorización (no
+  descarga); desmontaje y cancelación durante la autorización; cambio tras preparar retira el
+  resumen.
+- **Guardrails (2):** el panel usa `autorizarDescargaTecnica`/`entregar` y no `downloadBytes`,
+  copias de bytes, serializadores, fachadas, compuertas ni la ruta F14-E; las únicas dos
+  llamadas a `downloadBlob` están dentro del callback de `entregar`, sin `await`.
+- **E2E (4):** circuito completo desde Excel no registrados (escenario técnico B: 12 pagos
+  Patagonia) con validación independiente de cuentas e importes por R2, total R0, SHA y
+  tamaño contra el manifiesto, descarga única, compuerta productiva bloqueada y sin red
+  externa; cambio de parámetro retira el resumen; parámetros incompletos; compatibilidad F14-E
+  (el escenario autorizado produce por la ruta general el mismo TXT, SHA `9e910529…`, 1818
+  bytes).
+- Equivalencia de bytes y correspondencia registro ↔ pago: suites de H1 sin cambios, en verde.
+
+### 8.6 Alcance de la R2 #4 (impedimento)
+
+Requisito: revisar la corrección del P2 de H1 (§7.9, ya en `f205777`) y todo H2 (sin commit).
+Comprobado en el plugin instalado (`codex` 1.0.6, `commands/review.md` y
+`scripts/lib/git.mjs`): `/codex:review` admite `--base <ref>` y `--scope
+auto|working-tree|branch`, sin texto de foco. `--base`/`branch` revisa solo `<base>...HEAD`
+(commits); `working-tree` revisa solo cambios staged, unstaged y sin seguimiento respecto de
+`HEAD`. Ninguna opción cubre a la vez el commit de H1 y H2 sin commit.
+
+Alternativas: (a) **recomendada:** tras la revisión del usuario, commit local de H2 autorizado
+expresamente y luego `/codex:review --base 7e60ce6` (H1 completo + H2; una R2); (b) dos
+revisiones (`--base 7e60ce6` sobre H1 y `--scope working-tree` sobre H2): consume dos R2 y deja
+H3 sin revisión; (c) `/codex:adversarial-review` (admite foco): no disponible, R3 agotada; (d)
+deshacer localmente el commit de H1 (`git reset --soft`): reescribe historia, no recomendada.
+Decisión del usuario.
+
+### 8.7 Commit local para la revisión R2 #4 (01-12-2026)
+
+El usuario eligió la alternativa (a) de §8.6 y autorizó un commit local de H2 **solo para
+fijar el alcance de la revisión**: no es un cierre de H2 ni una aprobación. La R2 #4 se ejecuta
+con `/codex:review --base 7e60ce6` (opción verificada en el plugin instalado) y cubre el rango
+`7e60ce6...HEAD`: H1 completo, incluida la corrección de `maestro.hallazgos` (§7.9, sin
+revisión Codex hasta ahora), y todo H2. Si la revisión encuentra defectos, se corrigen sobre
+este commit y se registran; el cierre de H1 (§7.10) y el de H2 quedan sujetos a su resultado.
+Sin push, PR ni merge.

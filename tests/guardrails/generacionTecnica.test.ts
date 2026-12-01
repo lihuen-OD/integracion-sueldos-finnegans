@@ -102,3 +102,36 @@ describe('F15-H1 · guardrail de separación entre generación técnica y compue
     }
   });
 });
+
+describe('F15-H2 · el panel Patagonia descarga solo por el contrato de H1', () => {
+  const RUTA = 'src/ui/PanelGeneracionTecnicaPatagonia.tsx';
+
+  it('usa autorizarDescargaTecnica y no bytes, serializadores, fachadas ni compuertas', () => {
+    const texto = leer(RUTA);
+    expect(texto).toMatch(/autorizarDescargaTecnica\(/);
+    expect(texto).toMatch(/\.entregar\(/);
+    for (const prohibido of [
+      /downloadBytes/,
+      /copiaBytesArchivoTecnico/,
+      /serializar(Patagonia|Bna|ManifiestoGeneracionTecnica)/,
+      /generar(Patagonia|Bna)\b/,
+      /generarTecnico/,
+      COMPUERTA,
+      /prepararTxtSinteticoCorridaPatagonia/,
+    ]) {
+      expect(texto).not.toMatch(prohibido);
+    }
+  });
+
+  it('la descarga ocurre dentro de entregar(descargar), sin await en el callback', () => {
+    const texto = leer(RUTA);
+    const inicio = texto.indexOf('.entregar(');
+    const fin = texto.indexOf('});', inicio);
+    const callback = texto.slice(inicio, fin);
+    expect(callback).toMatch(/downloadBlob\(contenido\.txt/);
+    expect(callback).toMatch(/downloadBlob\(contenido\.manifiesto/);
+    expect(callback).not.toMatch(/\bawait\b|\.then\(|setTimeout/);
+    // La única llamada a downloadBlob del panel está dentro de ese callback.
+    expect(texto.match(/downloadBlob\(/g)).toHaveLength(2);
+  });
+});

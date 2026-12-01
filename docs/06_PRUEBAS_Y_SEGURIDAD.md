@@ -375,6 +375,15 @@ acredita con evidencia externa.
     registros pero otros hallazgos (bloqueantes o no) invalida la preparación en ambos bancos,
     antes o durante la autorización; el manifiesto publica solo su huella. Los golden técnicos
     no cambian.
+-   **F15-H2 (descarga técnica general Patagonia, D-106):** panel
+    `PanelGeneracionTecnicaPatagonia` con el núcleo real de H1
+    (`tests/unit/ui/PanelGeneracionTecnicaPatagonia.test.tsx`): Excel no registrados, confirmación
+    obligatoria, TXT + manifiesto con SHA y tamaño coincidentes, descarga única; errores
+    bloqueantes y parámetros inválidos; cambios de parámetros, corrida, perfil o hallazgos,
+    cancelación y desmontaje durante la preparación o la autorización sin descarga. Guardrails del
+    panel (`tests/guardrails/generacionTecnica.test.ts`). E2E desde Excel
+    (`tests/e2e/f15-h2-generacion-tecnica-patagonia.spec.ts`): validación independiente de cuentas
+    e importes, compatibilidad F14-E (SHA `9e910529…`), compuertas bloqueadas y sin red.
 -   **CP-F7-D2 / CP-F7-E:** no hay test automatizado que pruebe aceptación
     bancaria. La evidencia es el acuse, la respuesta y el hash del archivo
     enviado.

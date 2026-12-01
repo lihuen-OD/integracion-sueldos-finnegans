@@ -58,6 +58,24 @@ export {
   type ResultadoTxtSinteticoCorridaPatagonia,
   type TxtSinteticoCorridaPatagoniaPreparado,
 } from '../run/txtSinteticoCorridaPatagonia';
+// F15-H2 (D-106): generación técnica general desde cualquier corrida válida. La UI solo
+// prepara (`generarArchivoTecnico`) y descarga a través de `autorizarDescargaTecnica`.
+export {
+  autorizarDescargaTecnica,
+  ETIQUETA_GENERACION_TECNICA,
+  generarArchivoTecnico,
+  type ArchivoTecnicoGenerado,
+  type CodigoRechazoGeneracionTecnica,
+  type ContenidoDescargaTecnica,
+  type ControlVigenciaDescarga,
+  type DescargaTecnicaAutorizada,
+  type DescargaTecnicaNoAutorizada,
+  type EntradaGeneracionTecnica,
+  type ManifiestoGeneracionTecnica,
+  type MotivoDescargaNoAutorizada,
+  type ResultadoEntregaTecnica,
+  type ResultadoGeneracionTecnica,
+} from '../run/generacionTecnica';
 
 /** Mensaje humano para un error de lectura de XLSX (sin valores de datos). */
 export function mensajeErrorArchivo(error: ReadError): string {
