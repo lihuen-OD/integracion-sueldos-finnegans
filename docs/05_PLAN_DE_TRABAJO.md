@@ -594,6 +594,23 @@ Ampliado el 01-12-2026 por autorización expresa del responsable a ≤ 5, ≤ 7 
 sigue ≤ 1; no retroactivo, solo F15; D-106). Usadas: R2 8 de 8, R3 1 de 1.
 Detalle y estado vigente: `docs/informes/F15_GENERACION_TECNICA_GENERAL.md`.
 
+## F16 · UX operativa — **en curso en `f16-ux-operativa` (desde `9812093`, 01-12-2026); sin integrar a `main`** (D-107)
+
+Objetivo: simplificar el uso operativo (Cargar → Revisar y corregir → Descargar), con errores
+comprensibles y corregibles desde la aplicación, conciliación automática tras corregir y
+protección ante recargas, **sin modificar el motor bancario** de F15.
+
+| Etapa | Alcance | Riesgo | Criterio de salida |
+|---|---|---|---|
+| A | Catálogo centralizado de mensajes de incidencia y destinos de corrección. **Implementado, sin commit** | R1 | Pruebas de todos los códigos y destinos; `npm run verify` |
+| B | Navegación de tres pasos, tarjeta por banco, avisos deduplicados, detalles plegables, confirmación antes de descartar trabajo, aviso de salida | R1/R2 | E2E adaptados sin pérdida de aserciones; `npm run verify`; `/codex:review` |
+| C | Corrección directa desde la incidencia, conciliación automática con ticket, ficha por `SourceRef`, confirmación solo con el resultado nuevo | R2 | Pruebas de carrera, reubicación e invalidación de TXT; `npm run verify`; `/codex:review` |
+| D | Archivo de sesión sin datos personales: **solo diseño**; implementación sujeta a decisión específica | R3 si se implementa | Decisión documentada; `/codex:adversarial-review` |
+| E | Pruebas de operador Excel → corrección → TXT y manifiestos de ambos bancos | R1 | `npm run verify` |
+
+Cupo Codex de F16: ≤ 3 R2 y ≤ 1 R3 (D-107). Usadas: 0 R2, 0 R3.
+Detalle y estado vigente: `docs/informes/F16_UX_OPERATIVA.md`.
+
 ## Ritmo de trabajo
 
 Una fase por vez; plan detallado aprobado antes de cada fase; commits

@@ -86,6 +86,7 @@ leer solo ese rango.
 
 | Tarea | Documento y sección |
 |---|---|
+| Retomar F16 | `docs/informes/F16_UX_OPERATIVA.md` §Estado vigente; D-107 en `docs/07` |
 | Retomar F15 | `docs/informes/F15_GENERACION_TECNICA_GENERAL.md` §Estado vigente; D-106 en `docs/07` |
 | Retomar F14 | `docs/informes/F14_PRUEBAS_CONTROLADAS_PATAGONIA.md` §Estado vigente; luego solo la §10.x del subpaso |
 | Bytes/layout Patagonia B.2 | `docs/04` §3 y §6 |
@@ -198,6 +199,7 @@ Estas prohibiciones son instruccionales. Los controles técnicos son
     retroactivas ni extensibles a otras fases o proyectos (excepción de
     la regla global). Vigente: **F15 ≤ 8 R2** (D-106; ampliado de 3 a 5,
     de 5 a 7 y de 7 a 8 el 01-12-2026); R3 sigue ≤ 1.
+    **F16 ≤ 3 R2 y ≤ 1 R3** (D-107).
 -   Los comandos de revisión los ejecuta el usuario; Claude solo los
     recomienda. Rescue y Transfer restringidos; Review Gate desactivado.
 -   Antes de cada revisión, comprobar que el material sensible no
