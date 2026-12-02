@@ -112,9 +112,12 @@ describe('Auditoría B · una decisión de banco que invalida selecciones aplica
     const usuario = userEvent.setup();
     render(<App />);
     await corridaConBancoVacio(usuario);
-    expect(screen.getByTestId('sin-conciliar')).toHaveTextContent(
-      'volvé a aplicar los tipos de haberes en Cargar',
-    );
+    // F16-C: la decisión se concilia sola; la nota del resultado nuevo pide reaplicar.
+    await waitFor(() => {
+      expect(screen.getByTestId('nota-actualizacion')).toHaveTextContent(
+        'volvé a aplicar los tipos de haberes en Cargar',
+      );
+    });
     const panel = screen.getByTestId('panel-identificador-haberes-bna');
     expect(
       within(panel).queryByTestId('resultado-identificador-haberes-bna'),

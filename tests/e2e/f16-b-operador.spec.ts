@@ -1,8 +1,8 @@
 // F16-B (D-107) · recorrido de un operador en el build de producción, con datos sintéticos
 // generados en ejecución: cargar → encontrar el error → identificar al empleado → «Corregir»
-// lleva al campo → guardar → conciliar → ambos bancos listos → TXT y manifiestos → historial
-// conservado al navegar → aviso al intentar salir con trabajo. La conciliación sigue siendo
-// explícita (la automática es F16-C). Validación técnica: no implica homologación bancaria.
+// lleva al campo → guardar (concilia solo, F16-C) → ambos bancos listos → TXT y manifiestos →
+// historial conservado al navegar → aviso al intentar salir con trabajo. Validación técnica:
+// no implica homologación bancaria.
 import { createHash } from 'node:crypto';
 import { readFile } from 'node:fs/promises';
 import { expect, test, type Download, type Page } from '@playwright/test';
@@ -185,12 +185,8 @@ test.describe('F16-B · recorrido del operador en tres pasos', () => {
     await expect(ficha.getByTestId('entrada-CBU')).toBeInViewport();
     await ficha.getByTestId('entrada-CBU').fill(escenario.cbuCorrecto);
     await ficha.getByTestId('guardar-CBU').click();
-    // Guardado, no «corregido»: lo confirma la conciliación.
-    await expect(page.getByTestId('sin-conciliar')).toContainText(
-      'Dato del maestro guardado. Volvé a conciliar',
-    );
-    await expect(page.getByTestId('panel-problemas')).toHaveCount(0);
-    await page.getByTestId('boton-conciliar').click();
+    // F16-C: concilia solo; «corregido» solo con el resultado de esa conciliación.
+    await expect(page.getByTestId('aviso-edicion')).toHaveAttribute('data-situacion', 'CORREGIDO');
     await expect(page.getByTestId('problemas-conteo')).toContainText('0 bloquean');
     await expect(page.getByTestId('detalle-fila')).toContainText(escenario.legajo);
 

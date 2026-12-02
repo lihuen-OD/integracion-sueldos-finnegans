@@ -84,7 +84,7 @@ const editarCBU = async (
 };
 
 describe('FIX 2 · el feedback de edición no migra entre empleados ni corridas', () => {
-  it('A/B · editar invalida el resultado y exige reconciliar antes de revisar otro empleado', async () => {
+  it('A/B · editar concilia solo (F16-C) y el aviso no migra a otro empleado', async () => {
     const usuario = userEvent.setup();
     vi.spyOn(window, 'confirm').mockReturnValue(true);
     render(<App />);
@@ -94,15 +94,13 @@ describe('FIX 2 · el feedback de edición no migra entre empleados ni corridas'
     await waitFor(() => {
       expect(screen.getByTestId('revision-maestro')).toHaveTextContent('Versión del maestro: 1');
     });
-    expect(screen.queryByTestId('panel-resumen')).not.toBeInTheDocument();
-    expect(screen.getByTestId('sin-conciliar')).toHaveTextContent(
-      'Dato del maestro guardado. Volvé a conciliar',
-    );
-
-    await usuario.click(screen.getByTestId('boton-conciliar'));
+    // F16-C: el resultado se actualiza sin «Conciliar» y el aviso es del resultado nuevo.
     await waitFor(() => {
-      expect(screen.getByTestId('panel-resumen')).toBeInTheDocument();
+      expect(screen.getByTestId('conciliacion-vigente')).toBeInTheDocument();
     });
+    expect(screen.getByTestId('panel-resumen')).toBeInTheDocument();
+    expect(screen.getByTestId('aviso-edicion')).toHaveTextContent('resultados actualizados');
+    await usuario.click(screen.getByTestId('cerrar-detalle'));
     await abrirDetalle(usuario, '1');
     expect(screen.queryByTestId('aviso-edicion')).not.toBeInTheDocument();
     await usuario.click(screen.getByTestId('cerrar-detalle'));

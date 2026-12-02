@@ -140,22 +140,19 @@ describe('F16-B · recorrido de tres pasos', () => {
     expect(within(ficha).getByTestId('campo-maestro-CBU')).toHaveAttribute('data-enfocado', 'si');
     expect(within(ficha).getByTestId('entrada-CBU')).toHaveFocus();
 
-    // Guardar no se presenta como corrección aplicada: exige conciliar.
+    // F16-C: guardar concilia solo; la corrección se informa con el resultado nuevo (los
+    // estados intermedios se prueban con conciliación diferida en AppF16C.test.tsx).
     await usuario.type(
       within(ficha).getByTestId('entrada-CBU'),
       syntheticCbu('011', '0002', syntheticCuenta(createRandom(41))),
     );
     await usuario.click(within(ficha).getByTestId('guardar-CBU'));
     await waitFor(() => {
-      expect(screen.getByTestId('sin-conciliar')).toHaveTextContent(
-        'Dato del maestro guardado. Volvé a conciliar',
-      );
+      expect(screen.getByTestId('aviso-edicion')).toHaveAttribute('data-situacion', 'CORREGIDO');
     });
-    expect(screen.queryByTestId('panel-problemas')).not.toBeInTheDocument();
-    expect(screen.queryByText(/corregido/i)).not.toBeInTheDocument();
+    expect(screen.getByTestId('conciliacion-vigente')).toBeInTheDocument();
 
-    // Al conciliar, la ficha del MISMO empleado se reubica por referencia y el problema ya no está.
-    await conciliar(usuario);
+    // La ficha del MISMO empleado sigue abierta (por referencia) y el problema ya no está.
     expect(screen.getByTestId('detalle-fila')).toHaveTextContent(dos.legajo);
     expect(screen.getByTestId('problemas-conteo')).toHaveTextContent('0 bloquean');
     expect(screen.getByTestId('sin-problemas')).toBeInTheDocument();

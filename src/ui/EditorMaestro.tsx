@@ -27,6 +27,33 @@ export interface EstadoEdicion {
   readonly campo: CampoEdicionMaestro;
   readonly ok: boolean;
   readonly mensaje: string;
+  /**
+   * F16-C: situación de un dato guardado. ACTUALIZANDO mientras corre la conciliación
+   * automática; CORREGIDO o PERSISTE solo con el resultado de esa conciliación.
+   */
+  readonly situacion?: 'ACTUALIZANDO' | 'CORREGIDO' | 'PERSISTE';
+}
+
+/** Aviso de un campo: error (no se guardó), guardado y su situación tras conciliar. */
+function AvisoCampo({ estado, campo }: { readonly estado: EstadoEdicion; readonly campo: string }) {
+  const clase = !estado.ok
+    ? 'bg-red-50 text-red-800'
+    : estado.situacion === 'PERSISTE'
+      ? 'bg-amber-50 text-amber-900'
+      : estado.situacion === 'ACTUALIZANDO'
+        ? 'bg-slate-100 text-slate-800'
+        : 'bg-emerald-50 text-emerald-800';
+  return (
+    <p
+      role={estado.ok ? 'status' : 'alert'}
+      aria-live="polite"
+      className={`mt-2 rounded-md px-2 py-1.5 text-sm ${clase}`}
+      data-testid={estado.ok ? 'aviso-edicion' : `error-edicion-${campo}`}
+      data-situacion={estado.situacion}
+    >
+      {estado.mensaje}
+    </p>
+  );
 }
 
 interface Props {
@@ -184,16 +211,7 @@ function CampoEditable({
           <p className="mt-1 text-xs text-slate-600">Vaciar el campo borra el dato.</p>
         </form>
       )}
-      {estado !== null && estado.campo === campo && (
-        <p
-          role={estado.ok ? 'status' : 'alert'}
-          aria-live="polite"
-          className={`mt-2 rounded-md px-2 py-1.5 text-sm ${estado.ok ? 'bg-emerald-50 text-emerald-800' : 'bg-red-50 text-red-800'}`}
-          data-testid={estado.ok ? 'aviso-edicion' : `error-edicion-${campo}`}
-        >
-          {estado.mensaje}
-        </p>
-      )}
+      {estado !== null && estado.campo === campo && <AvisoCampo estado={estado} campo={campo} />}
     </div>
   );
 }
@@ -350,14 +368,7 @@ function CampoNombreBancario({
         </form>
       )}
       {estado !== null && estado.campo === 'PAT_NOMBRE_BANCARIO' && (
-        <p
-          role={estado.ok ? 'status' : 'alert'}
-          aria-live="polite"
-          className={`mt-2 rounded-md px-2 py-1.5 text-sm ${estado.ok ? 'bg-emerald-50 text-emerald-800' : 'bg-red-50 text-red-800'}`}
-          data-testid={estado.ok ? 'aviso-edicion' : 'error-edicion-PAT_NOMBRE_BANCARIO'}
-        >
-          {estado.mensaje}
-        </p>
+        <AvisoCampo estado={estado} campo="PAT_NOMBRE_BANCARIO" />
       )}
     </div>
   );

@@ -29,6 +29,11 @@ interface Props {
    * presenta como aplicado y las elecciones pasan a ser un borrador a reaplicar.
    */
   readonly aplicacionVigente?: boolean;
+  /**
+   * F16-D: aplicación ya hecha en la corrida al montar el panel (avance recuperado). El panel
+   * la muestra como aplicada con sus elecciones; no aplica nada por sí mismo.
+   */
+  readonly aplicacionInicial?: AplicacionSeleccionesLiquidacionPatagonia | null;
 }
 
 function textoError(error: ErrorSeleccionLiquidacionPatagoniaCorrida): string {
@@ -75,11 +80,25 @@ export function PanelTipoLiquidacionPatagonia({
   invalidar,
   notificarBorrador,
   aplicacionVigente = true,
+  aplicacionInicial = null,
 }: Props) {
-  const [codigos, setCodigos] = useState<ReadonlyMap<string, string>>(
-    () => new Map(descripciones.map((item) => [item.descripcionOriginal, ''] as const)),
+  const [codigos, setCodigos] = useState<ReadonlyMap<string, string>>(() => {
+    const iniciales = new Map(
+      (aplicacionInicial?.seleccionesValidadas ?? []).map(
+        (seleccion) =>
+          [seleccion.descripcionOriginal, seleccion.codigoTipoLiquidacion as string] as const,
+      ),
+    );
+    return new Map(
+      descripciones.map(
+        (item) =>
+          [item.descripcionOriginal, iniciales.get(item.descripcionOriginal) ?? ''] as const,
+      ),
+    );
+  });
+  const [resultado, setResultado] = useState<ResultadoSeleccionPatagoniaPanel | null>(() =>
+    aplicacionInicial === null ? null : { ok: true, value: aplicacionInicial },
   );
-  const [resultado, setResultado] = useState<ResultadoSeleccionPatagoniaPanel | null>(null);
 
   // Aplicada = resultado aceptado y todavía vigente en la corrida.
   const aplicada = resultado?.ok === true && aplicacionVigente;

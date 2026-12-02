@@ -32,6 +32,11 @@ interface Props {
    * presenta como aplicado y las elecciones pasan a ser un borrador a reaplicar.
    */
   readonly aplicacionVigente?: boolean;
+  /**
+   * F16-D: aplicación ya hecha en la corrida al montar el panel (avance recuperado). El panel
+   * la muestra como aplicada con sus elecciones; no aplica nada por sí mismo.
+   */
+  readonly aplicacionInicial?: AplicacionSeleccionesIdentificadorHaberesBna | null;
 }
 
 function textoError(error: ErrorSeleccionIdentificadorHaberesBnaCorrida): string {
@@ -80,12 +85,24 @@ export function PanelIdentificadorHaberesBna({
   invalidar,
   notificarBorrador,
   aplicacionVigente = true,
+  aplicacionInicial = null,
 }: Props) {
-  const [codigos, setCodigos] = useState<ReadonlyMap<string, string>>(
-    () => new Map(descripciones.map((item) => [item.descripcionOriginal, ''] as const)),
-  );
+  const [codigos, setCodigos] = useState<ReadonlyMap<string, string>>(() => {
+    const iniciales = new Map(
+      (aplicacionInicial?.seleccionesValidadas ?? []).map(
+        (seleccion) =>
+          [seleccion.descripcionOriginal, seleccion.codigoIdentificadorHaberes as string] as const,
+      ),
+    );
+    return new Map(
+      descripciones.map(
+        (item) =>
+          [item.descripcionOriginal, iniciales.get(item.descripcionOriginal) ?? ''] as const,
+      ),
+    );
+  });
   const [resultado, setResultado] = useState<ResultadoSeleccionIdentificadorHaberesBnaPanel | null>(
-    null,
+    () => (aplicacionInicial === null ? null : { ok: true, value: aplicacionInicial }),
   );
 
   // Aplicada = resultado aceptado y todavía vigente en la corrida.

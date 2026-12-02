@@ -56,10 +56,10 @@ test.describe('T3-13 · escala 300 filas (funcional)', () => {
     await page.getByTestId('entrada-PAT_CODIGO_BANCO').fill('005');
     await page.getByTestId('guardar-PAT_CODIGO_BANCO').click();
     await expect(page.getByTestId('revision-maestro')).toHaveText('Versión del maestro: 1');
-    await expect(page.getByTestId('detalle-fila')).toHaveCount(0);
-    await expect(page.getByTestId('sin-conciliar')).toContainText(
-      'Dato del maestro guardado. Volvé a conciliar',
-    );
+    // F16-C: 5.000 filas reconciliadas solas; la ficha del empleado sigue abierta.
+    await expect(page.getByTestId('aviso-edicion')).toContainText('resultados actualizados');
+    await expect(page.getByTestId('conciliacion-vigente')).toBeVisible();
+    await expect(page.getByTestId('detalle-fila')).toBeVisible();
 
     // Exportación de la versión editada (junto al maestro, en el paso Cargar).
     await irAPaso(page, 'cargar');

@@ -98,7 +98,9 @@ test.describe('CP-F3-C · accesibilidad de la operación (T3-14)', () => {
 });
 
 test.describe('CP-F3-C · editor UPDATE-only del maestro', () => {
-  test('editar el CBU invalida el resultado y la revisión sube a 1', async ({ page }) => {
+  test('editar el CBU concilia solo, conserva la ficha y la revisión sube a 1', async ({
+    page,
+  }) => {
     const { problems, requests } = watchLocal(page);
     const corrida = corridaBase();
     await subirCorrida(page, corrida);
@@ -106,12 +108,9 @@ test.describe('CP-F3-C · editor UPDATE-only del maestro', () => {
     const cbuEditado = syntheticCbu('028', '0001', '0000000000001');
     await editarCampo(page, 'CBU', cbuEditado);
     await expect(page.getByTestId('revision-maestro')).toHaveText('Versión del maestro: 1');
-    await expect(page.getByTestId('detalle-fila')).toHaveCount(0);
-    await expect(page.getByTestId('sin-conciliar')).toContainText(
-      'Dato del maestro guardado. Volvé a conciliar',
-    );
-    await page.getByTestId('boton-conciliar').click();
-    await page.getByTestId('ver-fila-0').click();
+    // F16-C: sin «Conciliar», la misma ficha sigue abierta con el resultado nuevo.
+    await expect(page.getByTestId('aviso-edicion')).toContainText('resultados actualizados');
+    await expect(page.getByTestId('conciliacion-vigente')).toBeVisible();
     await expect(page.getByTestId('detalle-fila')).toBeVisible();
     await expect(page.locator(`[data-testid="datos-maestro"]`).first()).toContainText(cbuEditado);
     // Datos técnicos: nada de ids F2 en el texto visible.

@@ -194,11 +194,10 @@ test.describe('CP-F3-B · recorrido completo del asistente (datos sintéticos)',
 
     const asignar = page.getByTestId('asignar-patagonia');
     await asignar.click();
-    await expect(page.getByTestId('panel-resumen')).toHaveCount(0);
-    await expect(page.getByTestId('sin-conciliar')).toContainText(
-      'Decisión registrada. Volvé a conciliar',
+    // F16-C: la decisión se concilia sola y se confirma con el resultado nuevo.
+    await expect(page.getByTestId('nota-actualizacion')).toContainText(
+      'Decisión aplicada y resultados actualizados.',
     );
-    await page.getByTestId('boton-conciliar').click();
     await expect(page.getByTestId('fila-0')).toContainText('Incluida · Banco Patagonia');
     await expect(page.getByTestId('estado-global')).toHaveText('Conciliación cerrada');
     await expect(page.getByTestId('decisiones-aplicadas')).toContainText(
@@ -234,11 +233,10 @@ test.describe('CP-F3-B · recorrido completo del asistente (datos sintéticos)',
     await expect(page.getByTestId('panel-accion')).toContainText('«007»');
     await expect(page.getByTestId('panel-accion')).toContainText('«7»');
     await page.getByTestId('confirmar-revision').click();
-    await expect(page.getByTestId('panel-resumen')).toHaveCount(0);
-    await expect(page.getByTestId('sin-conciliar')).toContainText(
-      'Decisión registrada. Volvé a conciliar',
+    // F16-C: la decisión se concilia sola y se confirma con el resultado nuevo.
+    await expect(page.getByTestId('nota-actualizacion')).toContainText(
+      'Decisión aplicada y resultados actualizados.',
     );
-    await page.getByTestId('boton-conciliar').click();
     await expect(page.getByTestId('incidencias-resueltas')).toContainText(
       'Resuelta por decisión del operador',
     );
@@ -269,8 +267,10 @@ test.describe('CP-F3-B · recorrido completo del asistente (datos sintéticos)',
     );
     await page.getByTestId('boton-conciliar').click();
     await page.getByTestId('confirmar-revision').click();
-    await expect(page.getByTestId('panel-resumen')).toHaveCount(0);
-    await page.getByTestId('boton-conciliar').click();
+    // F16-C: la decisión se concilia sola y se confirma con el resultado nuevo.
+    await expect(page.getByTestId('nota-actualizacion')).toContainText(
+      'Decisión aplicada y resultados actualizados.',
+    );
     await expect(page.getByTestId('decisiones-aplicadas')).toContainText(
       'Revisión confirmada por el operador',
     );

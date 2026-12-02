@@ -348,7 +348,7 @@ test.describe('F14-A · vista previa técnica Patagonia B.2', () => {
     ).toHaveCount(0);
   });
 
-  test('editar la dependencia invalida la vista y exige re-conciliar', async ({ page }) => {
+  test('editar la dependencia actualiza la vista sola y conserva la ficha', async ({ page }) => {
     const corrida = corridaPatagonia();
     await subirCorrida(page, corrida);
     await aplicarTipoLiquidacion(page);
@@ -364,17 +364,12 @@ test.describe('F14-A · vista previa técnica Patagonia B.2', () => {
     await page.getByTestId('guardar-PAT_CODIGO_DEPENDENCIA').click();
     await expect(page.getByTestId('revision-maestro')).toHaveText('Versión del maestro: 1');
 
-    // La conciliación anterior quedó obsoleta: el panel desaparece hasta volver a validar.
-    await expect(page.getByTestId('vista-previa-patagonia')).toHaveCount(0);
-    await expect(page.getByTestId('sin-conciliar')).toContainText(
-      'Dato del maestro guardado. Volvé a conciliar',
-    );
-
-    await page.getByTestId('boton-conciliar').click();
+    // F16-C: la vista se recalcula con el resultado nuevo, sin «Conciliar», y la ficha sigue.
+    await expect(page.getByTestId('aviso-edicion')).toContainText('resultados actualizados');
+    await expect(page.getByTestId('conciliacion-vigente')).toBeVisible();
     await expect(page.getByTestId('estado-vista-previa-patagonia')).toHaveText(
       'Datos completos · no apto para enviar',
     );
-    await page.getByTestId('ver-fila-0').click();
     await expect(page.getByTestId('datos-maestro')).toContainText('DEP01A');
   });
 

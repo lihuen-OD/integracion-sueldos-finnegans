@@ -201,7 +201,8 @@ Estas prohibiciones son instruccionales. Los controles técnicos son
     de 5 a 7 y de 7 a 8 el 01-12-2026); R3 sigue ≤ 1.
     **F16 ≤ 7 R2 y ≤ 1 R3** (D-107; ampliado de 3 a 5 y de 5 a 7 el
     01-12-2026 por autorización expresa del responsable, antes de consumir
-    revisiones adicionales; usadas 5: R2 #1–#5 sobre F16-B).
+    revisiones adicionales; usadas 5: R2 #1–#5 sobre F16-B; R3 usada 1 de 1
+    sobre F16-C/D/E).
 -   Los comandos de revisión los ejecuta el usuario; Claude solo los
     recomienda. Rescue y Transfer restringidos; Review Gate desactivado.
 -   Antes de cada revisión, comprobar que el material sensible no

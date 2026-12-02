@@ -3,7 +3,10 @@
 // montados y ocultos para no perder borradores (selecciones, configuración, preparaciones).
 // La UI no implementa ni decide reglas de negocio: orquesta a través de `src/ui/orquestacion.ts`
 // los contratos aprobados. Todo es local, sin red ni persistencia; «Reiniciar» descarta todo.
-// La conciliación sigue siendo explícita (la automática es F16-C).
+// F16-C: guardar un dato del maestro o registrar una decisión concilia automáticamente; la ficha
+// sigue abierta (identidad por SourceRef) y, mientras se actualiza, se muestra el resultado
+// anterior SIN acciones. Cargar archivos, configuración o tipos de haberes sigue pidiendo
+// «Conciliar» explícito.
 import { useCallback, useEffect, useRef, useState } from 'react';
 import type { Destino } from '../domain/destino';
 import type { SourceRef } from '../domain/incidencias';
@@ -78,6 +81,27 @@ import { resumenDescargaBna, resumenDescargaPatagonia } from './estadoDescarga';
 import { TarjetaBancoDescarga } from './TarjetaBancoDescarga';
 import { estadoPasoCargar } from './estadoCarga';
 import {
+  evaluarCorreccionCampo,
+  mensajeCorreccion,
+  mismaLinea,
+  notaActualizacion,
+  type CambioAutomatico,
+  type NotaActualizacion,
+} from './actualizacionAutomatica';
+import type { ProblemaPatagoniaEntrada } from './mensajesIncidencia';
+import {
+  prepararArchivoAvance,
+  leerArchivoAvance,
+  planificarRecuperacion,
+  type ErrorPrepararAvance,
+  type ErrorLecturaAvance,
+  type ErrorRecuperacion,
+  type PlanRecuperacion,
+} from '../run/archivoSesion';
+import { PanelAvance, type Disponibilidad, type VistaRecuperacion } from './PanelAvance';
+import type { AplicacionSeleccionesIdentificadorHaberesBna } from '../run/seleccionIdentificadorHaberesBna';
+import type { AplicacionSeleccionesLiquidacionPatagonia } from '../run/seleccionLiquidacionPatagonia';
+import {
   Boton,
   Desplegable,
   EncabezadoSeccion,
@@ -99,10 +123,6 @@ interface FichaAbierta {
     readonly campo: CampoEditableMaestroAmpliado;
     readonly solicitud: number;
   } | null;
-}
-
-function mismaLinea(a: SourceRef, b: SourceRef): boolean {
-  return a.archivo === b.archivo && a.hoja === b.hoja && a.fila === b.fila;
 }
 
 /** Destino de una navegación: qué recibe el foco y qué se lleva a la vista. */
@@ -197,6 +217,119 @@ interface Preparados {
 }
 const SIN_PREPARADOS: Preparados = { BNA_GT_HABERES: false, PATAGONIA_B2: false };
 
+/** Problemas propios de la vista previa Patagonia de un resultado (vacío sin resultado). */
+interface ProblemasPatagoniaVista {
+  readonly propios: readonly ProblemaPatagoniaEntrada[];
+  readonly enDetalle: number;
+}
+const SIN_PROBLEMAS_PATAGONIA: ProblemasPatagoniaVista = { propios: [], enDetalle: 0 };
+
+/**
+ * F16-C: conciliación en curso. Mientras dura, el paso Revisar muestra el resultado ANTERIOR
+ * (si lo hay) sin acciones; ningún otro consumidor lo usa: readiness, Descargar y la
+ * generación técnica ven «sin resultado» hasta que llega el nuevo.
+ */
+interface Actualizacion {
+  readonly anterior: ResultadoConciliacion | null;
+  readonly problemasPatagonia: ProblemasPatagoniaVista;
+  /** Hay un cambio del operador (edición o decisión) en curso de aplicarse. */
+  readonly porCambio: boolean;
+}
+
+/** F16-C: el campo guardado se evalúa solo con el resultado de SU conciliación. */
+interface ConfirmacionEdicion {
+  readonly ref: SourceRef;
+  readonly campo: CampoEditableMaestroAmpliado;
+  readonly resultado: ResultadoConciliacion;
+}
+
+/**
+ * F16-D: recuperación de un avance, ligada a la solicitud que la verificó y a la corrida exacta
+ * sobre la que se planificó (R3 HIGH): elegir otro archivo reemplaza cualquier vista previa por
+ * «verificando» con una identidad nueva; solo la verificación de ESA identidad puede publicar.
+ */
+type EstadoRecuperacion =
+  | { readonly fase: 'VERIFICANDO'; readonly solicitud: number }
+  | {
+      readonly fase: 'PREVIA';
+      readonly solicitud: number;
+      readonly plan: PlanRecuperacion;
+      readonly idBase: number;
+      readonly generacion: number;
+    }
+  | { readonly fase: 'APLICADA'; readonly plan: PlanRecuperacion }
+  | { readonly fase: 'ERROR'; readonly mensaje: string };
+
+/** Tipos de haberes recuperados: los paneles de selección se montan con ellos aplicados. */
+interface SeleccionesRecuperadas {
+  readonly versionFinnegans: number;
+  readonly BNA_GT_HABERES: AplicacionSeleccionesIdentificadorHaberesBna | null;
+  readonly PATAGONIA_B2: AplicacionSeleccionesLiquidacionPatagonia | null;
+}
+
+const MENSAJE_LECTURA_AVANCE: Readonly<Record<ErrorLecturaAvance, string>> = {
+  NO_ES_AVANCE: 'El archivo no es un archivo de avance de esta aplicación.',
+  VERSION_INCOMPATIBLE:
+    'El archivo de avance es de otra versión de la aplicación y no se puede usar.',
+  DANADO: 'El archivo de avance está dañado o fue modificado. No se recuperó nada.',
+};
+
+const MENSAJE_GUARDAR_AVANCE: Readonly<Record<ErrorPrepararAvance, string>> = {
+  ARCHIVOS_FALTANTES: 'Cargá la liquidación y el maestro.',
+  RESULTADO_NO_VIGENTE: 'Conciliá antes de guardar: así se guardan tus decisiones vigentes.',
+  EXCEDE_LIMITES:
+    'El avance supera lo que la aplicación puede guardar y recuperar (30.000 decisiones y 10.000 tipos de haberes por banco). No se descargó ningún archivo.',
+  NO_VERIFICABLE:
+    'No se pudo comprobar que el avance se pueda volver a recuperar. No se descargó ningún archivo.',
+};
+
+/** Por qué una vista previa ya no se puede aplicar (null si sigue vigente). */
+const BLOQUEO_CORRIDA_CAMBIADA =
+  'La corrida cambió después de elegir el avance (archivos, configuración, tipos de haberes o decisiones). Volvé a elegirlo. No se recuperó nada.';
+const BLOQUEO_BORRADORES =
+  'Hay tipos de haberes elegidos sin aplicar: recuperar el avance los reemplazaría. Dejalos sin elegir o cancelá la recuperación.';
+
+const MENSAJE_RECUPERACION: Readonly<Record<ErrorRecuperacion, string>> = {
+  ARCHIVOS_FALTANTES: 'Cargá primero la liquidación y el maestro.',
+  CORRIDA_CON_TRABAJO:
+    'Para recuperar, empezá con los archivos recién cargados: esta corrida ya tiene cambios, decisiones o tipos de haberes. Reiniciá y volvé a cargarlos.',
+  OTRA_LIQUIDACION:
+    'El avance es de otra liquidación. Cargá la misma liquidación de Finnegans con la que lo guardaste. No se recuperó nada.',
+  VERIFICACION_FALLIDA:
+    'No se pudo verificar el avance contra los archivos cargados. No se recuperó nada.',
+};
+
+/** Fecha y hora local AAAA-MM-DD HH:MM (solo para mostrar y nombrar el archivo). */
+function fechaHoraLocal(): string {
+  const ahora = new Date();
+  const dos = (n: number) => String(n).padStart(2, '0');
+  return `${fechaLocal()} ${dos(ahora.getHours())}:${dos(ahora.getMinutes())}`;
+}
+
+const ERROR_ACTUALIZACION =
+  'No se pudieron actualizar los resultados. Tus cambios quedaron guardados: presioná «Conciliar ahora» para reintentar.';
+
+/**
+ * Devuelve el foco a un destino solo si quedó perdido (en el cuerpo, en un elemento
+ * desmontado o deshabilitado durante la actualización). No desplaza la vista.
+ */
+function recuperarFoco(buscar: () => Element | null): void {
+  window.setTimeout(() => {
+    const activo = document.activeElement;
+    const perdido =
+      activo === null ||
+      activo === document.body ||
+      !activo.isConnected ||
+      (activo instanceof HTMLElement && activo.matches(':disabled'));
+    if (!perdido) return;
+    const destino = buscar();
+    if (destino instanceof HTMLElement) {
+      if (!destino.hasAttribute('tabindex')) destino.tabIndex = -1;
+      destino.focus({ preventScroll: true });
+    }
+  }, 0);
+}
+
 export function App() {
   const [estado, setEstado] = useState(nuevaCorrida);
   const [resultado, setResultadoConciliacion] = useState<ResultadoConciliacion | null>(null);
@@ -219,7 +352,32 @@ export function App() {
     parametrosTecnicosBnaIniciales,
   );
   const ticketConciliacion = useRef(0);
+  // F16-C: ticket de la conciliación en curso (0 = ninguna). Bloquea ediciones y decisiones
+  // mientras se actualiza, además de deshabilitar sus controles.
+  const conciliacionEnCurso = useRef(0);
+  // Contexto de la actualización automática en curso: si el operador pulsa «Conciliar» antes
+  // de que termine, la conciliación nueva lo hereda (no se pierde la confirmación ni la nota).
+  const contextoEnCurso = useRef<{
+    readonly cambio: CambioAutomatico;
+    readonly anterior: ResultadoConciliacion | null;
+    readonly preparados: Preparados;
+  } | null>(null);
+  const [actualizacion, setActualizacion] = useState<Actualizacion | null>(null);
+  const [nota, setNota] = useState<NotaActualizacion | null>(null);
+  const [confirmacionEdicion, setConfirmacionEdicion] = useState<ConfirmacionEdicion | null>(null);
   const solicitudEnfoque = useRef(0);
+  // F16-D: guardar/recuperar el avance (archivo explícito, sin datos personales).
+  const [recuperacion, setRecuperacion] = useState<EstadoRecuperacion | null>(null);
+  const [errorGuardarAvance, setErrorGuardarAvance] = useState<string | null>(null);
+  // Identidad de cada lectura de avance (monotónica). Descartar deja la recuperación en null:
+  // ninguna verificación en curso puede publicar después (ver `elegirAvance`).
+  const solicitudAvance = useRef(0);
+  const descartarRecuperacion = () => {
+    solicitudAvance.current += 1;
+    setRecuperacion(null);
+  };
+  const [seleccionesRecuperadas, setSeleccionesRecuperadas] =
+    useState<SeleccionesRecuperadas | null>(null);
   // R2 #1 P2-2: cada reinicio abre una generación nueva de la corrida. Las cargas asíncronas
   // (Excel, configuración, demo) iniciadas en una generación anterior no aplican nada, y la
   // zona de carga se remonta (descarta reemplazos pendientes y su estado).
@@ -254,6 +412,7 @@ export function App() {
   // al reemplazar insumos, al cargar el perfil, la demo, al reiniciar o al conciliar.
   const limpiarEdicion = () => {
     setEstadoEdicion(null);
+    setConfirmacionEdicion(null);
   };
 
   /**
@@ -276,7 +435,12 @@ export function App() {
   /** Invalida resultados visibles y cualquier conciliación asíncrona todavía en curso. */
   function invalidarConciliacion(mensaje?: string) {
     ticketConciliacion.current += 1;
+    conciliacionEnCurso.current = 0;
+    contextoEnCurso.current = null;
     setResultadoConciliacion(null);
+    setActualizacion(null);
+    setNota(null);
+    setConfirmacionEdicion(null);
     // Auditoría A: el pedido de «Corregir» (abrir y enfocar un campo) se consume una vez; al
     // volver a mostrarse la ficha tras conciliar, no reabre el campo ni roba el foco.
     setFicha((actual) => (actual?.enfoque ? { ...actual, enfoque: null } : actual));
@@ -285,12 +449,61 @@ export function App() {
     }
   }
 
-  async function conciliar(estadoActual = estado) {
+  /**
+   * Concilia `estadoActual`. Solo el último pedido publica (ticket); cualquier cambio de la
+   * corrida posterior lo invalida. Con `cambio` (F16-C) es la conciliación automática de una
+   * edición o decisión: informa qué cambió con el resultado NUEVO y devuelve el foco perdido.
+   * Una falla no descarta lo guardado: deja la corrida sin resultado y permite reintentar.
+   */
+  async function conciliar(
+    estadoActual = estado,
+    cambioPedido: CambioAutomatico | null = null,
+    { mostrarAnterior = true }: { readonly mostrarAnterior?: boolean } = {},
+  ) {
+    const heredado =
+      cambioPedido === null && conciliacionEnCurso.current !== 0 ? contextoEnCurso.current : null;
     const ticket = ++ticketConciliacion.current;
-    const r = await conciliarCorrida(estadoActual);
+    conciliacionEnCurso.current = ticket;
+    const cambio = cambioPedido ?? heredado?.cambio ?? null;
+    // Qué se muestra en Revisar mientras tanto: el resultado vigente o el que ya se estaba
+    // mostrando durante otra actualización (nunca uno invalidado por un cambio de insumos).
+    const anterior = mostrarAnterior
+      ? (heredado?.anterior ?? resultado ?? actualizacion?.anterior ?? null)
+      : null;
+    const problemasAnteriores =
+      resultado !== null
+        ? problemasPatagonia
+        : (actualizacion?.problemasPatagonia ?? SIN_PROBLEMAS_PATAGONIA);
+    const preparadosAlCambiar = heredado?.preparados ?? preparados;
+    contextoEnCurso.current =
+      cambio === null ? null : { cambio, anterior, preparados: preparadosAlCambiar };
+    setResultadoConciliacion(null);
+    setActualizacion({
+      anterior,
+      problemasPatagonia: anterior === null ? SIN_PROBLEMAS_PATAGONIA : problemasAnteriores,
+      porCambio: cambio !== null,
+    });
+    setNota(null);
+    setConfirmacionEdicion(null);
+    let r: Awaited<ReturnType<typeof conciliarCorrida>>;
+    try {
+      r = await conciliarCorrida(estadoActual);
+    } catch {
+      if (ticket !== ticketConciliacion.current) return;
+      conciliacionEnCurso.current = 0;
+      contextoEnCurso.current = null;
+      setActualizacion(null);
+      setAviso(ERROR_ACTUALIZACION);
+      if (cambio?.tipo === 'EDICION') limpiarEdicion();
+      recuperarFoco(porTestId('aviso-orquesta'));
+      return;
+    }
     if (ticket !== ticketConciliacion.current) {
       return;
     }
+    conciliacionEnCurso.current = 0;
+    contextoEnCurso.current = null;
+    setActualizacion(null);
     if (!r.ok) {
       setResultadoConciliacion(null);
       setAviso(
@@ -305,11 +518,24 @@ export function App() {
     limpiarEdicion();
     setResultadoConciliacion(r.value);
     setPaso((actual) => (actual === 'cargar' ? 'revisar' : actual));
+    if (cambio === null) return;
+    setNota(
+      notaActualizacion({ cambio, anterior, nuevo: r.value, preparados: preparadosAlCambiar }),
+    );
+    if (cambio.tipo === 'EDICION') {
+      setConfirmacionEdicion({ ref: cambio.ref, campo: cambio.campo, resultado: r.value });
+      recuperarFoco(() =>
+        document.querySelector('[data-testid="detalle-fila"] [data-testid="aviso-edicion"]'),
+      );
+    } else {
+      recuperarFoco(porTestId('nota-actualizacion'));
+    }
   }
 
   function cargarFinnegans(lectura: LecturaFinnegans, huella: string) {
     if (!esGeneracionVigente(generacion)) return;
     invalidarConciliacion('Cambió la liquidación de Finnegans. Volvé a conciliar.');
+    descartarRecuperacion();
     limpiarEdicion();
     setFicha(null);
     setVersionFinnegans((version) => version + 1);
@@ -319,6 +545,7 @@ export function App() {
   function cargarMaestro(lectura: LecturaMaestro, huella: string) {
     if (!esGeneracionVigente(generacion)) return;
     invalidarConciliacion('Cambió el maestro de empleados. Volvé a conciliar.');
+    descartarRecuperacion();
     limpiarEdicion();
     setEstado((prev) => conMaestro(prev, lectura, huella));
   }
@@ -400,10 +627,14 @@ export function App() {
   }
 
   function guardarEdicion(
+    ref: SourceRef,
     registro: MasterRecord,
     campo: CampoEditableMaestroAmpliado,
     texto: string,
   ): void {
+    // F16-C: una edición sobre un resultado que se está actualizando no se acepta (los
+    // controles ya están deshabilitados; esto evita carreras si algo los dispara igual).
+    if (conciliacionEnCurso.current !== 0) return;
     const r = guardarEdicionMaestro(estado, registro, campo, texto);
     if (!r.ok) {
       setEstadoEdicion({
@@ -416,16 +647,17 @@ export function App() {
       });
       return;
     }
-    // No se afirma que la corrección quedó aplicada: lo confirma la próxima conciliación.
-    invalidarConciliacion(
-      'Dato del maestro guardado. Volvé a conciliar para revisar el resultado.',
-    );
+    // F16-C: se concilia solo. No se afirma la corrección hasta tener el resultado nuevo; el
+    // pedido de «Corregir» (abrir y enfocar el campo) ya se consumió y no se repite.
+    setFicha((actual) => (actual?.enfoque ? { ...actual, enfoque: null } : actual));
     setEstado(r.estado);
     setEstadoEdicion({
       campo,
       ok: true,
-      mensaje: 'Dato guardado. Volvé a conciliar para actualizar los resultados.',
+      mensaje: 'Dato guardado. Actualizando resultados…',
+      situacion: 'ACTUALIZANDO',
     });
+    void conciliar(r.estado, { tipo: 'EDICION', ref, campo });
   }
 
   function registrarDecision(
@@ -436,30 +668,37 @@ export function App() {
     if (incidencia.resoluble === undefined) {
       return; // El motor marcó que ya no sigue resoluble: nada por hacer.
     }
+    // F16-C: no se decide sobre un resultado que se está actualizando.
+    if (conciliacionEnCurso.current !== 0) return;
     const decision =
       tipo === 'ASIGNAR_DESTINO' && destino !== undefined
         ? crearDecisionAsignarDestino(estado, incidencia, destino)
         : crearDecisionConfirmarRevision(estado, incidencia);
-    // Cambiar el destino de una fila altera qué filas cubre cada selección bancaria: los
-    // snapshots anteriores se invalidan para exigir una aplicación completa nueva.
+    // Asignar un banco a una fila (sin banco en Finnegans) cambia qué filas cubre la selección
+    // de ESE banco: su snapshot se invalida para exigir una aplicación completa nueva. F16-C:
+    // la del otro banco no cambia de cobertura y se conserva (su resolución igual revalida el
+    // snapshot completo contra las líneas efectivas y falla cerrada ante cualquier diferencia).
     const conDecisionRegistrada = conDecision(estado, decision);
+    const bancoAsignado = decision.tipo === 'ASIGNAR_DESTINO' ? decision.destino : null;
     const estadoNuevo =
-      tipo === 'ASIGNAR_DESTINO'
-        ? invalidarSeleccionIdentificadorHaberesBnaCorrida(
-            invalidarSeleccionLiquidacionPatagoniaCorrida(conDecisionRegistrada),
-          )
-        : conDecisionRegistrada;
+      bancoAsignado === 'BNA_GT_HABERES'
+        ? invalidarSeleccionIdentificadorHaberesBnaCorrida(conDecisionRegistrada)
+        : bancoAsignado === 'PATAGONIA_B2'
+          ? invalidarSeleccionLiquidacionPatagoniaCorrida(conDecisionRegistrada)
+          : conDecisionRegistrada;
     // Auditoría B: si la decisión de banco invalidó selecciones aplicadas, se avisa.
-    const seInvalidaronSelecciones =
-      tipo === 'ASIGNAR_DESTINO' &&
-      (estado.seleccionIdentificadorHaberesBna !== null ||
-        estado.seleccionLiquidacionPatagonia !== null);
-    invalidarConciliacion(
-      seInvalidaronSelecciones
-        ? 'Decisión registrada. Volvé a conciliar para aplicarla al resultado. Como cambió el banco de un empleado, antes volvé a aplicar los tipos de haberes en Cargar.'
-        : 'Decisión registrada. Volvé a conciliar para aplicarla al resultado.',
-    );
+    const seleccionesInvalidadas =
+      (bancoAsignado === 'BNA_GT_HABERES' && estado.seleccionIdentificadorHaberesBna !== null) ||
+      (bancoAsignado === 'PATAGONIA_B2' && estado.seleccionLiquidacionPatagonia !== null)
+        ? bancoAsignado
+        : null;
+    // F16-C: se concilia solo; la nota del resultado nuevo confirma si se aplicó.
     setEstado(estadoNuevo);
+    void conciliar(estadoNuevo, {
+      tipo: 'DECISION',
+      decisionId: decision.id,
+      seleccionesInvalidadas,
+    });
   }
 
   async function cargarDemo() {
@@ -469,6 +708,7 @@ export function App() {
       const demo = await correrDemo();
       if (!esGeneracionVigente(propia)) return;
       invalidarConciliacion('Se cargó una corrida de demostración. Presioná «Conciliar».');
+      descartarRecuperacion();
       setEstado((prev) =>
         conMaestro(
           conFinnegans(
@@ -501,6 +741,96 @@ export function App() {
     downloadBytes(bytes, modulo.nombreMaestroEditado(fecha, revision.numero), XLSX_MIME_TYPE);
   }
 
+  /**
+   * F16-D: descarga el avance (sin datos personales). Solo con resultado vigente si hay
+   * decisiones: se guardan las que ese resultado aplicó.
+   */
+  async function guardarAvance(): Promise<void> {
+    setErrorGuardarAvance(null);
+    // R3 MEDIUM: solo se entrega un archivo que pasa los mismos límites y la misma lectura que
+    // el importador.
+    const r = await prepararArchivoAvance(estado, resultado, fechaHoraLocal());
+    if (!r.ok) {
+      setErrorGuardarAvance(MENSAJE_GUARDAR_AVANCE[r.error]);
+      return;
+    }
+    const nombre = `avance-conciliacion-${r.value.archivo.guardado.replace(' ', '-').replace(':', '')}.json`;
+    downloadBytes(r.value.bytes, nombre, 'application/json');
+  }
+
+  /**
+   * F16-D: valida el avance y planifica la recuperación (sin aplicar nada todavía). R3 HIGH:
+   * la vista previa anterior se invalida al instante y solo esta solicitud puede publicar su
+   * vista previa o su error, y solo si sigue siendo la vigente.
+   */
+  async function elegirAvance(texto: string): Promise<void> {
+    const solicitud = ++solicitudAvance.current;
+    const propia = generacion;
+    const base = estado;
+    const idBase = idEstado(base);
+    setRecuperacion({ fase: 'VERIFICANDO', solicitud });
+    const publicar = (siguiente: EstadoRecuperacion) => {
+      setRecuperacion((actual) =>
+        actual?.fase === 'VERIFICANDO' && actual.solicitud === solicitud ? siguiente : actual,
+      );
+    };
+    try {
+      const avance = await leerArchivoAvance(texto);
+      if (!avance.ok) {
+        publicar({ fase: 'ERROR', mensaje: MENSAJE_LECTURA_AVANCE[avance.error] });
+        return;
+      }
+      const plan = await planificarRecuperacion(base, avance.value, new Date().toISOString());
+      publicar(
+        plan.ok
+          ? { fase: 'PREVIA', solicitud, plan: plan.value, idBase, generacion: propia }
+          : { fase: 'ERROR', mensaje: MENSAJE_RECUPERACION[plan.error] },
+      );
+    } catch {
+      publicar({ fase: 'ERROR', mensaje: MENSAJE_RECUPERACION.VERIFICACION_FALLIDA });
+    }
+  }
+
+  /**
+   * Bloqueo de una vista previa (null si se puede aplicar). Se evalúa en cada render y otra vez
+   * al confirmar: la corrida y los borradores deben seguir siendo los de la verificación.
+   */
+  function bloqueoPrevia(previa: Extract<EstadoRecuperacion, { fase: 'PREVIA' }>): string | null {
+    if (previa.generacion !== generacion || previa.idBase !== idEstado(estado)) {
+      return BLOQUEO_CORRIDA_CAMBIADA;
+    }
+    return hayBorradores ? BLOQUEO_BORRADORES : null;
+  }
+
+  /** F16-D: aplica el plan confirmado, solo si la vista previa sigue vigente. */
+  function aplicarAvance(): void {
+    // Al confirmar se vuelve a exigir: que sea la vista previa de la última solicitud, de la
+    // misma corrida y sin borradores.
+    if (
+      recuperacion?.fase !== 'PREVIA' ||
+      recuperacion.solicitud !== solicitudAvance.current ||
+      bloqueoPrevia(recuperacion) !== null
+    ) {
+      return;
+    }
+    const { plan } = recuperacion;
+    const version = versionFinnegans + 1;
+    invalidarConciliacion();
+    limpiarEdicion();
+    setFicha(null);
+    setEstado(plan.estado);
+    setSeleccionesRecuperadas({
+      versionFinnegans: version,
+      BNA_GT_HABERES: plan.aplicaciones.BNA_GT_HABERES,
+      PATAGONIA_B2: plan.aplicaciones.PATAGONIA_B2,
+    });
+    setVersionFinnegans(version);
+    solicitudAvance.current += 1;
+    setRecuperacion({ fase: 'APLICADA', plan });
+    // El resultado previo es de la corrida sin lo recuperado: no se muestra mientras tanto.
+    void conciliar(plan.estado, null, { mostrarAnterior: false });
+  }
+
   function reiniciar() {
     const confirmado = window.confirm(
       '¿Reiniciar la corrida? Se descarta todo lo cargado y las decisiones guardadas en memoria.',
@@ -514,6 +844,8 @@ export function App() {
     setGeneracion(generacionVigente.current);
     setBorradores(SIN_BORRADORES);
     setPreparados(SIN_PREPARADOS);
+    descartarRecuperacion();
+    setSeleccionesRecuperadas(null);
     setEstado(reiniciarCorrida());
     invalidarConciliacion();
     setAviso(null);
@@ -634,7 +966,11 @@ export function App() {
   ): void => {
     registrarDecision(incidencia, tipo, destino);
   };
-  const proyeccion = resultado === null ? null : proyectarIncidencias(resultado.incidencias);
+  // F16-C: lo que muestra Revisar. Durante una actualización, el resultado anterior SIN
+  // acciones; todo lo demás (readiness, Descargar, generación) usa solo `resultado` vigente.
+  const actualizando = actualizacion !== null;
+  const visible = resultado ?? actualizacion?.anterior ?? null;
+  const proyeccion = visible === null ? null : proyectarIncidencias(visible.incidencias);
   // La configuración de la empresa satisface la parte de perfil de la readiness (v2/v3 para
   // BNA y v3 para Patagonia), pero NUNCA habilita el generador productivo.
   const configuracionBnaCompleta =
@@ -667,10 +1003,14 @@ export function App() {
           huellaFinnegans: estado.huellaFinnegans ?? '',
           parametrosEnvio: parametrosEnvioPatagonia,
         });
-  const problemasPatagonia =
+  const problemasPatagonia: ProblemasPatagoniaVista =
     vistaPatagonia === null
-      ? { propios: [], enDetalle: 0 }
+      ? SIN_PROBLEMAS_PATAGONIA
       : problemasPropiosPatagonia(vistaPatagonia.problemas);
+  const problemasPatagoniaVisibles =
+    resultado !== null
+      ? problemasPatagonia
+      : (actualizacion?.problemasPatagonia ?? SIN_PROBLEMAS_PATAGONIA);
 
   const descripcionesBna = preparacionSeleccionBna.ok
     ? preparacionSeleccionBna.value.pendientes
@@ -705,9 +1045,32 @@ export function App() {
           (incidencia) => incidencia.resolucion === undefined && incidencia.nivel !== 'INFORMACION',
         ).length + problemasPatagonia.propios.length;
   const filaFicha =
-    ficha === null || resultado === null
+    ficha === null || visible === null
       ? undefined
-      : resultado.filas.find((fila) => mismaLinea(fila.linea.ref, ficha.ref));
+      : visible.filas.find((fila) => mismaLinea(fila.linea.ref, ficha.ref));
+  // F16-C: el dato guardado se informa como corregido (o no) SOLO con el resultado de su propia
+  // conciliación y en la ficha del mismo empleado.
+  const estadoEdicionVisible: EstadoEdicion | null =
+    confirmacionEdicion !== null &&
+    resultado !== null &&
+    confirmacionEdicion.resultado === resultado &&
+    filaFicha !== undefined &&
+    mismaLinea(filaFicha.linea.ref, confirmacionEdicion.ref)
+      ? (() => {
+          const evaluacion = evaluarCorreccionCampo(
+            filaFicha,
+            confirmacionEdicion.campo,
+            resultado.filas,
+            problemasPatagonia.propios,
+          );
+          return {
+            campo: confirmacionEdicion.campo,
+            ok: true,
+            mensaje: mensajeCorreccion(evaluacion),
+            situacion: evaluacion.situacion,
+          };
+        })()
+      : estadoEdicion;
 
   // R2 #2 P3: una sola fuente para el estado, los faltantes y el texto del paso Cargar.
   const carga = estadoPasoCargar({
@@ -734,11 +1097,13 @@ export function App() {
       titulo: 'Revisar y corregir',
       detalle: !ambos
         ? 'Primero cargá los archivos'
-        : resultado === null
-          ? 'Falta conciliar'
-          : problemasAbiertos === 0
-            ? 'Sin problemas abiertos'
-            : `${String(problemasAbiertos)} problema(s) abierto(s)`,
+        : actualizando
+          ? 'Actualizando…'
+          : resultado === null
+            ? 'Falta conciliar'
+            : problemasAbiertos === 0
+              ? 'Sin problemas abiertos'
+              : `${String(problemasAbiertos)} problema(s) abierto(s)`,
       estado: !ambos
         ? 'pendiente'
         : resultado === null
@@ -751,11 +1116,53 @@ export function App() {
       id: 'descargar',
       numero: '3',
       titulo: 'Descargar',
-      detalle:
-        resultado === null ? 'Falta conciliar' : `${String(bancosListos)} de 2 bancos listos`,
+      detalle: actualizando
+        ? 'Actualizando…'
+        : resultado === null
+          ? 'Falta conciliar'
+          : `${String(bancosListos)} de 2 bancos listos`,
       estado: resultado === null ? 'pendiente' : bancosListos > 0 ? 'en-curso' : 'bloqueado',
     },
   ];
+
+  // F16-D: disponibilidad de guardar y recuperar el avance (motivo en palabras).
+  const guardarDisponible: Disponibilidad = !ambos
+    ? { disponible: false, motivo: 'Cargá la liquidación y el maestro.' }
+    : actualizando
+      ? { disponible: false, motivo: 'Esperá a que terminen de actualizarse los resultados.' }
+      : estado.decisiones.length > 0 && resultado === null
+        ? {
+            disponible: false,
+            motivo: 'Conciliá antes de guardar: así se guardan tus decisiones vigentes.',
+          }
+        : { disponible: true };
+  const hayBorradores = borradores.BNA_GT_HABERES !== null || borradores.PATAGONIA_B2 !== null;
+  const cambiosMaestro = estado.maestroRevision?.numero ?? 0;
+  const recuperarDisponible: Disponibilidad = !ambos
+    ? { disponible: false, motivo: 'Primero cargá la liquidación y el maestro.' }
+    : estado.decisiones.length > 0 ||
+        cambiosMaestro > 0 ||
+        estado.seleccionIdentificadorHaberesBna !== null ||
+        estado.seleccionLiquidacionPatagonia !== null ||
+        hayBorradores
+      ? {
+          disponible: false,
+          motivo:
+            'Solo sobre archivos recién cargados, sin cambios, decisiones ni tipos de haberes elegidos.',
+        }
+      : { disponible: true };
+  const vistaRecuperacion: VistaRecuperacion =
+    recuperacion === null
+      ? null
+      : recuperacion.fase === 'ERROR' || recuperacion.fase === 'VERIFICANDO'
+        ? recuperacion
+        : recuperacion.fase === 'PREVIA'
+          ? { fase: 'PREVIA', plan: recuperacion.plan, bloqueo: bloqueoPrevia(recuperacion) }
+          : { fase: 'APLICADA', plan: recuperacion.plan };
+  const recuperadasVigentes =
+    seleccionesRecuperadas !== null && seleccionesRecuperadas.versionFinnegans === versionFinnegans
+      ? seleccionesRecuperadas
+      : null;
 
   const hayTrabajo =
     estado.finnegans !== null || estado.maestroRevision !== null || estado.perfil !== null;
@@ -784,6 +1191,16 @@ export function App() {
                   `Empresa: ${estado.perfil === null ? 'sin configurar' : 'configurada'}`,
                 ].join(' · ')}
               </p>
+              <button
+                type="button"
+                onClick={() => {
+                  navegar('cargar', porTestId('panel-avance'));
+                }}
+                data-testid="boton-ir-avance"
+                className="rounded-lg border border-marca-500 px-3 py-1.5 text-sm font-medium text-marca-50 hover:bg-marca-800"
+              >
+                Guardar avance
+              </button>
               <button
                 type="button"
                 onClick={reiniciar}
@@ -820,7 +1237,13 @@ export function App() {
             data-testid="paso-conciliar"
           >
             <div aria-live="polite" className="text-sm">
-              {resultado === null ? (
+              {actualizando ? (
+                <p className="text-slate-700" data-testid="actualizando-resultados">
+                  {actualizacion.porCambio
+                    ? 'Actualizando resultados con tu cambio…'
+                    : 'Conciliando…'}
+                </p>
+              ) : resultado === null ? (
                 <p className="text-amber-800" data-testid="sin-conciliar">
                   {ambos
                     ? (mensajeCorrida ??
@@ -831,6 +1254,40 @@ export function App() {
                 <p className="text-emerald-800" data-testid="conciliacion-vigente">
                   Resultados al día: corresponden al estado actual de la corrida.
                 </p>
+              )}
+              {!actualizando && resultado !== null && nota !== null && (
+                <div
+                  className="mt-1 rounded-md bg-sky-50 px-2 py-1.5 text-sky-950"
+                  data-testid="nota-actualizacion"
+                >
+                  {nota.lineas.map((linea) => (
+                    <p key={linea}>{linea}</p>
+                  ))}
+                  {nota.accion === 'TIPOS_HABERES' && (
+                    <button
+                      type="button"
+                      className="mt-1 font-medium underline"
+                      data-testid="nota-ir-tipos-haberes"
+                      onClick={() => {
+                        navegar('cargar', porTestId('paso-selecciones'));
+                      }}
+                    >
+                      Ir a tipos de haberes
+                    </button>
+                  )}
+                  {nota.accion === 'DECISIONES' && (
+                    <button
+                      type="button"
+                      className="mt-1 font-medium underline"
+                      data-testid="nota-ir-decisiones"
+                      onClick={() => {
+                        navegar('revisar', porTestId('panel-accion'));
+                      }}
+                    >
+                      Ver decisiones pendientes
+                    </button>
+                  )}
+                </div>
               )}
               {aviso !== null && (
                 <p
@@ -983,6 +1440,7 @@ export function App() {
                         invalidar={invalidarSeleccionBna}
                         notificarBorrador={notificarBorradorBna}
                         aplicacionVigente={estado.seleccionIdentificadorHaberesBna !== null}
+                        aplicacionInicial={recuperadasVigentes?.BNA_GT_HABERES ?? null}
                       />
                     ) : (
                       <Tarjeta
@@ -1005,6 +1463,7 @@ export function App() {
                         invalidar={invalidarSeleccionPatagonia}
                         notificarBorrador={notificarBorradorPatagonia}
                         aplicacionVigente={estado.seleccionLiquidacionPatagonia !== null}
+                        aplicacionInicial={recuperadasVigentes?.PATAGONIA_B2 ?? null}
                       />
                     ) : (
                       <Tarjeta
@@ -1016,6 +1475,24 @@ export function App() {
                 </div>
               )}
             </section>
+            <PanelAvance
+              guardar={guardarDisponible}
+              onGuardar={() => void guardarAvance()}
+              cambiosMaestro={cambiosMaestro}
+              onExportarMaestro={() => void exportarMaestro()}
+              recuperar={recuperarDisponible}
+              onElegirAvance={(texto) => void elegirAvance(texto)}
+              onArchivoInvalido={(mensaje) => {
+                solicitudAvance.current += 1;
+                setRecuperacion({ fase: 'ERROR', mensaje });
+              }}
+              errorGuardar={errorGuardarAvance}
+              recuperacion={vistaRecuperacion}
+              onAplicar={aplicarAvance}
+              onCancelar={() => {
+                descartarRecuperacion();
+              }}
+            />
           </div>
 
           {/* ------------------------------ Paso 2 · Revisar y corregir ------------------------------ */}
@@ -1025,10 +1502,10 @@ export function App() {
               enfocable
               numero="2"
               titulo="Revisar y corregir"
-              descripcion="Empleados, importes y problemas del último resultado. Las correcciones se reflejan al conciliar de nuevo."
+              descripcion="Empleados, importes y problemas. Al guardar una corrección o una decisión, los resultados se actualizan solos."
             />
             <section id="paso-revision" className="mt-4" data-testid="paso-revision">
-              {resultado === null || proyeccion === null ? (
+              {visible === null || proyeccion === null ? (
                 <Vacio
                   titulo={
                     ambos
@@ -1055,24 +1532,32 @@ export function App() {
                   </p>
                 </Vacio>
               ) : (
-                <div className="space-y-6">
-                  <PanelResumen resultado={resultado} />
+                // F16-C: durante la actualización se ve el resultado anterior, pero ningún
+                // control actúa sobre él (fieldset deshabilitado + guardas en App).
+                <fieldset
+                  disabled={actualizando}
+                  aria-busy={actualizando}
+                  className="m-0 min-w-0 space-y-6 border-0 p-0"
+                  data-testid="revision-contenido"
+                  data-actualizando={actualizando ? 'si' : 'no'}
+                >
+                  <PanelResumen resultado={visible} />
                   <PanelAccion
                     accionables={proyeccion.accionables}
-                    filas={resultado.filas}
+                    filas={visible.filas}
                     resolver={resolver}
                   />
                   <PanelProblemas
-                    incidencias={resultado.incidencias}
-                    filas={resultado.filas}
-                    problemasPatagonia={problemasPatagonia.propios}
-                    problemasPatagoniaEnDetalle={problemasPatagonia.enDetalle}
+                    incidencias={visible.incidencias}
+                    filas={visible.filas}
+                    problemasPatagonia={problemasPatagoniaVisibles.propios}
+                    problemasPatagoniaEnDetalle={problemasPatagoniaVisibles.enDetalle}
                     accionar={accionar}
                   />
                   <TablaFilas
-                    resultado={resultado}
+                    resultado={visible}
                     abrirFila={(indice) => {
-                      const fila = resultado.filas[indice];
+                      const fila = visible.filas[indice];
                       if (fila !== undefined) abrirFicha(fila.linea.ref, null);
                     }}
                     resolver={resolver}
@@ -1087,24 +1572,24 @@ export function App() {
                       resolver={resolver}
                       guardarEdicion={(campo, texto) => {
                         if (filaFicha.registro !== null) {
-                          guardarEdicion(filaFicha.registro, campo, texto);
+                          guardarEdicion(filaFicha.linea.ref, filaFicha.registro, campo, texto);
                         }
                       }}
-                      estadoEdicion={estadoEdicion}
+                      estadoEdicion={estadoEdicionVisible}
                       enfoque={ficha?.enfoque ?? null}
                     />
                   )}
                   <Desplegable titulo="Historial de decisiones" testid="desplegable-decisiones">
                     <PanelDecisiones
-                      aplicadas={resultado.decisiones.aplicadas}
-                      noAplicadas={resultado.decisiones.noAplicadas}
+                      aplicadas={visible.decisiones.aplicadas}
+                      noAplicadas={visible.decisiones.noAplicadas}
                     />
                   </Desplegable>
                   <Desplegable
                     titulo="Todas las incidencias (detalle técnico)"
                     testid="desplegable-incidencias"
                   >
-                    <PanelIncidencias incidencias={resultado.incidencias} filas={resultado.filas} />
+                    <PanelIncidencias incidencias={visible.incidencias} filas={visible.filas} />
                   </Desplegable>
                   <div className="flex justify-end">
                     <Boton
@@ -1117,7 +1602,7 @@ export function App() {
                       Continuar a Descargar →
                     </Boton>
                   </div>
-                </div>
+                </fieldset>
               )}
             </section>
           </div>
@@ -1134,7 +1619,9 @@ export function App() {
               />
               {resultado === null && (
                 <p className="mt-3 text-sm text-amber-800" data-testid="descargar-sin-resultado">
-                  Todavía no hay un resultado vigente: conciliá para ver el estado de cada banco.
+                  {actualizando
+                    ? 'Actualizando resultados: el estado de cada banco aparece en un momento.'
+                    : 'Todavía no hay un resultado vigente: conciliá para ver el estado de cada banco.'}
                 </p>
               )}
               <div className="mt-4 grid gap-6 xl:grid-cols-2">

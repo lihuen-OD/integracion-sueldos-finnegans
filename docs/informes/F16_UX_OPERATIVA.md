@@ -8,7 +8,7 @@ reglas de importes y compuertas productivas de F15 quedan intactos).
 
 ## Estado vigente
 
-Resumen para retomar (actualizado 01-12-2026).
+Resumen para retomar (actualizado 02-12-2026).
 
 - **F16-A cerrado localmente** con commit `f5facbc` (§3; R1, sin revisión Codex).
 - **F16-B cerrado localmente** (§4) con un único commit local autorizado por el responsable
@@ -17,14 +17,17 @@ Resumen para retomar (actualizado 01-12-2026).
   (§4.11.2). Las correcciones de la R2 #4, la auditoría y la R2 #5 tienen **pruebas
   satisfactorias pero no revisión independiente**; la R2 #5 cerró con una revisión propia
   acotada a las interacciones modificadas (§4.12.3). La conciliación sigue siendo explícita.
-- **F16-C:** diseño en §5; **no iniciada**; no iniciar sin instrucción explícita.
-- **F16-D:** diseño del archivo de sesión (§6); **implementación no autorizada** hasta la
-  evaluación de privacidad y una decisión documental específica (D-107 punto 6).
+- **F16-C, F16-D y F16-E cerrados localmente** (02-12-2026) con un único commit local
+  autorizado por el responsable (sin push, PR ni merge): conciliación automática (§5), archivo
+  de avance sin datos personales (§6) y pruebas integrales (§7), con `npm run verify` en verde.
+  Revisión adversarial R3 (1 de 1): tres hallazgos en F16-D, corregidos (§6.3). Las
+  correcciones posteriores a la R3 tienen **pruebas satisfactorias pero no revisión
+  independiente adicional** (decisión del responsable: sin otra revisión antes del commit).
+- **F16 cerrada localmente**; sin integrar a `main`. Pendiente de evaluación futura: §5.2.
 - **Cupo Codex F16:** ≤ **7** R2 (ampliado de 3 a 5 y de 5 a 7 el 01-12-2026 por autorización
   expresa del responsable, §4.10.3 y §4.11.4) y ≤ 1 R3. Usadas: **5 R2** (R2 #1–#5 sobre
-  F16-B), 0 R3. Disponibles: **2 R2**, 1 R3.
-- **Pendiente del usuario:** decidir si inicia F16-C (y, si corresponde, el uso de las R2
-  restantes).
+  F16-B) y **1 R3** (F16-C/D/E). Disponibles: **2 R2**, 0 R3.
+- **Pendiente:** evaluación futura de §5.2; integración a `main` solo con autorización.
 
 ---
 
@@ -488,89 +491,104 @@ anterior); navegación por barra de pasos, «Continuar», accesos de Descargar, 
   reproducción previa a la corrección se hizo con las pruebas unitarias.
 - Siguen los riesgos de §4.11.3 (conciliación manual hasta F16-C).
 
-## 5. Diseño F16-C — corrección directa y conciliación automática (no implementado)
+## 5. F16-C — conciliación automática (cerrado localmente)
 
-1. **Ficha por referencia estable:** `App` guarda `fichaAbierta: SourceRef | null` (la ref de
-   la línea de Finnegans), nunca un índice. Al llegar un resultado nuevo, la ficha se
-   reubica buscando la fila con la misma ref exacta; si no existe (otra liquidación), se
-   cierra con un aviso.
-2. **Guardar → conciliar solo:** `guardarEdicion` y `registrarDecision` aplican el cambio al
-   estado y disparan `conciliar(estadoNuevo)` con el **ticket existente**
-   (`ticketConciliacion`): un resultado de un ticket anterior se descarta. Mientras tanto la
-   ficha muestra «Actualizando…» y deshabilita acciones; la tabla no se desmonta, pero se
-   marca no vigente y sus acciones se deshabilitan (nunca se muestran resultados viejos como
-   vigentes).
-3. **Confirmación solo con el resultado nuevo:** se registra `cambioPendiente = { ticket,
-   refFila, campo }`. Al llegar el resultado de ESE ticket se evalúa la fila reubicada: sin
-   incidencias del campo → «Corregido»; si persisten → «Guardado, pero el dato todavía tiene
-   un problema: …» (mensaje del catálogo). Antes de eso solo se informa «Guardado,
-   actualizando…».
-4. **Invalidación de TXT preparados:** cualquier cambio de estado cambia los insumos de
-   `PanelGeneracionTecnica`, que incrementa su `revision` y descarta la preparación
-   (`ENTRADA_CAMBIADA`/`REVISION_CAMBIADA`); además, durante la reconciliación `resultado`
-   es `null` en el paso Descargar, lo que desmonta los paneles de generación. Se agregan
-   pruebas que lo verifican tras una edición automática.
-5. **Un solo uso:** sin cambios en `autorizarDescargaTecnica` ni en `entregar`.
-6. **Advertencias antes de descartar trabajo:** reemplazar Finnegans (pierde selecciones y
-   decisiones sobre esa liquidación), reemplazar el maestro (pierde ediciones: ofrecer antes
-   «Descargar maestro con mis cambios») y reiniciar.
+### 5.1 Arquitectura
 
-Pruebas F16-C: edición → reconciliación automática → ficha correcta abierta (con reorden de
-filas); carrera de dos ediciones seguidas (gana el último ticket); edición inválida no
-reconcilia; decisión → incidencia resuelta en la ficha; TXT preparado se invalida tras
-editar; un solo uso intacto; incidencia global sin «Corregir». Codex: R2 (2 de 3).
+- **Una sola fuente de resultado.** `App` conserva `resultado` (solo el vigente) y, mientras
+  concilia, `actualizacion = { anterior, problemasPatagonia, porCambio }`. Revisar muestra
+  `resultado ?? actualizacion.anterior` dentro de un `<fieldset disabled>` (más guardas en
+  `guardarEdicion`/`registrarDecision`): el resultado anterior se ve, pero nada actúa sobre él.
+  Readiness, Descargar y la generación técnica usan solo `resultado`: durante la actualización
+  los paneles de generación se desmontan y cualquier TXT preparado se descarta.
+- **Guardar / decidir → conciliar solo.** El cambio se aplica al estado y se llama a
+  `conciliar(estadoNuevo, cambio)` con el ticket existente: solo el último pedido publica;
+  cargar un Excel, la configuración, tipos de haberes o reiniciar invalidan la conciliación en
+  curso. Si el operador pulsa «Conciliar» durante la actualización, la nueva hereda el
+  contexto del cambio. Una falla deja el cambio guardado, sin resultado, y pide reintentar.
+- **Ficha por `SourceRef`** (nunca índice ni legajo): sigue abierta; el aviso del campo pasa
+  de «Actualizando…» a «corregido» o «todavía tiene un problema: …» **solo** con el resultado
+  de su propia conciliación (`src/ui/actualizacionAutomatica.ts`, catálogo F16-A). El foco
+  perdido vuelve al aviso.
+- **Nota del resultado** (sin datos): decisión aplicada o no; banco cuyos tipos de haberes hay
+  que reaplicar; decisiones que dejaron de aplicarse; TXT preparados descartados.
+- **Decisiones.** Se preservan las que siguen observando los mismos datos y caen solo las
+  obsoletas, según el contrato vigente (`docs/03` §E.3). Asignar un banco a una fila sin banco
+  invalida ahora **solo** los tipos de haberes de ese banco (antes, de ambos); la resolución de
+  cada banco sigue revalidando su snapshot completo y falla cerrada.
+- Sin cambios en motor, bancos, serializadores, golden/SHA, entrega de un solo uso, historial
+  ni compuertas.
 
-## 6. Diseño F16-D — archivo de sesión (NO autorizado para implementar)
+### 5.2 Limitación real
 
-### 6.1 Qué se conserva
+La confirmación de un legajo distinto (`LEGAJO_NO_COINCIDE`) observa la huella de la
+**revisión completa** del maestro: cualquier edición del maestro, aunque sea de otro empleado,
+la deja sin aplicar. La app lo informa y la vuelve a pedir; no la reutiliza. Acotarla al
+registro del empleado sería un cambio del contrato de decisiones (R2/R3). **Decisión del
+responsable (02-12-2026): se mantiene la regla vigente**, sin cambiar contratos de decisiones ni
+reglas bancarias; queda **pendiente de evaluación futura**.
 
-| Dato | Tratamiento |
+## 6. F16-D — archivo de avance (cerrado localmente)
+
+### 6.1 Viabilidad y privacidad
+
+Decisión del responsable (02-12-2026): implementar un exportar/importar explícito si es viable
+sin datos sensibles. Es viable para lo que no contiene datos personales; las correcciones del
+maestro **no** pueden ir en el archivo (son CBU y cuentas) y se recuperan con el «maestro con
+mis cambios» (D-066), verificado por huella de contenido.
+
+| Dato | En el archivo |
 |---|---|
-| Selecciones BNA/Patagonia (descripción original + código) | En el archivo: no son datos personales |
-| Parámetros de envío BNA/Patagonia | En el archivo: datos de la empresa, no de empleados |
-| Decisiones | En el archivo solo `incidenciaId`, `tipo`, `destino` (si aplica) y `momento`; **sin** `observado.cuilTexto` ni `valores` |
-| Ediciones del maestro | **No** en el archivo: se conservan con el XLSX «maestro con mis cambios» (D-066), que el operador ya puede descargar |
-| Configuración de empresa | **No** en el archivo (contiene la cuenta de la empresa): se usa su JSON exportable |
-| Huellas SHA-256 de Finnegans, maestro (archivo) y revisión lógica del maestro | En el archivo, para verificar correspondencia |
-| Manifiestos | No se restauran como entregas; se descargan aparte (no tienen datos personales) |
-| CUIL, CBU, nombres, importes, TXT, bytes | **Nunca** |
+| Huella de la liquidación (ligada) | Sí, para exigir la misma liquidación |
+| Huella del contenido del maestro y cantidad de cambios | Sí, para verificar el maestro cargado |
+| Tipos de haberes aplicados por banco | Huella de la descripción (ligada a la liquidación) + código |
+| Decisiones aplicadas en el resultado vigente | Huella de la incidencia (ligada) + tipo + destino |
+| CUIL, CBU, nombres, legajos, importes, descripciones, archivo/hoja/fila, perfil, datos de envío, TXT, manifiestos | **Nunca** |
 
-### 6.2 Restauración
+Huellas SHA-256 en base64url (no pueden tener forma de CUIL/CBU), control de integridad sobre
+el contenido canónico (detecta daño o edición; no es firma), esquema cerrado y versionado,
+límite de 1 MB. Sin localStorage, sessionStorage, IndexedDB ni guardado automático.
 
-1. El operador carga Finnegans, el maestro (el editado si hubo cambios) y la configuración.
-2. Importa el archivo de sesión: se valida su esquema (versión, claves cerradas, sin
-   claves desconocidas) y se rechaza entero ante cualquier error.
-3. Se comparan huellas: Finnegans exacta; maestro igual a la huella guardada del archivo
-   exportado con cambios. Si no coinciden, no se restaura nada que dependa de ese archivo y
-   se explica qué archivo no corresponde.
-4. Selecciones: se revalidan con `aplicarSelecciones…Corrida` (cobertura total); si alguna
-   descripción no existe o queda incompleta, se descarta y se informa.
-5. Decisiones: se concilia; por cada decisión guardada se busca la incidencia con el mismo
-   `incidenciaId`, todavía `resoluble` y sin resolver. El `observado` se **reconstruye desde
-   el Excel vigente** (`crearDecision…` existentes), lo que es válido porque la huella del
-   archivo coincide. Se muestra la lista para que el operador confirme la reaplicación; nada
-   se aplica en silencio. Lo no aplicable se informa como no restaurado.
-6. Se concilia de nuevo; los TXT se preparan otra vez (nunca se restaura una preparación).
+### 6.2 Recuperación
 
-### 6.3 Pendiente de verificar antes de decidir
+`src/run/archivoSesion.ts` (puro) y `src/ui/PanelAvance.tsx` (en Cargar; «Guardar avance» en
+el encabezado):
 
-- Qué huella del maestro observa una decisión tras ediciones (archivo o revisión lógica) y
-  si la huella del XLSX exportado es reproducible para una misma revisión.
-- Si `incidenciaId` es estable entre la corrida original y la restaurada con el maestro
-  exportado (las refs del maestro exportado pueden cambiar de fila u hoja).
+1. Solo sobre archivos recién cargados (sin cambios, decisiones, tipos aplicados ni borradores).
+2. Rechaza todo ante archivo dañado, editado, de otra versión o de otra liquidación.
+3. Concilia y ubica cada decisión por su incidencia (misma identidad, todavía resoluble por el
+   mismo tipo), en pasadas; la recrea con los datos observados hoy. Las que observan el maestro,
+   solo si su contenido coincide con el del avance.
+4. Reaplica los tipos de haberes con la validación completa y vuelve a conciliar: si alguna
+   decisión recuperada no queda aplicada, no recupera nada.
+5. Muestra qué se recupera y qué no; aplica solo al confirmar y si la corrida no cambió.
+   Nunca restaura TXT, permisos de descarga, datos de envío ni configuración.
 
-### 6.4 Prevención y comunicación
+### 6.3 Revisión adversarial R3 y correcciones (02-12-2026)
 
-- Test que valida la ausencia de patrones de CUIL/CBU en el archivo generado
-  (`scripts/lib/sensitive.ts`) y que el esquema no admite campos de importe.
-- Los importes nunca se toman del archivo de sesión: siempre del Excel verificado por
-  huella.
-- Texto obligatorio al exportar: «El archivo de sesión NO guarda los Excel ni la
-  configuración. Para recuperar el trabajo vas a necesitar los mismos archivos de
-  liquidación y maestro (el maestro con tus cambios) y la configuración de empresa».
-- Sin IndexedDB, localStorage ni guardado automático.
+R3 1 de 1 de F16, ejecutada por el usuario sobre el working tree (`--scope working-tree`; `--base`
+compara solo commits). Cada defecto se reprodujo antes con pruebas que fallaban.
 
-## 7. Plan de F16-B (aprobado y ejecutado; ver §4)
+| Hallazgo | Causa | Corrección | Prueba |
+|---|---|---|---|
+| HIGH · vista previa anterior recuperable mientras se verificaba otro archivo | La vista previa seguía en pantalla hasta terminar la nueva lectura; el selector se bloqueaba durante la verificación | Elegir un archivo pasa la recuperación a «verificando» con identidad nueva; solo la verificación de esa identidad publica (actualización funcional); la vigencia (corrida y borradores) se evalúa en cada render y otra vez al confirmar, junto con la identidad | `AppF16DR3.test.tsx` (dos archivos, lecturas en orden inverso, corrida cambiada) |
+| MEDIUM · borradores de tipos de haberes descartados al confirmar | Los borradores no forman parte de la corrida: confirmar remontaba los paneles y los borraba | Con borradores, «Recuperar» queda deshabilitado y explica qué hacer; cancelar los conserva; si se dejan sin elegir, la misma vista previa vuelve a valer | `AppF16DR3.test.tsx` |
+| MEDIUM · avance exportado que el importador rechazaba | Límite de 1 MB en caracteres y 20.000 elementos solo al importar; JSON con sangría (10.000 asignaciones ≈ 1,3 MB) | Límites únicos: 30.000 decisiones (hasta tres resolubles por fila → 10.000 empleados), 10.000 tipos por banco y 5 MiB en bytes UTF-8; JSON compacto (peor caso ≈ 4,7 MiB); `prepararArchivoAvance` aplica los límites y relee con el importador antes de descargar; si no pasa, no descarga y lo explica | `archivoAvanceLimites.integracion.test.ts` (10.000 asignaciones, máximos, excesos, bytes vs. caracteres) y `AppF16DR3.test.tsx` |
+
+## 7. F16-E — pruebas integrales
+
+| Archivo | Cobertura |
+|---|---|
+| `tests/unit/ui/AppF16C.test.tsx` | Estado intermedio sin acciones; ediciones consecutivas; `007` ≠ `7`; dato que persiste; edición rechazada; reemplazo, reinicio y «Conciliar» durante la actualización; falla y reintento; decisión aplicada; solo el banco asignado pierde sus tipos; decisión válida conservada; confirmación de legajo que cae al editar |
+| `tests/unit/ui/actualizacionAutomatica.test.ts` | Nota: decisiones caídas, TXT descartados, banco a reaplicar |
+| `tests/integration/archivoAvance.integracion.test.ts` | Recuperación equivalente; sin datos sensibles (`scanText` y valores); rechazos; otra liquidación; corrida con trabajo; maestro original vs. exportado; incidencia inexistente |
+| `tests/unit/ui/AppF16D.test.tsx` | Guardar → reiniciar → recuperar con vista previa; cancelar; otra liquidación; archivo editado; corrida con trabajo; archivos cambiados antes de confirmar o durante la verificación |
+| `tests/e2e/f16-e-operador.spec.ts` | Recorrido completo en el build: tres problemas, decisión, dos correcciones seguidas sin «Conciliar», TXT preparado descartado, ambos TXT y manifiestos de un solo uso, avance y maestro con cambios, reemplazo cancelado, reinicio con historial, avance editado rechazado, recuperación, datos de envío no restaurados, sin red ni almacenamiento |
+
+Pruebas previas adaptadas (sin bajar exigencia): las que esperaban «Volvé a conciliar» tras
+editar o decidir ahora exigen el resultado actualizado y la ficha abierta.
+
+## 8. Plan de F16-B (aprobado y ejecutado; ver §4)
 
 1. Introducir `paso` en `App` y un contenedor por paso, moviendo los paneles existentes sin
    cambiar sus props ni su lógica interna.
