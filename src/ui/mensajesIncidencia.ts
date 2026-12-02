@@ -683,17 +683,17 @@ export type CodigoVistaPreviaPatagonia =
 export type CodigoPropioPatagonia = Exclude<CodigoVistaPreviaPatagonia, CodigoIncidencia>;
 
 /**
- * Contrato real del nombre Patagonia (R2 #2 P2-1): el TXT técnico (`generarTecnicoPatagonia`,
- * `erroresNombresPatagonia`) valida y usa SOLO Apellido + Nombre de Finnegans, sin truncar.
- * El nombre bancario alternativo del maestro (`PAT_NOMBRE_BANCARIO`) y la propuesta automática
- * solo existen en la vista previa como representación provisional: nunca habilitan el TXT.
- * - `EDITAR_NOMBRE`: solo para un alternativo inválido (corregirlo o vaciarlo resuelve ESE
- *   dato del maestro, no el bloqueo del TXT).
+ * Contrato real del nombre Patagonia (R2 #2 P2-1, D-108): el TXT técnico
+ * (`generarTecnicoPatagonia`, `erroresNombresPatagonia`) usa SOLO Apellido + Nombre de
+ * Finnegans, abreviado automáticamente por `nombreBancarioPatagonia()` si supera 20 (propuesta
+ * técnica pendiente de homologación). Un nombre abreviado no es un problema: se revisa en la
+ * vista previa y en el resumen antes de descargar. El nombre bancario alternativo del maestro
+ * (`PAT_NOMBRE_BANCARIO`) no participa del TXT.
+ * - `EDITAR_NOMBRE`: forma reservada para el alternativo del maestro (hoy sin códigos).
  * - `NOMBRE_FINNEGANS`: dato de origen vacío o con caracteres no admitidos: corregir Finnegans
  *   y reemplazar.
- * - `NOMBRE_LARGO` (R2 #3 P3): nombre de origen válido pero de más de 20 posiciones: hace falta
- *   una representación aprobada por el banco; no se recomienda alterar el dato real y no se
- *   ofrece acción (se indica el dato y se remite al responsable técnico).
+ * - `NOMBRE_LARGO` (R2 #3 P3): defensivo; desde D-108 un nombre largo válido se abrevia y no
+ *   llega acá. No se ofrece acción (se remite al responsable técnico).
  * - `EXTERNA`: requiere una regla o decisión externa (consultar al responsable técnico).
  */
 type FormaPatagonia =
@@ -721,7 +721,7 @@ const NOMBRE_TXT_ES_FINNEGANS =
 const CORREGIR_NOMBRE_FINNEGANS =
   'Corregí Apellido y Nombre en la liquidación de Finnegans y volvé a cargarla.';
 const NOMBRE_LARGO =
-  'No modifiques el nombre real para que entre: el TXT no lo trunca ni usa el nombre alternativo o la abreviación propuesta. Este pago necesita una representación del nombre aprobada por el banco (PAT-9/P-14): consultá al responsable técnico. Solo si el dato de Finnegans tiene un error de carga, corregilo en la liquidación.';
+  'Desde D-108 un nombre de más de 20 posiciones se abrevia automáticamente para el TXT técnico; este caso no pudo representarse. No modifiques el nombre real para que entre: consultá al responsable técnico. Solo si el dato de Finnegans tiene un error de carga, corregilo en la liquidación.';
 
 export const CATALOGO_PATAGONIA: Readonly<Record<CodigoPropioPatagonia, EntradaPatagonia>> = {
   NOMBRE_PATAGONIA_INVALIDO: {
@@ -737,46 +737,6 @@ export const CATALOGO_PATAGONIA: Readonly<Record<CodigoPropioPatagonia, EntradaP
     solucion: `${CORREGIR_NOMBRE_FINNEGANS} ${NOMBRE_TXT_ES_FINNEGANS}`,
     gravedad: 'BLOQUEA',
     forma: 'NOMBRE_FINNEGANS',
-  },
-  NOMBRE_PATAGONIA_SIN_REPRESENTACION: {
-    titulo: 'El apellido y nombre de Finnegans supera las 20 posiciones de Banco Patagonia.',
-    solucion: NOMBRE_LARGO,
-    gravedad: 'BLOQUEA',
-    forma: 'NOMBRE_LARGO',
-  },
-  NOMBRE_PATAGONIA_ALTERNATIVO_PROVISIONAL: {
-    titulo:
-      'El nombre bancario alternativo solo se usa en la vista previa: el TXT sigue usando el apellido y nombre de Finnegans.',
-    solucion: NOMBRE_LARGO,
-    gravedad: 'BLOQUEA',
-    forma: 'NOMBRE_LARGO',
-  },
-  NOMBRE_PATAGONIA_ALTERNATIVO_PENDIENTE: {
-    titulo:
-      'El nombre bancario alternativo solo se usa en la vista previa: el TXT sigue usando el apellido y nombre de Finnegans.',
-    solucion: NOMBRE_LARGO,
-    gravedad: 'BLOQUEA',
-    forma: 'NOMBRE_LARGO',
-  },
-  NOMBRE_PATAGONIA_PROPUESTA_PROVISIONAL: {
-    titulo:
-      'La abreviación propuesta solo se muestra en la vista previa: el TXT no la usa y el apellido y nombre de Finnegans supera las 20 posiciones.',
-    solucion: NOMBRE_LARGO,
-    gravedad: 'BLOQUEA',
-    forma: 'NOMBRE_LARGO',
-  },
-  NOMBRE_PATAGONIA_PROPUESTA_PENDIENTE: {
-    titulo:
-      'La abreviación propuesta solo se muestra en la vista previa: el TXT no la usa y el apellido y nombre de Finnegans supera las 20 posiciones.',
-    solucion: NOMBRE_LARGO,
-    gravedad: 'BLOQUEA',
-    forma: 'NOMBRE_LARGO',
-  },
-  NOMBRE_PATAGONIA_ALTERNATIVO_INVALIDO: {
-    titulo: 'El nombre bancario alternativo del maestro no es válido para Banco Patagonia.',
-    solucion: `Corregí o vaciá el nombre bancario alternativo en la ficha del empleado. ${NOMBRE_TXT_ES_FINNEGANS}`,
-    gravedad: 'REVISAR',
-    forma: 'EDITAR_NOMBRE',
   },
   DECISION_REQUERIDA: {
     titulo: 'La regla técnica para armar el nombre de Banco Patagonia no está disponible.',

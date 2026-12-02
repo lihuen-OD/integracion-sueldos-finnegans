@@ -143,9 +143,9 @@ test.describe('F14-A · vista previa técnica Patagonia B.2', () => {
     );
     await expect(panel).toContainText('Asignados');
     await expect(panel).toContainText('Completos');
-    await expect(panel).toContainText('Propuestas');
-    await expect(page.getByTestId('vista-metrica-propuestas')).toHaveText('0');
-    await expect(page.getByTestId('vista-propuestas-nombre')).toHaveCount(0);
+    await expect(panel).toContainText('Abreviados');
+    await expect(page.getByTestId('vista-metrica-abreviados')).toHaveText('0');
+    await expect(page.getByTestId('vista-nombres-patagonia-abreviados')).toHaveCount(0);
     await expect(panel).toContainText('Pendientes');
     await expect(panel).toContainText('Importe total');
     await expect(panel).toContainText('Importe asignado');
@@ -193,101 +193,75 @@ test.describe('F14-A · vista previa técnica Patagonia B.2', () => {
     expect(external(requests)).toEqual([]);
   });
 
-  test('nombre de más de 20: propuesta automática provisional sin truncar', async ({ page }) => {
+  test('D-108 · nombre de más de 20: se abrevia automáticamente y no bloquea', async ({ page }) => {
     const corrida = corridaConNombreLargo();
     await subirCorrida(page, corrida);
     await aplicarTipoLiquidacion(page);
     await page.getByTestId('boton-conciliar').click();
+    await verVistaPrevia(page);
 
     await expect(page.getByTestId('estado-vista-previa-patagonia')).toHaveText(
-      'Requiere decisiones',
+      'Datos completos · no apto para enviar',
     );
     await expect(page.getByTestId('vista-datos-invalidos')).toContainText('Sin datos inválidos');
-    await expect(page.getByTestId('vista-decisiones')).toContainText('palabras completas');
-    await expect(page.getByTestId('vista-decisiones')).toContainText('PAT-9/P-14');
+    await expect(page.getByTestId('vista-decisiones')).toContainText('Sin decisiones pendientes');
+    await expect(page.getByTestId('vista-metrica-abreviados')).toHaveText('1');
 
-    // F14-C.2: la fila larga se abrevia automáticamente, conservando el original.
-    await expect(page.getByTestId('vista-metrica-propuestas')).toHaveText('1');
-    const propuestas = page.getByTestId('vista-propuestas-nombre');
-    await expect(propuestas).toContainText('Propuestas automáticas de abreviación (provisional)');
-    await expect(propuestas).toContainText('No es una regla aprobada');
-    await expect(page.getByTestId('vista-propuesta-original-0')).toHaveText(
+    const nombres = page.getByTestId('vista-nombres-patagonia');
+    await expect(nombres).toContainText('Abreviación pendiente de homologación');
+    await expect(page.getByTestId('vista-nombres-patagonia-conteo')).toHaveText(
+      '1 de 2 empleado(s) con nombre abreviado automáticamente.',
+    );
+    await expect(page.getByTestId('vista-nombres-patagonia-abreviados-original-0')).toHaveText(
       'Fernández Gómez María de los Ángeles',
     );
-    await expect(page.getByTestId('vista-propuesta-valor-0')).toContainText('FERNANDEZ MARIA');
-    await expect(page.getByTestId('vista-propuesta-valor-0')).toContainText('15 / 20');
-    await expect(page.getByTestId('vista-propuesta-motivo-0')).toContainText(
-      'No se truncó ninguna palabra',
+    await expect(page.getByTestId('vista-nombres-patagonia-abreviados-bancario-0')).toContainText(
+      'FERNANDEZ GOMEZ M A',
     );
-
-    // Con una propuesta segura, la simulación de nombre vacío queda vacía.
-    await expect(page.getByTestId('vista-simulacion-filas')).toHaveText('0');
-    await expect(page.getByTestId('vista-simulacion-nombre-vacio')).toContainText(
-      'No hay filas para simular',
+    await expect(page.getByTestId('vista-nombres-patagonia-abreviados-bancario-0')).toContainText(
+      '(19/20)',
     );
-    // La incidencia por fila no repite el nombre; el original solo se muestra en la
-    // propuesta, para revisión explícita.
-    await expect(page.getByTestId('vista-incidencias')).not.toContainText('Fernández');
-    await expect(page.getByTestId('vista-incidencias')).not.toContainText('FERNANDEZ MARIA');
+    // La incidencia por fila no existe: el nombre largo ya no es un problema.
+    await expect(page.getByTestId('vista-incidencias')).toContainText(
+      'Sin incidencias en filas asignadas',
+    );
     await expect(
       page.getByTestId('vista-previa-patagonia').getByRole('button', { name: /descargar/i }),
     ).toHaveCount(0);
   });
 
-  test('nombre sin propuesta segura: simulación de vacío y revisión manual', async ({ page }) => {
+  test('D-108 · el caso sin combinación de palabras completas también se representa', async ({
+    page,
+  }) => {
     const corrida = corridaConNombreSinPropuesta();
     await subirCorrida(page, corrida);
     await aplicarTipoLiquidacion(page);
     await page.getByTestId('boton-conciliar').click();
+    await verVistaPrevia(page);
 
     await expect(page.getByTestId('estado-vista-previa-patagonia')).toHaveText(
-      'Requiere decisiones',
+      'Datos completos · no apto para enviar',
     );
-    await expect(page.getByTestId('vista-propuestas-nombre')).toHaveCount(0);
-    await expect(page.getByTestId('vista-decisiones')).toContainText('20 posiciones');
-    await expect(page.getByTestId('vista-decisiones')).toContainText('No se trunca');
-    await expect(page.getByTestId('vista-incidencias')).toContainText(
-      'Apellido y nombre supera las 20 posiciones de Patagonia',
+    await expect(page.getByTestId('vista-nombres-patagonia-abreviados-bancario-0')).toContainText(
+      'CONSTANTINOPLA M',
     );
-    const simulacion = page.getByTestId('vista-simulacion-nombre-vacio');
-    await expect(simulacion).toContainText('Simulación: «Apellido y Nombre» vacío (hipótesis)');
-    await expect(page.getByTestId('vista-simulacion-filas')).toHaveText('1');
-    await expect(simulacion).toContainText('20 espacios en blanco');
-    const campoSimulado = await page.getByTestId('vista-simulacion-campo').textContent();
-    expect(campoSimulado).toBe(' '.repeat(20));
-    await expect(simulacion).not.toContainText('Constantinopla');
-    await expect(simulacion).not.toContainText('Maximiliano');
-    await expect(
-      page.getByTestId('vista-previa-patagonia').getByRole('button', { name: /descargar/i }),
-    ).toHaveCount(0);
   });
 
-  test('nombre alternativo del editor: representación provisional y PAT-9 pendiente', async ({
+  test('D-108 · el nombre alternativo del editor no reemplaza el nombre del TXT', async ({
     page,
   }) => {
     const corrida = corridaConNombreLargo();
     await subirCorrida(page, corrida);
     await aplicarTipoLiquidacion(page);
     await page.getByTestId('boton-conciliar').click();
-    await expect(page.getByTestId('estado-vista-previa-patagonia')).toHaveText(
-      'Requiere decisiones',
-    );
-    // Antes de cargar la alternativa, la fila larga tiene una propuesta automática
-    // provisional y no se simula el campo vacío.
-    await expect(page.getByTestId('vista-metrica-propuestas')).toHaveText('1');
-    await expect(page.getByTestId('vista-propuesta-valor-0')).toContainText('FERNANDEZ MARIA');
-    await expect(page.getByTestId('vista-simulacion-filas')).toHaveText('0');
-    await expect(page.getByTestId('vista-simulacion-nombre-vacio')).toContainText(
-      'No hay filas para simular',
-    );
 
-    // El detalle muestra el nombre original de Finnegans, su longitud normalizada, el
-    // límite de 20 y la advertencia de que la homologación sigue pendiente.
+    // La ficha muestra el original, su longitud normalizada y el nombre que irá al TXT.
     await page.getByTestId('ver-fila-0').click();
     await expect(page.getByTestId('detalle-fila')).toBeVisible();
     const campo = page.getByTestId('campo-maestro-PAT_NOMBRE_BANCARIO');
     await expect(campo).toContainText('Fernández Gómez María de los Ángeles');
     await expect(campo).toContainText('36 / 20 posiciones');
+    await expect(campo).toContainText('abreviación automática «FERNANDEZ GOMEZ M A»');
     await expect(campo).toContainText('PAT-9/P-14 sigue pendiente de homologación');
 
     await page.getByTestId('boton-editar-PAT_NOMBRE_BANCARIO').click();
@@ -296,25 +270,16 @@ test.describe('F14-A · vista previa técnica Patagonia B.2', () => {
     await expect(page.getByTestId('revision-maestro')).toHaveText('Versión del maestro: 1');
 
     await page.getByTestId('boton-conciliar').click();
+    await verVistaPrevia(page);
     await expect(page.getByTestId('estado-vista-previa-patagonia')).toHaveText(
-      'Requiere decisiones',
+      'Datos completos · no apto para enviar',
     );
-    // La alternativa válida reemplaza la propuesta automática y la simulación.
-    await expect(page.getByTestId('vista-metrica-propuestas')).toHaveText('0');
-    await expect(page.getByTestId('vista-propuestas-nombre')).toHaveCount(0);
-    await expect(page.getByTestId('vista-simulacion-filas')).toHaveText('0');
-    await expect(page.getByTestId('vista-simulacion-nombre-vacio')).toContainText(
-      'No hay filas para simular',
+    await expect(page.getByTestId('vista-nombres-patagonia-abreviados-bancario-0')).toContainText(
+      'FERNANDEZ GOMEZ M A',
     );
-    const panel = page.getByTestId('vista-previa-patagonia');
-    await expect(panel).toContainText('Provisionales');
-    await expect(page.getByTestId('vista-decisiones')).toContainText('PAT-9/P-14');
-    await expect(page.getByTestId('vista-decisiones')).toContainText('provisionalmente');
-    await expect(page.getByTestId('vista-datos-invalidos')).toContainText('Sin datos inválidos');
-    // La representación alternativa no expone el nombre original ni habilita descarga.
-    await expect(panel).not.toContainText('Fernández');
-    await expect(panel).not.toContainText('FERNANDEZ GOMEZ M');
-    await expect(panel.getByRole('button', { name: /descargar/i })).toHaveCount(0);
+    await expect(page.getByTestId('vista-alternativos-no-usados')).toContainText(
+      'ese dato no se usa en el TXT',
+    );
   });
 
   test('dependencia faltante: se informa como corrección y no se convierte en pago', async ({

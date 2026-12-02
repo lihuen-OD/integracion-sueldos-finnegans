@@ -19,8 +19,8 @@ import type {
   VistaPreviaPatagonia,
 } from '../run/vistaPreviaPatagonia';
 import { ETIQUETA_CAMPO_MAESTRO, etiquetaImporte } from './etiquetas';
-import type { MotivoPropuestaNombrePatagonia } from '../run/propuestaNombrePatagonia';
 import { Insignia, Mensaje, Metrica, Tarjeta, type Tono } from './componentes';
+import { TablaNombresPatagonia } from './TablaNombresPatagonia';
 
 const ESTADO: Readonly<Record<EstadoVistaPreviaPatagonia, { texto: string; tono: Tono }>> = {
   SIN_CONCILIACION: { texto: 'Sin validación vigente', tono: 'neutral' },
@@ -42,7 +42,7 @@ const RESUMEN: Readonly<Record<EstadoVistaPreviaPatagonia, string>> = {
   REQUIERE_CORRECCIONES:
     'Hay datos faltantes o inválidos en las filas asignadas. Se listan por fila y por campo, sin exponer valores.',
   REQUIERE_DECISIONES:
-    'Los datos están completos, pero faltan decisiones de empresa: tipo de liquidación del R2 o representación de apellidos y nombres que superan las 20 posiciones. La vista previa genera propuestas automáticas de abreviación y simula el campo vacío como alternativas diagnósticas; un nombre alternativo válido se muestra como representación provisional. Ninguna es una regla aprobada.',
+    'Los datos están completos, pero faltan decisiones de empresa (por ejemplo, el tipo de liquidación del R2).',
   CONFIGURACION_EMPRESA_PENDIENTE:
     'Los datos están completos, pero falta la configuración de empresa v3 que aporta el número de EMPRESA.',
   DATOS_COMPLETOS:
@@ -62,11 +62,6 @@ const MOTIVO: Readonly<Record<string, string>> = {
   CAMPO_PATAGONIA_INVALIDO: 'Dato de cuenta Patagonia inválido',
   PROVINCIA_INCOMPATIBLE: 'Provincia incompatible con el tipo de documento',
   NOMBRE_PATAGONIA_NO_REPRESENTABLE: 'Apellido y nombre no representable',
-  NOMBRE_PATAGONIA_ALTERNATIVO_PROVISIONAL:
-    'Apellido y nombre representable solo con alternativa provisional',
-  NOMBRE_PATAGONIA_PROPUESTA_PROVISIONAL:
-    'Apellido y nombre representable solo con propuesta automática provisional',
-  NOMBRE_PATAGONIA_ALTERNATIVO_INVALIDO: 'Nombre alternativo inválido',
   NOMBRE_LONGITUD_EXCEDIDA: 'Apellido y nombre supera las 20 posiciones de Patagonia',
   NOMBRE_CARACTER_NO_RESPALDADO: 'Apellido y nombre con caracteres no admitidos',
   NOMBRE_VACIO: 'Apellido y nombre vacío',
@@ -146,143 +141,6 @@ function ListaDecisiones({
           ))}
         </ul>
       )}
-    </div>
-  );
-}
-
-const MOTIVO_PROPUESTA: Readonly<Record<MotivoPropuestaNombrePatagonia, string>> = {
-  APELLIDO_COMPLETO_NOMBRES_PARCIALES: 'Apellido completo y primeros nombres',
-  APELLIDO_PARCIAL_NOMBRES_COMPLETOS: 'Todos los nombres y parte del apellido',
-  APELLIDO_PARCIAL_NOMBRES_PARCIALES: 'Primer apellido y primer nombre',
-};
-
-function PropuestasNombre({
-  propuestas,
-}: {
-  readonly propuestas: VistaPreviaPatagonia['propuestasNombre'];
-}) {
-  if (propuestas.length === 0) return null;
-  return (
-    <div
-      className="mt-3 rounded-lg border border-sky-300 bg-sky-50 p-3"
-      data-testid="vista-propuestas-nombre"
-    >
-      <div className="flex flex-wrap items-center justify-between gap-2">
-        <h4 className="text-sm font-semibold text-marca-950">
-          Propuestas automáticas de abreviación (provisional)
-        </h4>
-        <Insignia tono="atencion">No es una regla aprobada</Insignia>
-      </div>
-      <p className="mt-1 text-sm text-slate-700">
-        Se generan con palabras completas para los nombres que superan las 20 posiciones y no tienen
-        un nombre bancario manual válido. No se aplican al Excel maestro ni reemplazan el nombre de
-        Finnegans, no truncan ni abrevian palabras y no habilitan la generación. La aceptación de
-        abreviaciones por Banco Patagonia sigue pendiente (PAT-9/P-14).
-      </p>
-      <ul className="mt-2 space-y-2">
-        {propuestas.map((propuesta, indice) => (
-          <li
-            key={`${refTexto(propuesta.ref)}-${String(indice)}`}
-            className="rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm"
-            data-testid={`vista-propuesta-${String(indice)}`}
-          >
-            <p className="text-xs text-slate-500">
-              {refTexto(propuesta.ref)} · {MOTIVO_PROPUESTA[propuesta.motivo]}
-            </p>
-            <p className="mt-1">
-              <span className="text-slate-500">Finnegans: </span>
-              <span
-                className="font-mono"
-                data-testid={`vista-propuesta-original-${String(indice)}`}
-              >
-                {propuesta.original}
-              </span>
-            </p>
-            <p>
-              <span className="text-slate-500">Normalizado: </span>
-              <span className="font-mono">
-                {propuesta.normalizado} ({String(propuesta.normalizado.length)} / 20)
-              </span>
-            </p>
-            <p>
-              <span className="text-slate-500">Propuesta: </span>
-              <span
-                className="font-mono font-semibold"
-                data-testid={`vista-propuesta-valor-${String(indice)}`}
-              >
-                {propuesta.propuesta} ({String(propuesta.propuesta.length)} / 20)
-              </span>
-            </p>
-            <p
-              className="mt-1 text-xs text-slate-600"
-              data-testid={`vista-propuesta-motivo-${String(indice)}`}
-            >
-              {propuesta.detalle}
-            </p>
-          </li>
-        ))}
-      </ul>
-      <p className="mt-2 text-xs text-slate-600">
-        Estas filas cuentan como provisionales. La propuesta es una simulación interna: si el banco
-        no acepta abreviaciones, la fila sigue pendiente de revisión manual.
-      </p>
-    </div>
-  );
-}
-
-function SimulacionNombreVacio({
-  simulacion,
-}: {
-  readonly simulacion: VistaPreviaPatagonia['simulacionNombreVacio'];
-}) {
-  return (
-    <div
-      className="mt-3 rounded-lg border border-amber-300 bg-amber-50 p-3"
-      data-testid="vista-simulacion-nombre-vacio"
-    >
-      <div className="flex flex-wrap items-center justify-between gap-2">
-        <h4 className="text-sm font-semibold text-marca-950">
-          Simulación: «Apellido y Nombre» vacío (hipótesis)
-        </h4>
-        <Insignia tono="atencion">No es una regla productiva</Insignia>
-      </div>
-      <p className="mt-1 text-sm text-slate-700">{simulacion.detalle}</p>
-      <div className="mt-2 grid gap-2 sm:grid-cols-3">
-        <Metrica
-          etiqueta="Filas simuladas"
-          valor={<span data-testid="vista-simulacion-filas">{String(simulacion.filas)}</span>}
-          detalle="Nombre de más de 20 sin alternativa válida"
-          tono={simulacion.filas === 0 ? 'neutral' : 'atencion'}
-        />
-        <Metrica
-          etiqueta="Importe simulado"
-          valor={etiquetaImporte(simulacion.importe)}
-          detalle="Sigue contando como pendiente"
-        />
-        <div className="rounded-lg border border-slate-200 bg-white px-3 py-2.5">
-          <p className="text-xs font-medium tracking-wide text-slate-500 uppercase">
-            Contenido simulado en R2 35–54
-          </p>
-          <code
-            className="mt-1 block overflow-hidden rounded bg-slate-300 px-1 py-1 text-xs whitespace-pre"
-            data-testid="vista-simulacion-campo"
-          >
-            {simulacion.campoVacio}
-          </code>
-          <p className="mt-0.5 text-xs text-slate-500">
-            {String(simulacion.campoVacio.length)} espacios en blanco; el resto del registro no
-            cambia.
-          </p>
-        </div>
-      </div>
-      <p className="mt-2 text-xs text-slate-600" data-testid="vista-simulacion-evidencia">
-        {simulacion.evidencia}
-      </p>
-      <p className="mt-1 text-xs text-slate-600">
-        Las filas simuladas siguen contando como pendientes y su decisión sigue abierta: la
-        simulación no cambia el estado, no reemplaza la decisión de empresa y no habilita la
-        generación ni la descarga.
-      </p>
     </div>
   );
 }
@@ -579,34 +437,22 @@ export function PanelVistaPreviaPatagonia({
         <Metrica
           etiqueta="Completos"
           valor={String(vista.metricas.completos)}
-          detalle="Filas con nombre original representable"
+          detalle="Filas cuyo nombre se escribe en el TXT"
           tono={vista.metricas.completos === vista.metricas.asignados ? 'exito' : 'atencion'}
         />
         <Metrica
-          etiqueta="Provisionales"
-          valor={String(vista.metricas.provisionales)}
-          detalle="Solo con nombre alternativo (PAT-9 pendiente)"
-          tono={vista.metricas.provisionales === 0 ? 'neutral' : 'atencion'}
-        />
-        <Metrica
-          etiqueta="Propuestas"
+          etiqueta="Abreviados"
           valor={
-            <span data-testid="vista-metrica-propuestas">{String(vista.metricas.propuestas)}</span>
+            <span data-testid="vista-metrica-abreviados">{String(vista.metricas.abreviados)}</span>
           }
-          detalle="Abreviación automática provisional (sin homologar)"
-          tono={vista.metricas.propuestas === 0 ? 'neutral' : 'atencion'}
+          detalle="Nombre abreviado automáticamente (pendiente de homologación)"
+          tono={vista.metricas.abreviados === 0 ? 'neutral' : 'atencion'}
         />
         <Metrica
           etiqueta="Pendientes"
           valor={String(vista.metricas.pendientes)}
           detalle="Filas sin representación"
-          tono={
-            vista.metricas.pendientes === 0
-              ? vista.metricas.provisionales === 0 && vista.metricas.propuestas === 0
-                ? 'exito'
-                : 'atencion'
-              : 'peligro'
-          }
+          tono={vista.metricas.pendientes === 0 ? 'exito' : 'peligro'}
         />
         <Metrica
           etiqueta="Importe total"
@@ -621,37 +467,29 @@ export function PanelVistaPreviaPatagonia({
         <Metrica
           etiqueta="Importe representado"
           valor={etiquetaImporte(vista.metricas.importeRepresentado)}
-          detalle="Pagos con nombre original representable"
+          detalle="Pagos cuyo nombre se escribe en el TXT"
         />
         <Metrica
-          etiqueta="Importe provisional"
-          valor={etiquetaImporte(vista.metricas.importeProvisional)}
-          detalle="Solo con nombre alternativo"
-          tono={vista.metricas.importeProvisional === 0n ? 'neutral' : 'atencion'}
-        />
-        <Metrica
-          etiqueta="Importe propuesto"
-          valor={etiquetaImporte(vista.metricas.importePropuesta)}
-          detalle="Solo con abreviación automática"
-          tono={vista.metricas.importePropuesta === 0n ? 'neutral' : 'atencion'}
+          etiqueta="Importe con nombre abreviado"
+          valor={etiquetaImporte(vista.metricas.importeAbreviado)}
+          detalle="Incluido en el importe representado"
+          tono={vista.metricas.importeAbreviado === 0n ? 'neutral' : 'atencion'}
         />
         <Metrica
           etiqueta="Importe pendiente"
           valor={etiquetaImporte(vista.metricas.importePendiente)}
           detalle="Diferencia sin representación"
-          tono={
-            vista.metricas.importePendiente === 0n &&
-            vista.metricas.importeProvisional === 0n &&
-            vista.metricas.importePropuesta === 0n
-              ? 'exito'
-              : 'atencion'
-          }
+          tono={vista.metricas.importePendiente === 0n ? 'exito' : 'atencion'}
         />
       </div>
 
-      <PropuestasNombre propuestas={vista.propuestasNombre} />
+      <TablaNombresPatagonia nombres={vista.nombres} testid="vista-nombres-patagonia" />
 
-      <SimulacionNombreVacio simulacion={vista.simulacionNombreVacio} />
+      {vista.nombresAlternativosNoUsados > 0 && (
+        <p className="mt-2 text-xs text-slate-600" data-testid="vista-alternativos-no-usados">
+          {`${String(vista.nombresAlternativosNoUsados)} empleado(s) tienen cargado un nombre bancario alternativo en el maestro: ese dato no se usa en el TXT (el TXT usa el apellido y nombre de Finnegans, abreviado si hace falta).`}
+        </p>
+      )}
 
       <div className="mt-4 grid gap-3 lg:grid-cols-2">
         <ListaProblemas

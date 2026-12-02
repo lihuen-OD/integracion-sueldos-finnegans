@@ -5,12 +5,15 @@
 // A2.5 y A2.6): provincia `00` cuando el tipo no exige informarla, nombre `APELLIDO NOMBRE`
 // normalizado y sin truncar, versión vacía que el serializador completa con 8 espacios en
 // R0/R1, comprobante `0000000` únicamente cuando el legajo está ausente y lotes
-// consecutivos de hasta 999 pagos. No son confirmaciones del banco.
+// consecutivos de hasta 999 pagos. No son confirmaciones del banco. D-108 (02-12-2026):
+// el nombre que supera 20 posiciones se abrevia automáticamente con
+// `nombreBancarioPatagonia()`; es una propuesta técnica pendiente de homologación.
 // No contiene `034`, códigos de liquidación, nombres literales de personas ni estrategias
 // de loteo alternativas. Las políticas sintéticas de los tests viven fuera de `src/` y no
 // resuelven ninguna pregunta bancaria (D-081, D-087).
 import type { NombrePatagonia } from './nombre';
-import { construirNombrePatagonia, type DecisionNombrePatagonia } from './nombre';
+import type { DecisionNombrePatagonia } from './nombre';
+import { nombreBancarioPatagonia } from './abreviacionNombre';
 import { estrategiaLotesPatagonia, type LotePropuestoPatagonia } from './loteo';
 import type { PagoPatagonia, ParametrosEnvioPatagonia, PerfilPatagonia } from './modelo';
 
@@ -52,8 +55,9 @@ export interface PoliticaPatagonia {
 /**
  * Decisión técnica interna PAT-9/P-14 (A2.6): `APELLIDO NOMBRE`, un espacio, extremos
  * recortados, espacios internos colapsados, mayúsculas, sin tildes/diéresis y Ñ→N, sin
- * truncamiento. Es la misma decisión que usa la evaluación para tipificar errores; no
- * duplica normalización ni validación, solo parametriza `construirNombrePatagonia()`.
+ * truncamiento. Sigue siendo la composición base (normalización y alfabeto); desde D-108
+ * el valor del TXT lo decide `nombreBancarioPatagonia()`, que parte de esta misma
+ * composición y solo abrevia cuando supera 20 posiciones.
  */
 export const DECISION_NOMBRE_PATAGONIA_PRODUCTIVA: DecisionNombrePatagonia = {
   orden: 'APELLIDO_NOMBRE',
@@ -66,7 +70,7 @@ export const DECISION_NOMBRE_PATAGONIA_PRODUCTIVA: DecisionNombrePatagonia = {
 /**
  * Política productiva actual: PAT-4, PAT-9/P-14, PAT-15, PAT-16 y P-20 están resueltos por
  * decisiones técnicas internas (`00` cuando el tipo no exige provincia; nombre
- * `APELLIDO NOMBRE` sin truncar; 8 espacios en 189–196 de R0/R1; `0000000` solo si falta el
+ * `APELLIDO NOMBRE` con abreviación automática D-108 si supera 20; 8 espacios en 189–196 de R0/R1; `0000000` solo si falta el
  * legajo; lotes consecutivos de hasta 999 pagos). Solo PAT-7/P-09/P-10 sigue abierto:
  * devolver una resolución para él sería inventar una decisión bancaria.
  */
@@ -80,16 +84,22 @@ export const POLITICA_PATAGONIA_PRODUCTIVA: PoliticaPatagonia = {
     return resultado.ok ? resuelto(resultado.value) : sinResolucion('P-20');
   },
   tipoLiquidacion: () => sinResolucion('PAT-7/P-09/P-10'),
-  // Si el nombre no se puede construir, la evaluación productiva ya devolvió
-  // `NOMBRE_PATAGONIA_INVALIDO` antes de consultar la política; el mapper solo ve nombres
-  // construibles. La frontera sigue siendo explícita y sin defaults.
+  // Si el nombre no se puede representar (vacío o caracteres no admitidos), la evaluación
+  // técnica ya devolvió `NOMBRE_PATAGONIA_INVALIDO` antes de consultar la política; el mapper
+  // solo ve nombres representables. La frontera sigue siendo explícita y sin defaults.
+  // D-108: el valor sale de la fuente única `nombreBancarioPatagonia()` (abreviación
+  // automática, pendiente de homologación). `truncado` señala que el valor escrito difiere
+  // de la composición completa (abreviado o recortado), nunca un corte silencioso.
   nombre: (pago) => {
-    const resultado = construirNombrePatagonia(
-      pago.apellido,
-      pago.nombre,
-      DECISION_NOMBRE_PATAGONIA_PRODUCTIVA,
-    );
-    return resultado.ok ? resuelto(resultado.value) : sinResolucion('PAT-9/P-14');
+    const resultado = nombreBancarioPatagonia(pago.apellido, pago.nombre);
+    return resultado.ok
+      ? resuelto({
+          original: resultado.value.original,
+          generado: resultado.value.generado,
+          transformado: resultado.value.generado !== resultado.value.original,
+          truncado: resultado.value.abreviado,
+        })
+      : sinResolucion('PAT-9/P-14');
   },
   // El mapper solo la invoca cuando el tipo de documento no es 004; un tipo 004 usa
   // exclusivamente la provincia del maestro y nunca cae acá.

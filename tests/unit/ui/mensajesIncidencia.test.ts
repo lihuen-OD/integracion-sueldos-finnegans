@@ -371,15 +371,8 @@ describe('F16-A · catálogo de la vista previa Banco Patagonia', () => {
     'NOMBRE_VACIO',
     'NOMBRE_CARACTER_NO_RESPALDADO',
   ] as const;
-  // R2 #3 P3: nombre de origen válido pero de más de 20 posiciones.
-  const NOMBRE_ORIGEN_LARGO = [
-    'NOMBRE_PATAGONIA_SIN_REPRESENTACION',
-    'NOMBRE_PATAGONIA_ALTERNATIVO_PROVISIONAL',
-    'NOMBRE_PATAGONIA_ALTERNATIVO_PENDIENTE',
-    'NOMBRE_PATAGONIA_PROPUESTA_PROVISIONAL',
-    'NOMBRE_PATAGONIA_PROPUESTA_PENDIENTE',
-    'NOMBRE_LONGITUD_EXCEDIDA',
-  ] as const;
+  // R2 #3 P3 / D-108: código defensivo; un nombre largo válido se abrevia y no llega acá.
+  const NOMBRE_ORIGEN_LARGO = ['NOMBRE_LONGITUD_EXCEDIDA'] as const;
 
   function comunesNombreOrigen(m: ReturnType<typeof mensajeProblemaPatagonia>) {
     expect(m.campo).toEqual({
@@ -407,13 +400,14 @@ describe('F16-A · catálogo de la vista previa Banco Patagonia', () => {
   );
 
   it.each(NOMBRE_ORIGEN_LARGO)(
-    '%s: nombre válido pero largo → sin acción, pide representación aprobada y no alterar el dato',
+    '%s: nombre largo no abreviable → sin acción, remite al responsable y no alterar el dato',
     (codigo) => {
       const m = mensajeProblemaPatagonia({ codigo, refs: [refFinnegans(3)] }, FILAS);
       comunesNombreOrigen(m);
       expect(m.correccion).toEqual({ tipo: 'SIN_ACCION' });
       expect(m.solucion).toContain('No modifiques el nombre real para que entre');
-      expect(m.solucion).toContain('representación del nombre aprobada por el banco');
+      expect(m.solucion).toContain('se abrevia automáticamente');
+      expect(m.solucion).toContain('responsable técnico');
     },
   );
 
@@ -429,24 +423,17 @@ describe('F16-A · catálogo de la vista previa Banco Patagonia', () => {
     expect(m.etiquetaAccion).toBe('Cómo corregirlo');
   });
 
-  it('solo un alternativo inválido se corrige en la ficha, aclarando que no habilita el TXT', () => {
-    const m = mensajeProblemaPatagonia(
-      { codigo: 'NOMBRE_PATAGONIA_ALTERNATIVO_INVALIDO', refs: [refFinnegans(3)] },
-      FILAS,
-    );
-    expect(m.correccion).toEqual({
-      tipo: 'EDITAR_CAMPO',
-      refFila: refFinnegans(3),
-      campo: 'PAT_NOMBRE_BANCARIO',
-    });
-    expect(m.solucion).toContain('El TXT usa el apellido y nombre de Finnegans');
-    // Sin registro del maestro no hay ficha que editar.
-    expect(
-      mensajeProblemaPatagonia(
-        { codigo: 'NOMBRE_PATAGONIA_ALTERNATIVO_INVALIDO', refs: [refFinnegans(4)] },
-        FILAS,
-      ).correccion,
-    ).toMatchObject({ tipo: 'REEMPLAZAR_ARCHIVO', archivo: 'MAESTRO' });
+  it('D-108: los códigos de propuesta, alternativo y sin representación ya no existen en el catálogo', () => {
+    for (const codigo of [
+      'NOMBRE_PATAGONIA_SIN_REPRESENTACION',
+      'NOMBRE_PATAGONIA_ALTERNATIVO_PROVISIONAL',
+      'NOMBRE_PATAGONIA_ALTERNATIVO_PENDIENTE',
+      'NOMBRE_PATAGONIA_PROPUESTA_PROVISIONAL',
+      'NOMBRE_PATAGONIA_PROPUESTA_PENDIENTE',
+      'NOMBRE_PATAGONIA_ALTERNATIVO_INVALIDO',
+    ]) {
+      expect(Object.hasOwn(CATALOGO_PATAGONIA, codigo)).toBe(false);
+    }
   });
 
   it.each(['DECISION_REQUERIDA', 'DECISION_INVALIDA'] as const)(

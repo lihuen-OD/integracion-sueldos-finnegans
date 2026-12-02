@@ -10,6 +10,19 @@ reglas de importes y compuertas productivas de F15 quedan intactos).
 
 Resumen para retomar (actualizado 02-12-2026).
 
+- **PROYECTO EN PAUSA (02-12-2026, decisión del responsable)** a la espera de las respuestas de
+  los bancos; no se desarrollan funcionalidades nuevas. Estado al pausar:
+  - **BNA GT200:** TXT técnico generado y probado localmente.
+  - **Patagonia B.2:** TXT técnico generado y probado localmente, con abreviación automática
+    de nombres (D-108, §9).
+  - Según el responsable, ambos archivos fueron **enviados a los bancos para validación
+    técnica**.
+  - **Pendiente:** recibir las respuestas, confirmar criterios (incluida la aceptación de las
+    abreviaciones, PAT-9) y definir el procedimiento de importación en cada banco.
+  - La generación para **pagos reales sigue sin homologar**; compuertas productivas cerradas.
+  - Punto de recuperación: commit de pausa en `f16-ux-operativa`, publicado en GitHub; sin PR
+    ni merge a `main`.
+
 - **F16-A cerrado localmente** con commit `f5facbc` (§3; R1, sin revisión Codex).
 - **F16-B cerrado localmente** (§4) con un único commit local autorizado por el responsable
   el 01-12-2026 (sin push, PR ni merge), con `npm run verify` en verde. Revisiones R2 #1–#5
@@ -27,7 +40,13 @@ Resumen para retomar (actualizado 02-12-2026).
 - **Cupo Codex F16:** ≤ **7** R2 (ampliado de 3 a 5 y de 5 a 7 el 01-12-2026 por autorización
   expresa del responsable, §4.10.3 y §4.11.4) y ≤ 1 R3. Usadas: **5 R2** (R2 #1–#5 sobre
   F16-B) y **1 R3** (F16-C/D/E). Disponibles: **2 R2**, 0 R3.
-- **Pendiente:** evaluación futura de §5.2; integración a `main` solo con autorización.
+- **D-108 implementado sin commit** (02-12-2026, decisión expresa del usuario, §9): los
+  nombres Patagonia de más de 20 posiciones se abrevian automáticamente y se escriben en el
+  TXT técnico para la prueba de homologación; vista previa, resumen previo a la descarga y
+  bytes usan la misma función. `npm run verify` en verde. Sin revisión Codex (pendiente de
+  decisión del usuario; el cupo R3 de F16 está agotado).
+- **Pendiente:** revisión del usuario de D-108; evaluación futura de §5.2; integración a
+  `main` solo con autorización.
 
 ---
 
@@ -600,3 +619,61 @@ editar o decidir ahora exigen el resultado actualizado y la ficha abierta.
    ficha con el comportamiento actual hasta F16-C).
 5. Confirmaciones antes de reemplazar archivos con trabajo y `beforeunload`.
 6. Adaptar E2E y tests de UI; `npm run verify`; recomendar `/codex:review` (R2 1 de 3).
+
+## 9. D-108 — abreviación automática del nombre Patagonia en el TXT técnico (02-12-2026)
+
+**Origen:** decisión expresa del usuario para generar un TXT técnico de prueba y homologar el
+formato con Banco Patagonia, incluidas las abreviaciones. No es una regla aprobada por el
+banco; producción sigue deshabilitada. Regla completa: `docs/04` §3.4.3.
+
+### 9.1 Causa de la discrepancia anterior
+
+La vista previa calculaba `proponerNombrePatagonia()` (F14-C.2, en `src/run/`) y la mostraba
+como «provisional», mientras que la política, la validación de la fachada y la
+correspondencia registro ↔ pago usaban `construirNombrePatagonia()` con
+`truncamiento: 'RECHAZAR'`: todo nombre de más de 20 bloqueaba la generación con
+`NOMBRE_LONGITUD_EXCEDIDA`. Eran dos funciones distintas con reglas distintas.
+
+### 9.2 Cambios
+
+- `src/banks/patagonia-b2/abreviacionNombre.ts` (nuevo): `nombreBancarioPatagonia()`, fuente
+  única del valor de R2 35–54.
+- `src/banks/patagonia-b2/politica.ts`: `POLITICA_PATAGONIA_PRODUCTIVA.nombre()` usa la fuente
+  única (mapper y correspondencia la heredan).
+- `src/run/generacionPatagonia.ts`: `erroresNombresPatagonia()` usa la fuente única; solo
+  vacío y caracteres no admitidos bloquean.
+- `src/run/trazaNombrePatagonia.ts` (nuevo): traza por pago (legajo, original, nombre del
+  TXT, abreviado, regla, posible colisión) y colisiones.
+- `src/run/generacionTecnica.ts`: el archivo técnico lleva la traza en memoria
+  (`nombresPatagonia`, fuera del manifiesto) y se rechaza si R2 35–54 de los bytes no coincide
+  con ella.
+- `src/run/vistaPreviaPatagonia.ts`: usa la traza; métricas `abreviados`/`importeAbreviado`;
+  se quitan la propuesta provisional, la simulación de campo vacío y la evaluación del
+  alternativo (que ya no participa del TXT; se informa como no usado).
+- UI: `TablaNombresPatagonia.tsx` (nuevo) en la vista previa y en el resumen antes de
+  descargar; `PanelGeneracionTecnica.tsx` (conteo y tabla), `PanelVistaPreviaPatagonia.tsx`,
+  `EditorMaestro.tsx` y `mensajesIncidencia.ts` (textos coherentes; se quitan los códigos de
+  propuesta/alternativo).
+- Eliminados: `src/run/propuestaNombrePatagonia.ts` y su prueba (reemplazados).
+
+### 9.3 Pruebas
+
+- Unitarias: `abreviacionNombre.test.ts` (≤ 20, apellidos y nombres largos, dos apellidos,
+  varios nombres, acentos/Ñ/espacios, especiales, iniciales, reducción adicional, recorte,
+  vacío, determinismo), `trazaNombrePatagonia.test.ts` (colisiones independientes del orden),
+  vista previa, política PAT-9, ramas técnicas, catálogo y editor actualizados.
+- Integración `nombreAbreviadoPatagonia.integracion.test.ts`: 19 nombres largos sintéticos se
+  procesan; vista previa = traza del resumen = R2 35–54 de los bytes; frente a la misma corrida
+  con nombres cortos solo cambia R2 35–54; Banco Nación idéntico; manifiesto sin nombres.
+- E2E: `f14-vista-previa-patagonia.spec.ts` y `f16-b-nombre-patagonia.spec.ts` (resumen antes
+  de descargar y TXT descargado con el nombre mostrado).
+
+### 9.4 Riesgos y pendientes
+
+- El banco puede rechazar abreviaciones o el recorte final: depende de la homologación.
+- La regla de conectores es una lista cerrada; un nombre real con otra partícula se trata como
+  palabra común.
+- Los dígitos siguen rechazados (validación previa a D-108, sin cambios) aunque el banco
+  admite letras y números.
+- Colisiones: solo se señalan; la acreditación depende de cuenta y documento.
+

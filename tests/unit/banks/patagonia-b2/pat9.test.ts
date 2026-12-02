@@ -100,7 +100,7 @@ describe('PAT-9/P-14 · composición del apellido y nombre', () => {
     ).toEqual({ ok: false, error: 'NOMBRE_LONGITUD_EXCEDIDA' });
   });
 
-  it('la política productiva no devuelve un nombre inválido ni trunca silenciosamente', () => {
+  it('la política productiva no devuelve un nombre inválido y abrevia (D-108) en vez de bloquear por longitud', () => {
     expect(nombreProductivo(pagoSintetico(0, { apellido: '   ', nombre: '   ' }))).toEqual({
       estado: 'SIN_RESOLUCION',
       punto: 'PAT-9/P-14',
@@ -109,9 +109,18 @@ describe('PAT-9/P-14 · composición del apellido y nombre', () => {
       estado: 'SIN_RESOLUCION',
       punto: 'PAT-9/P-14',
     });
+    // D-108: 21 posiciones ya no bloquean; se escribe la abreviación automática señalada.
     expect(
       nombreProductivo(pagoSintetico(0, { apellido: 'A'.repeat(10), nombre: 'B'.repeat(10) })),
-    ).toEqual({ estado: 'SIN_RESOLUCION', punto: 'PAT-9/P-14' });
+    ).toEqual({
+      estado: 'RESUELTO',
+      valor: {
+        original: `${'A'.repeat(10)} ${'B'.repeat(10)}`,
+        generado: `${'A'.repeat(10)} B`,
+        transformado: true,
+        truncado: true,
+      },
+    });
   });
 
   it('acepta exactamente 20 caracteres y no marca truncamiento', () => {

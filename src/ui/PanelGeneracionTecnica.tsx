@@ -33,6 +33,7 @@ import {
 import { Boton, Insignia } from './componentes';
 import { etiquetaImporte, identificadorArchivo } from './etiquetas';
 import { useEntregasTecnicas } from './historialEntregasTecnicas';
+import { TablaNombresPatagonia } from './TablaNombresPatagonia';
 
 /** Textos y filas propias de cada banco. Sin reglas bancarias: solo presentación. */
 interface PresentacionBanco {
@@ -111,10 +112,10 @@ function mensajeRechazo(
 
 /**
  * Mensaje de un rechazo por nombre Patagonia según los códigos REALES del diagnóstico
- * (`erroresNombresPatagonia`, R2 #3 P3). El TXT usa solo Apellido + Nombre de Finnegans:
+ * (`erroresNombresPatagonia`, R2 #3 P3). El TXT usa solo Apellido + Nombre de Finnegans,
+ * abreviado automáticamente si supera 20 (D-108):
  * - vacío o con caracteres no admitidos → revisar ese dato en Finnegans;
- * - válido pero de más de 20 posiciones → hace falta una representación aprobada por el banco
- *   (no se recomienda alterar el dato real ni se inventan abreviaciones);
+ * - más de 20 posiciones → defensivo: desde D-108 se abrevia y no debería rechazarse;
  * - regla de nombre no disponible o inválida → responsable técnico.
  * El nombre alternativo del maestro no participa del TXT (su corrección se ofrece en Revisar).
  */
@@ -132,7 +133,7 @@ export function textoRechazoNombrePatagonia(codigos: readonly string[]): string 
   }
   if (largos > 0) {
     partes.push(
-      `${String(largos)} empleado(s) tienen un apellido y nombre de Finnegans válido pero de más de 20 posiciones: el TXT no lo trunca. Hace falta una representación del nombre aprobada por el banco (PAT-9/P-14); no modifiques el dato real para que entre. Consultá al responsable técnico.`,
+      `${String(largos)} empleado(s) tienen un apellido y nombre de más de 20 posiciones que no se pudo abreviar automáticamente. No modifiques el dato real para que entre: consultá al responsable técnico.`,
     );
   }
   if (regla > 0) {
@@ -564,7 +565,24 @@ export function PanelGeneracionTecnica(props: PropsPanelGeneracionTecnica) {
             <dd data-testid={`tecnico-${sufijo}-parametros`}>
               {presentacion.parametros(manifiesto)}
             </dd>
+            {actual.archivo.nombresPatagonia !== null && (
+              <>
+                <dt className="font-medium text-slate-600">Nombres abreviados</dt>
+                <dd data-testid={`tecnico-${sufijo}-abreviados`}>
+                  {`${String(actual.archivo.nombresPatagonia.abreviados)} de ${String(actual.archivo.nombresPatagonia.filas.length)} empleado(s) · abreviación automática pendiente de homologación`}
+                  {actual.archivo.nombresPatagonia.colisiones.length > 0
+                    ? ` · ${String(actual.archivo.nombresPatagonia.colisiones.length)} posible(s) colisión(es)`
+                    : ''}
+                </dd>
+              </>
+            )}
           </dl>
+          {actual.archivo.nombresPatagonia !== null && (
+            <TablaNombresPatagonia
+              nombres={actual.archivo.nombresPatagonia}
+              testid={`tecnico-${sufijo}-nombres`}
+            />
+          )}
           <details
             className="mt-3 rounded-lg border border-slate-200 p-2"
             data-testid={`detalles-tecnicos-${sufijo}`}

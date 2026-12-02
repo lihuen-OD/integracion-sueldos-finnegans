@@ -10,6 +10,7 @@ import {
   analizarNombreOriginalPatagonia,
   evaluarNombreBancarioPatagonia,
 } from '../run/nombreBancarioPatagonia';
+import { nombreBancarioPatagoniaDesdeFinnegans } from '../run/trazaNombrePatagonia';
 import {
   ETIQUETA_CAMPO_MAESTRO,
   ETIQUETA_MOTIVO_CAMPO_BANCARIO,
@@ -242,12 +243,13 @@ function CampoNombreBancario({
   const evaluacion = evaluarNombreBancarioPatagonia(registro.patNombreBancario);
   const idInput = 'editar-PAT_NOMBRE_BANCARIO';
   const nombreOriginal = `${apellido} ${nombre}`.trim();
+  const nombreTxt = nombreBancarioPatagoniaDesdeFinnegans(apellido, nombre);
 
   const motivoOriginal =
     analisis.error === null
       ? 'El nombre de Finnegans entra en las 20 posiciones; no requiere alternativa.'
       : analisis.error === 'NOMBRE_LONGITUD_EXCEDIDA'
-        ? `Supera las ${String(MAX_LONGITUD_NOMBRE_BANCARIO_PATAGONIA)} posiciones: el TXT usa este nombre de Finnegans y no lo trunca. El nombre alternativo solo se muestra en la vista previa: no habilita el TXT (PAT-9/P-14 pendiente).`
+        ? `Supera las ${String(MAX_LONGITUD_NOMBRE_BANCARIO_PATAGONIA)} posiciones: el TXT técnico usa la abreviación automática «${nombreTxt ?? ''}» (D-108, pendiente de homologación). El nombre alternativo no se usa en el TXT.`
         : analisis.error === 'NOMBRE_CARACTER_NO_RESPALDADO'
           ? 'El nombre de Finnegans tiene caracteres no admitidos. Corregilo en Finnegans: un nombre alternativo no reemplaza esa corrección.'
           : analisis.error === 'NOMBRE_VACIO'
@@ -258,7 +260,7 @@ function CampoNombreBancario({
     evaluacion.estado === 'VACIO'
       ? 'Sin nombre alternativo cargado.'
       : evaluacion.estado === 'VALIDO'
-        ? `Válido. En la vista previa se usaría «${evaluacion.normalizado}» como representación provisional.`
+        ? `Válido como dato del maestro, pero no se usa en el TXT (D-108): el TXT usa el apellido y nombre de Finnegans.`
         : evaluacion.error === 'NOMBRE_LONGITUD_EXCEDIDA'
           ? `No válido: supera las ${String(MAX_LONGITUD_NOMBRE_BANCARIO_PATAGONIA)} posiciones después de normalizar. No se trunca.`
           : evaluacion.error === 'NOMBRE_VACIO'
@@ -313,13 +315,13 @@ function CampoNombreBancario({
         </p>
         {evaluacion.estado === 'VALIDO' && (
           <p className="text-xs text-slate-600" data-testid="nombre-alternativo-normalizado">
-            Se usaría normalizado: «{evaluacion.normalizado}».
+            Normalizado: «{evaluacion.normalizado}» (no se escribe en el TXT).
           </p>
         )}
         <p className="rounded-md bg-amber-50 px-2 py-1.5 text-xs text-amber-900">
-          PAT-9/P-14 sigue pendiente de homologación bancaria. Un nombre alternativo solo se muestra
-          como representación provisional en la vista previa: no habilita la generación ni confirma
-          la homologación.
+          PAT-9/P-14 sigue pendiente de homologación bancaria. El TXT técnico usa el apellido y
+          nombre de Finnegans, abreviado automáticamente si supera 20 posiciones (D-108); el nombre
+          alternativo del maestro no lo reemplaza.
         </p>
       </dd>
       {editando && (

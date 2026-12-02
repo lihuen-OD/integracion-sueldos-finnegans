@@ -61,13 +61,18 @@ describe('EditorMaestro · nombre bancario alternativo (F14-C)', () => {
       'Sin nombre alternativo cargado.',
     );
     expect(screen.getByText(/PAT-9\/P-14 sigue pendiente de homologación/)).toBeInTheDocument();
+    // D-108: la ficha muestra el nombre que efectivamente iría al TXT técnico.
+    expect(screen.getByText(/abreviación automática «FERNANDEZ GOMEZ M A»/)).toBeInTheDocument();
   });
 
-  it('muestra el alternativo válido y el valor normalizado que se usaría', () => {
+  it('muestra el alternativo válido y su normalizado, aclarando que no se usa en el TXT (D-108)', () => {
     renderizar('  muñoz   maría  ');
 
     expect(screen.getByTestId('nombre-alternativo-estado')).toHaveTextContent('muñoz maría');
     expect(screen.getByTestId('nombre-alternativo-normalizado')).toHaveTextContent('«MUNOZ MARIA»');
+    expect(screen.getByTestId('nombre-alternativo-estado')).toHaveTextContent(
+      'no se usa en el TXT',
+    );
   });
 
   it('muestra un alternativo inválido con su motivo, sin presentarlo como válido', () => {

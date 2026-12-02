@@ -81,6 +81,13 @@ export type {
   ResponsableRequisitoPatagonia,
 } from './diagnostico';
 
+export { nombreBancarioPatagonia } from './abreviacionNombre';
+export type {
+  ErrorNombreBancarioPatagonia,
+  NombreBancarioPatagonia,
+  ReglaNombreBancarioPatagonia,
+} from './abreviacionNombre';
+
 export {
   MAX_LONGITUD_NOMBRE_PATAGONIA,
   componerNombrePatagonia,

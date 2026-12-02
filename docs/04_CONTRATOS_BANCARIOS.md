@@ -215,7 +215,7 @@ posiciones 24–117 y 118–200.
 | 4 | Número de cuenta | 7–16 | 10 | N | Confirmado por el banco | Maestro `PAT_NUMERO_CUENTA` | C |
 | 5 | Importe neto a acreditar | 17–27 | 11 | N | 9 enteros + 2 decimales | Finnegans `Neto` | C |
 | 6 | Número de comprobante | 28–34 | 7 | N | "Se puede informar" el legajo u otro identificador; si no se informa, **ceros** (`n` minúscula = opcional numérico) | Finnegans `Legajo` | C · PAT-16: `C*` en C2 · decisión interna 04-11-2026 |
-| 7 | Apellido y Nombre | 35–54 | 20 | A | Alfabeto qwerty: letras y números, sin Ñ, acentos, comas, puntos, guiones, cedillas, diéresis ni apóstrofes. Obligatoriedad contradictoria: PAT-DR2 verde vs PAT-MODEL `a` minúscula. Composición y truncado: P-14, resuelta internamente el 04-11-2026 | Finnegans (D-021) | **I** · PAT-9: alfabeto C; composición/truncado por decisión interna 04-11-2026; obligatoriedad I |
+| 7 | Apellido y Nombre | 35–54 | 20 | A | Alfabeto qwerty: letras y números, sin Ñ, acentos, comas, puntos, guiones, cedillas, diéresis ni apóstrofes. Obligatoriedad contradictoria: PAT-DR2 verde vs PAT-MODEL `a` minúscula. Composición y truncado: P-14, resuelta internamente el 04-11-2026; abreviación automática de más de 20 por D-108 (§3.4.3), pendiente de homologación | Finnegans (D-021) | **I** · PAT-9: alfabeto C; composición/truncado por decisión interna 04-11-2026; obligatoriedad I |
 | 8 | Código de BANCO | 55–57 | 3 | N | Código del banco donde está radicada la cuenta de acreditación (PAT-DR). **No es el `034` constante de R0 campo 2**, que pertenece solo a R0. El valor de R2 se toma de `PAT_CODIGO_BANCO`; la propuesta C2 (PC-17) es `034` siempre, pero PAT-17 sigue `INTERPRETACION_PENDIENTE`. `PAT-RESP` 10 se registra como evidencia de esa propuesta, no como cierre de PAT-17. Banco corresponsal: fecha diferida y acreditación ≥24 h hábiles, requisito aún no modelado | Maestro `PAT_CODIGO_BANCO` | **I** · PAT-17 (D-086 congelada); `034` en R2 solo como propuesta C2, no como regla confirmada |
 | 9 | Código de SUCURSAL | 58–62 | 5 | N | Sucursal de la cuenta | Maestro `PAT_CODIGO_SUCURSAL` | C |
 | 10 | Tipo de documento | 63–65 | 3 | N | `001` confirmado para el caso general; `004`/extranjero sin confirmar; Anexo I | Maestro `PAT_TIPO_DOCUMENTO` | C · PAT-8 propuesto C(001) + I(004) |
@@ -370,6 +370,60 @@ la propuesta y el motivo. No se escribe en el maestro, no reemplaza un
 `PAT_NOMBRE_BANCARIO` válido y no habilita generación ni descarga. La simulación
 F14-C.1 del campo vacío se mantiene separada y solo cubre filas sin propuesta
 segura.
+
+> **Reemplazada por D-108 (02-12-2026):** la propuesta F14-C.2 y la simulación
+> F14-C.1 ya no se calculan. Ver §3.4.3.
+
+#### 3.4.3 D-108 — Abreviación automática aplicada al TXT técnico (02-12-2026)
+
+**Decisión expresa del usuario** (no del banco): un apellido y nombre de más de
+20 posiciones se abrevia automáticamente y **se escribe en el TXT técnico** para
+la prueba de homologación con Banco Patagonia. Estado: **propuesta técnica
+pendiente de homologación**. PAT-9 sigue `I` (obligatoriedad) y el banco no
+confirmó que acepte abreviaciones. No habilita producción
+(`produccionPatagoniaHabilitada()` sigue en `false`).
+
+**Fuente única:** `nombreBancarioPatagonia()` (`src/banks/patagonia-b2/abreviacionNombre.ts`).
+La usan la política Patagonia (mapper y correspondencia registro ↔ pago), la
+validación de nombres de la fachada, la vista previa y el resumen previo a la
+descarga (`src/run/trazaNombrePatagonia.ts`). La generación técnica compara
+además, registro por registro, R2 35–54 leído de los bytes con el nombre
+mostrado; si difieren, rechaza (`VERIFICACION_FINAL_FALLIDA`).
+
+**Regla** (pura, determinista; depende solo del apellido y nombre de ese pago):
+1. Normalización vigente PAT-9/P-14: mayúsculas, sin tildes/diéresis, `Ñ→N`,
+   extremos recortados, espacios colapsados, `APELLIDO NOMBRE`. El dato de
+   Finnegans no se modifica.
+2. Vacío → `NOMBRE_VACIO`; cualquier carácter fuera de `A–Z`/espacio →
+   `NOMBRE_CARACTER_NO_RESPALDADO`. **Ambos siguen bloqueando.**
+3. Hasta 20 posiciones: sin cambios (bytes idénticos a A2.6).
+4. Más de 20: se agrupa cada palabra con los conectores que la preceden
+   (`DE`, `DEL`, `LA`, `LAS`, `LOS`, `Y`, `E`, `DA`, `DAS`, `DO`, `DOS`, `VAN`,
+   `VON`); la inicial de un componente es la de su palabra principal.
+5. Se elige la primera representación que entra en 20, recorriendo los niveles
+   de apellidos (todos completos → secundarios a inicial, del último al segundo →
+   secundarios omitidos) y, para cada uno, los niveles de nombres (completos →
+   secundarios a inicial → primer nombre a inicial → iniciales secundarias
+   omitidas). Así los apellidos se conservan antes que los nombres.
+6. Si ni el primer apellido con la inicial del primer nombre entra, se recorta el
+   primer apellido a 18 posiciones (20 sin nombre) y se agrega la inicial
+   (`RECORTE_FINAL`, señalado).
+7. Sin apellido, el nombre ocupa el primer lugar con la misma regla. Nunca se
+   agregan puntos, guiones ni otros signos.
+
+**Trazabilidad:** antes de descargar se muestran legajo, fila de Finnegans,
+nombre original, nombre del TXT, si se abrevió y la regla aplicada, el conteo de
+abreviados y las posibles colisiones (dos pagos con el mismo nombre del TXT cuando
+al menos uno se abrevió). Una colisión se señala y no bloquea: no demuestra
+identidad ni diferencia de personas. El manifiesto descargable no incluye
+nombres.
+
+**Sin cambios:** posiciones, longitudes, codificación, registros, importes,
+demás campos del B.2, validaciones bancarias, golden/SHA (sus nombres ya entran
+en 20) y Banco Nación. `PAT_NOMBRE_BANCARIO` del maestro no participa del TXT.
+**Restricción contractual verificada:** el campo 7 (35–54, 20, tipo `A`, alfabeto
+qwerty) admite la regla sin alterar otros campos; la obligatoriedad (verde vs
+`a`) sigue abierta y es independiente de la abreviación.
 
 
 ### 3.5 CP-F7-C1 — Consolidación de evidencia y propuesta contractual
@@ -865,7 +919,7 @@ significa “`C` propuesto que requiere aprobación humana explícita”.
 | PAT-6 | Número de empresa | Es el mismo número de convenio; obligatorio. `2416`/`2614` no se fijan como valor productivo | PAT-RESP 4; PAT-MODEL | **I** | `C` equivalencia + `D` valor (PC-06) | Sí |
 | PAT-7 | Anexo III | La respuesta solo se refiere al tipo de documento `001`; el catálogo de tipo de liquidación no fue respondido | PAT-RESP 5; PAT-DR; PAT-XL | **I** | `I` (PC-07) | Sí |
 | PAT-8 | Anexo I | `001` confirmado para el caso general; `004`/extranjero no confirmado y PAT-XL lo omite | PAT-RESP 5; PAT-DR; PAT-XL | **I** | `C` limitado a `001` + `I` `004` (PC-08) | Sí |
-| PAT-9 | Apellido y nombre | Alfabeto qwerty sin Ñ, acentos ni signos. Obligatoriedad contradictoria (verde vs `a`); composición/truncado resueltos internamente | PAT-RESP 6; PAT-DR2; PAT-MODEL | **I** | `I` parcial: alfabeto `C` + decisión interna P-14 (PC-09) | Sí |
+| PAT-9 | Apellido y nombre | Alfabeto qwerty sin Ñ, acentos ni signos. Obligatoriedad contradictoria (verde vs `a`); composición/truncado resueltos internamente; abreviación automática de nombres de más de 20 aplicada al TXT técnico por decisión del usuario (D-108, §3.4.3), **pendiente de homologación** | PAT-RESP 6; PAT-DR2; PAT-MODEL | **I** | `I` parcial: alfabeto `C` + decisión interna P-14 (PC-09) + D-108 sin confirmación bancaria | Sí |
 | PAT-10 | Nombre de archivo | `.txt`, `ACREXXXX`, `XXXX` = número de convenio, envío web sin encriptar; `.BPS` es alternativa del aplicativo | PAT-RESP 7; PAT-DR | **I** | `C` (PC-10) | No |
 | PAT-11 | Variante de detalle / modalidad | B.2 es admisible; el convenio no tiene restricción de modalidad. No prueba que el alta esté hecha | PAT-RESP 5; PAT-DR2; PAT-MODEL | **I** | `C*` (PC-11) | Sí |
 | PAT-12 | Caracteres en concepto | Alfabeto qwerty sin signos; el ejemplo `HAB.05/00` del DRPS contradice la respuesta. Texto libre vs catálogo abierto. F14-D.3 aplica PC-12 parcial: `A–Z`, `0–9`, espacios simples internos (mayúsculas y espacios: decisión interna) | PAT-RESP 8; PAT-DR2 | **I** | `I` parcial: alfabeto `C` (PC-12, aplicada parcialmente) | Sí |

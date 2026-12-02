@@ -37,13 +37,12 @@ import type {
 } from '../reconciliation';
 import { evaluarReadiness } from '../reconciliation';
 import {
-  DECISION_NOMBRE_PATAGONIA_PRODUCTIVA,
   aptitudPatagonia,
-  construirNombrePatagonia,
   crearSpecPatagoniaB2,
   diagnosticoPoliticaPatagonia,
   estrategiaLotesPatagonia,
   inspeccionarPatagonia,
+  nombreBancarioPatagonia,
   produccionPatagoniaHabilitada,
   serializarPatagonia,
   validarComprobantePatagonia,
@@ -267,7 +266,7 @@ export interface DatosInvalidosPatagonia {
 
 /**
  * Un apellido o nombre no satisface la decisión PAT-9/P-14: se conserva el código exacto de
- * `construirNombrePatagonia()`, el campo y la referencia, sin el valor original. No es una
+ * `nombreBancarioPatagonia()` (D-108), el campo y la referencia, sin el valor original. No es una
  * decisión de política pendiente ni un dato de comprobante.
  */
 export interface ErrorNombreDatoPatagonia {
@@ -1143,21 +1142,19 @@ function erroresDatosPatagonia(pagos: readonly PagoPatagonia[]): readonly ErrorD
 }
 
 /**
- * Valida el nombre de cada pago con la misma decisión y el mismo constructor que usa la
- * política PAT-9/P-14, sin excepciones ni valores por defecto. Un nombre inválido bloquea
- * antes de consultar la política, de modo que no se confunde con `SIN_RESOLUCION` ni se
- * declara aptitud. Solo se conservan código, campo y referencia; nunca el valor original.
+ * Valida el nombre de cada pago con la MISMA función que usa la política PAT-9/P-14 para
+ * escribir el TXT (`nombreBancarioPatagonia()`, D-108), sin excepciones ni valores por
+ * defecto. Un nombre largo representable por abreviación automática ya no bloquea; un nombre
+ * vacío o con caracteres no admitidos sí, antes de consultar la política, de modo que no se
+ * confunde con `SIN_RESOLUCION` ni se declara aptitud. Solo se conservan código, campo y
+ * referencia; nunca el valor original.
  */
 function erroresNombresPatagonia(
   pagos: readonly PagoPatagonia[],
 ): readonly ErrorNombreDatoPatagonia[] {
   const errores: ErrorNombreDatoPatagonia[] = [];
   for (const pago of pagos) {
-    const nombre = construirNombrePatagonia(
-      pago.apellido,
-      pago.nombre,
-      DECISION_NOMBRE_PATAGONIA_PRODUCTIVA,
-    );
+    const nombre = nombreBancarioPatagonia(pago.apellido, pago.nombre);
     if (!nombre.ok) {
       errores.push({
         codigo: nombre.error,

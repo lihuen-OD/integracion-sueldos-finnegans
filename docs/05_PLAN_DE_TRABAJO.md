@@ -609,6 +609,7 @@ protección ante recargas, **sin modificar el motor bancario** de F15.
 | E | Pruebas de operador Excel → corrección → TXT y manifiestos de ambos bancos, avance y recuperación. **Cerrado localmente (02-12-2026)** | R1 | `npm run verify` |
 
 Cupo Codex de F16: ≤ 3 R2 y ≤ 1 R3 (D-107); **ampliado a ≤ 5 y luego a ≤ 7 R2** el 01-12-2026 por autorización expresa del responsable (R3 sigue ≤ 1; solo F16, no retroactivo). Usadas: 5 R2 (R2 #1: cinco P2; R2 #2: dos P2 y un P3; R2 #3: dos P2 y dos P3; R2 #4: dos P2 y un P3; R2 #5: dos P2 y un P3; todos corregidos) y 1 R3 (F16-C/D/E: un HIGH y dos MEDIUM, corregidos). Disponibles: 2 R2, 0 R3 (informe F16 §4.12 y §6.3).
+**En pausa desde el 02-12-2026** a la espera de las respuestas de BNA y Banco Patagonia sobre los TXT técnicos enviados (Patagonia incluye la abreviación automática D-108); pagos reales no homologados.
 Detalle y estado vigente: `docs/informes/F16_UX_OPERATIVA.md`.
 
 ## Ritmo de trabajo

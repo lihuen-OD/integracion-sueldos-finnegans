@@ -233,7 +233,7 @@ test.describe('F14-D.2 · evaluación de los parámetros en la vista previa Pata
     const estado = (codigo: string) => page.getByTestId(`vista-parametro-${codigo}-estado`);
     await expect(evaluados).toBeVisible();
     const estadoVista = await page.getByTestId('estado-vista-previa-patagonia').textContent();
-    const propuestas = await page.getByTestId('vista-metrica-propuestas').textContent();
+    const abreviados = await page.getByTestId('vista-metrica-abreviados').textContent();
 
     // Inicio de la corrida: fecha propuesta evaluada; el resto faltante, sin defaults.
     await expect(estado('FECHA_PRESENTACION')).toHaveText('Válido técnico');
@@ -278,7 +278,7 @@ test.describe('F14-D.2 · evaluación de los parámetros en la vista previa Pata
 
     // El estado y las métricas de la vista previa no cambian por los parámetros.
     await expect(page.getByTestId('estado-vista-previa-patagonia')).toHaveText(estadoVista ?? '');
-    await expect(page.getByTestId('vista-metrica-propuestas')).toHaveText(propuestas ?? '');
+    await expect(page.getByTestId('vista-metrica-abreviados')).toHaveText(abreviados ?? '');
     await expect(page.getByTestId('estado-global')).toHaveText('Conciliación cerrada');
     await expect(page.getByTestId('conciliacion-vigente')).toBeVisible();
 

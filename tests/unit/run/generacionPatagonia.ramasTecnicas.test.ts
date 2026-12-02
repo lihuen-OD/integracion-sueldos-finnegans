@@ -298,7 +298,6 @@ describe('pipeline técnico de la fachada Patagonia con aptitud/política mockea
     const casos = [
       { apellido: '   ', nombre: '   ', codigo: 'NOMBRE_VACIO' },
       { apellido: 'Pérez@', nombre: 'Ana', codigo: 'NOMBRE_CARACTER_NO_RESPALDADO' },
-      { apellido: 'A'.repeat(10), nombre: 'B'.repeat(10), codigo: 'NOMBRE_LONGITUD_EXCEDIDA' },
     ] as const;
     for (const caso of casos) {
       const conciliacion = conciliacionConNombre(caso.apellido, caso.nombre);
@@ -344,6 +343,14 @@ describe('pipeline técnico de la fachada Patagonia con aptitud/política mockea
 
   it('A2.6: exactamente 20 caracteres se acepta y no declara truncamiento', () => {
     const conciliacion = conciliacionConNombre('A'.repeat(10), 'B'.repeat(9));
+    const evaluacion = evaluarAptitudTecnicaPatagonia(entrada(conciliacion));
+
+    expect(evaluacion.estado).toBe('APTO_TECNICAMENTE');
+    expect('bytes' in evaluacion).toBe(false);
+  });
+
+  it('D-108: más de 20 posiciones ya no bloquea: se abrevia y la corrida queda apta técnicamente', () => {
+    const conciliacion = conciliacionConNombre('A'.repeat(10), 'B'.repeat(10));
     const evaluacion = evaluarAptitudTecnicaPatagonia(entrada(conciliacion));
 
     expect(evaluacion.estado).toBe('APTO_TECNICAMENTE');

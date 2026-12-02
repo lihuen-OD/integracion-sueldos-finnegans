@@ -38,7 +38,7 @@
 // usar `autorizarDescargaTecnica`, que además exige y revalida la VIGENCIA de la corrida
 // (hallazgo P2 de la R2 de F15-H1) y solo entrega el `Blob` dentro de `entregar(descargar)`.
 import type { ParametrosEnvioBna } from '../banks/bna';
-import type { ParametrosEnvioPatagonia } from '../banks/patagonia-b2';
+import { ID_REGISTRO_PAT_2, type ParametrosEnvioPatagonia } from '../banks/patagonia-b2';
 import { calcularHuella } from '../import/huella';
 import { conciliarCorrida } from './conciliacionCorrida';
 import type { EstadoCorrida } from './corrida';
@@ -59,6 +59,7 @@ import {
 } from './parametrosEnvioPatagonia';
 import { evaluarParametrosTecnicosBna } from './parametrosTecnicosBna';
 import { huellaRevisionMaestro } from './revision';
+import { trazaNombresPatagonia, type TrazaNombresPatagonia } from './trazaNombrePatagonia';
 import { CONFIGURACION_TECNICA_VISTA_PREVIA_PATAGONIA } from './vistaPreviaPatagonia';
 
 export type BancoGeneracionTecnica = 'BNA_GT_HABERES' | 'PATAGONIA_B2';
@@ -216,6 +217,12 @@ export interface ArchivoTecnicoGenerado {
   readonly sha256: string;
   readonly manifiesto: ManifiestoGeneracionTecnica;
   readonly instantanea: InstantaneaGeneracionTecnica;
+  /**
+   * D-108: nombre que quedó escrito en R2 35–54 por pago (Patagonia), verificado contra los
+   * bytes; null para BNA. Solo en memoria para el resumen previo a la descarga: NO forma parte
+   * del manifiesto ni se descarga (contiene datos personales).
+   */
+  readonly nombresPatagonia: TrazaNombresPatagonia | null;
   readonly homologacion: 'PENDIENTE_DE_HOMOLOGACION';
   readonly productivo: false;
   readonly aptoParaPresentacionBancaria: false;
@@ -647,6 +654,7 @@ interface DatosManifiesto {
   readonly importeVerificado: bigint;
   readonly huellaPagos: string;
   readonly interpretacionesPendientes: readonly string[];
+  readonly nombresPatagonia: TrazaNombresPatagonia | null;
 }
 
 async function archivoGenerado(
@@ -731,6 +739,7 @@ async function archivoGenerado(
     sha256,
     manifiesto,
     instantanea,
+    nombresPatagonia: datos.nombresPatagonia,
     homologacion: 'PENDIENTE_DE_HOMOLOGACION',
     productivo: false,
     aptoParaPresentacionBancaria: false,
@@ -787,6 +796,12 @@ async function generarPatagoniaTecnico(
   const bytes = resultado.bytes.slice();
 
   const { inspeccion, correspondencia } = resultado;
+  // D-108: el nombre que se muestra antes de descargar sale de la misma función que escribió
+  // el TXT; además se compara, registro por registro, con R2 35–54 leído de los bytes.
+  const nombresPatagonia = trazaNombresPatagonia(resultado.pagos);
+  if (!nombresCoincidenConBytes(nombresPatagonia, inspeccion.registros)) {
+    return rechazar('PATAGONIA_B2', 'VERIFICACION_FINAL_FALLIDA');
+  }
   return archivoGenerado('PATAGONIA_B2', instantanea, parametros, {
     bytes,
     registros: inspeccion.registros,
@@ -805,6 +820,33 @@ async function generarPatagoniaTecnico(
     importeVerificado: correspondencia.importeVerificado,
     huellaPagos: await huellaCanonica(resultado.pagos),
     interpretacionesPendientes: resultado.aptitud.interpretacionesByte,
+    nombresPatagonia,
+  });
+}
+
+/**
+ * Control cruzado D-108: cada R2 del archivo (en orden) contiene exactamente el nombre de la
+ * traza, completado con espacios a la derecha. Lee el campo por su id de la spec (sin
+ * posiciones en esta capa) y no registra valores.
+ */
+function nombresCoincidenConBytes(
+  nombres: TrazaNombresPatagonia,
+  registros: readonly {
+    readonly registroId: string;
+    readonly valores: Readonly<Record<string, string>>;
+  }[],
+): boolean {
+  const r2 = registros.filter((registro) => registro.registroId === ID_REGISTRO_PAT_2);
+  if (nombres.noRepresentables.length > 0 || r2.length !== nombres.filas.length) return false;
+  return r2.every((registro, indice) => {
+    const campo = registro.valores['r2_apellidoNombre'];
+    const esperado = nombres.filas[indice]?.bancario;
+    return (
+      campo !== undefined &&
+      esperado !== undefined &&
+      campo.trimEnd() === esperado &&
+      campo.slice(esperado.length).trim() === ''
+    );
   });
 }
 
@@ -857,6 +899,7 @@ async function generarBnaTecnico(
     importeVerificado: correspondencia.importeVerificado,
     huellaPagos: await huellaCanonica(resultado.pagos),
     interpretacionesPendientes: resultado.aptitud.interpretacionesByte,
+    nombresPatagonia: null,
   });
 }
 
